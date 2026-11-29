@@ -15,7 +15,7 @@
 <script src="../../assets/v4u.js?v=d6640e00"></script>
 <!-- /v4u:head -->
 <title>Robot-Use Agent 的训练 · Vis4Und</title>
-<meta name="description" content="让推理 VLM 像 computer-use agent 那样直接操作机器人：PEAR 的动作接口与仿真里只用成功信号的 RL（组过滤、score centering、课程），nanoAstra 的语义步骤、CP-SFT 与数字损失，以及两者的结果对照。">
+<meta name="description" content="让多模态推理模型像操作电脑一样直接操控机器人：动作接口，以及 PEAR（仿真纯成功信号 RL）、nanoAstra（语义步骤与 CP-SFT）、EASG（腕部 TCP 坐标系显式接地与语法约束解码）、RoboUniverse-10K（Real2Sim 万级隔离环境与编码智能体）四条路线。">
 <style>
 :root[data-sec="agentic-rl"]:not([data-v4u-x]){--accent:var(--acc-rl);--accent-soft:var(--acc-rl-soft)}
 .loop-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0}
@@ -38,6 +38,14 @@
 .tag-i{display:inline-block;font:400 11.5px/1 var(--f-mono);color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:3px 7px;margin-left:6px;vertical-align:2px}
 .digits{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 16px;border-top:1px solid var(--line);font:400 13px/1.5 var(--f-mono);color:var(--ink-2)}
 .digits span b{color:var(--ink)}
+.tok-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:10px 16px;border-top:1px solid var(--line);font:400 13px/1.4 var(--f-mono);background:var(--surface)}
+.tok-strip span{padding:2px 6px;border-radius:4px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.tok-strip span.cur{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);font-weight:700}
+.tok-strip span.fut{opacity:.4;border-style:dashed}
+.verdict{display:inline-block;font:700 12px/1 var(--f-mono);padding:4px 8px;border-radius:4px}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.lock{background:var(--surface-2);color:var(--muted)}
 </style>
 </head>
 <body>
@@ -48,14 +56,14 @@
 <header class="hero"><div class="wrap">
   <p class="kicker">(3) Agentic RL · (iii)</p>
   <h1>Robot-Use Agent 的训练</h1>
-  <p class="lede">让一个推理 VLM 像 computer-use agent 操作电脑那样操作机器人：每轮看相机画面和机械臂状态，写一段思维链，输出下一步末端位姿。这一页讲动作接口，以及 2026 年 11 月的两条训练路线：PEAR 在仿真里只用任务成功信号做 RL，nanoAstra 把真机示教改写成语义步骤做 SFT。</p>
+  <p class="lede">让多模态推理模型像操作电脑一样直接操作机器人：每轮看相机画面和机械臂状态，写出下一步动作或控制代码，由机器人执行后再观察。这一页先讲动作接口，再分节拆解截至 2026 年 11 月的四条代表路线：PEAR（仿真纯成功信号 RL）、nanoAstra（真机语义步骤 SFT）、EASG（腕部 TCP 坐标系显式接地与语法约束解码）、RoboUniverse-10K（Real2Sim 万级隔离环境与编码智能体蒸馏）。</p>
   <p class="asks-h">读完能回答</p>
   <ul class="asks">
-    <li>Robot-use agent 和 VLA、带 harness 的机器人 agent 差在哪？</li>
-    <li>一轮里模型输入什么、输出什么？动作是绝对量还是增量？</li>
-    <li>起点成功率只有 2%、奖励只有 0/1，RL 怎么学得动？</li>
-    <li>全异步 rollout 让采样策略落后 1–2 个版本，score centering 怎么修正？</li>
-    <li>nanoAstra 为什么要给数字单独加一个 Wasserstein 损失？</li>
+    <li>直接文本动作（PEAR / nanoAstra / EASG）和沙箱代码执行（RoboUniverse-10K）有什么区别？</li>
+    <li>起点成功率只有 2%、奖励只有 0/1，PEAR 的全异步 RL 怎么靠组过滤、score centering 和课程学得动？</li>
+    <li>nanoAstra 怎么用语义步骤、Wasserstein 数字损失和流式执行把推理藏在动作后面？</li>
+    <li>EASG 怎么靠腕部 TCP 坐标系投影、实测深度和语法约束解码兼顾零样本操控与同一接口微调？</li>
+    <li>RoboUniverse-10K 怎么从真实视频自动建出上万个隔离物理环境，为什么 SFT 能救单臂却救不了双臂？</li>
   </ul>
 </div></header>
 
@@ -90,43 +98,35 @@
     <figcaption>任务是 PEAR 真机通用抓取的指令格式 “Pick up the block by 10 cm.”。字段名仿照论文附录 H 的 RoboDojo 格式，简化为单臂；思维链是示意文字。上下文条按论文的平均值增长：系统提示约 1.8k token，每轮约 4.7k token（图像、状态、思维链、动作），一集平均 19.7 轮、94k token，LIBERO 的上下文上限是 256k。</figcaption>
   </figure>
 
-  <h3>三种用 VLM 控制机器人的方式</h3>
+  <h3>用 VLM 控制机器人的四种方式</h3>
   <div class="tbl"><table>
     <thead><tr><th>方式</th><th>模型输出</th><th>谁负责几何与执行</th><th>例子</th></tr></thead>
     <tbody>
-      <tr><td>VLA</td><td>动作头输出连续动作块（关节或末端，几十步）</td><td>模型本身；控制器高频跟踪</td><td>π0.5、OpenVLA、GR00T</td></tr>
-      <tr><td>带 harness 的 agent</td><td>工具调用或代码：调用检测、抓取、运动规划、技能库</td><td>工具和规划器</td><td>ORA、ASPIRE、Harness VLA、PyRUA-Lean</td></tr>
-      <tr><td>Robot-use agent</td><td>文本动作：下一个末端位姿（PEAR），或参数化原语序列（nanoAstra）</td><td>模型自己从图像里估；IK + 控制器只负责走到目标</td><td>PEAR、nanoAstra；也用于评测 GPT-6 Astra 这类闭源模型</td></tr>
+      <tr><td>VLA</td><td>动作头或离散动作 token 输出连续动作块（关节或末端，几十步）</td><td>模型本身；控制器高频跟踪</td><td>π0.5、OpenVLA、GR00T</td></tr>
+      <tr><td>带工具链 harness 的 agent</td><td>调用感知、抓取、运动规划器或技能库</td><td>外部视觉工具、规划器与技能库</td><td>CoPa、ReKep、ASPIRE、Harness VLA、PyRUA-Lean</td></tr>
+      <tr><td>极简沙箱编码 agent</td><td>在终端写 Python 程序，只调公开观测和关节角步进 API</td><td>模型自己从 URDF/参数写 FK 与雅可比，靠视觉闭环纠偏；仿真器只做关节控制</td><td>RoboUniverse-10K（Codex / Claude Code + Harbor 沙箱）</td></tr>
+      <tr><td>直接文本动作 RUA</td><td>文本末端位姿 JSON（PEAR）、语义原语序列（nanoAstra）、或 TCP 局部位姿文本（EASG）</td><td>模型直接从图像估几何；外部只有坐标变换 + IK + 控制器</td><td>PEAR、nanoAstra、EASG</td></tr>
     </tbody>
   </table></div>
-  <p>据 PEAR 摘要，到 2026 年 11 月，强的 robot-use 表现只出现在闭源前沿模型（GPT-6 Astra、Claude Fable 5.2）上，开源权重模型差得多。两篇论文都想回答：一个开源 VLM 怎么训成 RUA。</p>
+  <p>截至 2026 年 11 月，强的零样本 robot-use 表现仍集中在闭源前沿模型（GPT-6.2 Astra、Claude Opus 5.5、Claude Fable 等）上，开源权重模型差距很大。下面四节分别拆解四条把开源 VLM 变成机器人智能体的代表路线。</p>
 </section>
 
 <!-- ============================================================ -->
 <section id="interface">
   <h2>动作接口</h2>
-  <p>接口决定了模型要学什么。两篇的选择不同：</p>
+  <p>接口决定了模型要从数据或试错里学什么。四篇工作的接口覆盖了从末端原语到原始关节角的光谱：</p>
   <div class="tbl"><table>
-    <thead><tr><th></th><th>PEAR</th><th>nanoAstra</th></tr></thead>
+    <thead><tr><th></th><th>PEAR</th><th>nanoAstra</th><th>EASG</th><th>RoboUniverse-10K</th></tr></thead>
     <tbody>
-      <tr><td>状态</td><td>每个“部件”的每个量的当前值，JSON；长度 cm，角度 rad</td><td>位置 cm，旋转角度（度），夹爪开度 [0, 1]（0 闭合）</td></tr>
-      <tr><td>动作</td><td>同结构的 JSON，写每个量的<strong>变化量</strong>，0 表示不动；每轮一个目标位姿</td><td>一组语义步骤，每步是每条臂的原语列表，如 <code>move x +5.0</code>、<code>gripper close</code>、<code>wait</code>；同一臂的命令合成一个运动，两臂并行</td></tr>
-      <tr><td>每次输出</td><td>思维链 + 一个 JSON 动作（放在最后的 json 代码块里）</td><td><code>progress</code>（当前进度描述）+ <code>steps</code>（平均约 3.5 条命令）；不写思维链</td></tr>
-      <tr><td>执行</td><td>控制器一直走到所有目标都到达且机器人静止，或被挡住停下，然后返回下一个观测</td><td>按顺序执行各步；可以流式执行（见<a href="#nano-results">后文</a>）</td></tr>
-      <tr><td>一集结束</td><td>仿真器报告成功、达到步数上限或上下文 token 上限、回复里没有合法动作</td><td>任务成功或轮数用完</td></tr>
+      <tr><td>观测与坐标系</td><td>基座系部件状态 JSON（cm / rad）+ 相机图；坐标系用文字写在 prompt</td><td>对齐末端位姿（cm / deg / 夹爪 [0,1]）+ 相机图；系统提示写约定</td><td>腕部原图 + <strong>投影了 TCP 坐标轴的腕部图</strong> + 沿 $+Z$ 实测深度 $d_t$ + 外部图</td><td>公开 <code>observe()</code> 返回相机 RGB 与关节角/速度；无特权物体位姿</td></tr>
+      <tr><td>动作表示</td><td>同结构 JSON，写每个量的<strong>基座系变化量</strong>，每轮一个目标位姿</td><td>语义步骤原语序列（<code>move</code> / <code>rotate</code> / <code>gripper</code> / <code>wait</code>），两臂并行</td><td><strong>TCP 局部帧</strong>单行定式文本：<code>state|vx,vy,vz,d|rx,ry,rz,θ|grip</code>（cm / deg）</td><td>Python 脚本调用 <code>step(action)</code> / <code>step_chunk(actions)</code> 发<strong>关节角目标</strong>（无 IK 服务）</td></tr>
+      <tr><td>每次输出</td><td>长思维链 + 单个位姿 JSON</td><td><code>progress</code> + 约 3.5 条原语；不写思维链</td><td>单行文本动作（零样本开思考+记忆；微调后直接单步生成并用 GCD 锁语法）</td><td>多轮终端命令与 Python 控制代码，最后调用 <code>finish()</code></td></tr>
+      <tr><td>执行节奏</td><td>控制器走到目标且静止再返回新观测</td><td>顺序执行，或剩 ≤2 步时预填流式续写</td><td>单位化 → 旋到基座系 → IK 执行单步 → 闭环重观察</td><td>仅 <code>step / step_chunk</code> 推进仿真时钟，推理和写代码时物理暂停</td></tr>
+      <tr><td>一集结束</td><td>仿真器报成功、步数/上下文满、或无合法动作</td><td>任务成功或轮数用完</td><td>模型输出 <code>state=1</code>（完成）或达步数上限</td><td>调用 <code>finish()</code> 或耗尽步数预算（250–4,000），隐藏验证器终局给 0/1</td></tr>
     </tbody>
   </table></div>
-  <p>两者都是<strong>末端空间的增量动作</strong>（绝对 / 增量、基座系 / 工具系的区别见 <a href="../action-space/">运动空间</a>）。PEAR 的协议对所有机器人相同，换机器人只换部件列表和 ENVIRONMENT 段落（坐标系、相机朝向、夹爪朝向的文字描述），控制器留在模型外面：</p>
-  <div class="tbl"><table>
-    <thead><tr><th>机器人</th><th>用在</th><th>执行动作的控制器</th></tr></thead>
-    <tbody>
-      <tr><td>Franka（LIBERO，MuJoCo）</td><td>训练、评测</td><td>LIBERO 的操作空间控制器（OSC）</td></tr>
-      <tr><td>双臂 ARX（RoboDojo，Isaac）</td><td>训练、评测</td><td>IK 跟随笛卡尔路点</td></tr>
-      <tr><td>Franka + Robotiq（RoboLab-120）</td><td>零样本评测</td><td>仿真自带</td></tr>
-      <tr><td>双臂 YAM（真机）</td><td>部署，不训练</td><td>机器人自己的 IK 和控制器</td></tr>
-    </tbody>
-  </table></div>
-  <div class="note"><b>Prompt 里的坐标系描述</b><p>模型拿到的只有量的名字和数值，没有任何关于“x 是哪个方向”的隐含信息，所以 ENVIRONMENT 段要用文字写清楚，例如 RoboDojo：原点在两臂基座中点，+x 向前、+y 向左、+z 向上；头部相机里图像上方是 +x、左方是 +y；夹爪初始朝前，roll +1.57 变成朝下。模型要自己把图像方向换算成机器人坐标系。</p></div>
+  <p>前三者都在<strong>末端空间</strong>工作（绝对 / 增量、基座系 / 工具系的区别见 <a href="../action-space/">运动空间</a>）：PEAR 和 nanoAstra 靠文字说明坐标约定，EASG 直接把 TCP 坐标轴画进腕部图像里；RoboUniverse-10K 则连 IK 都不提供，让编码智能体自己写运动学代码把视觉误差换算成关节指令。</p>
+  <div class="note"><b>Prompt 里的坐标系描述 vs 视觉接地</b><p>纯文本接口（如 PEAR 的 RoboDojo prompt）要逐条写清“原点在两臂基座中点，+x 向前、+y 向左、+z 向上；头部相机上方是 +x、左方是 +y；夹爪 roll +1.57 朝下”，模型必须自行完成图到基座系的换算。EASG 把 TCP 三轴直接投影到腕部画面并附上深度 $d_t$，去掉了这层隐式换算；但相应地需要标定好的腕部相机内外参与深度图。</p></div>
 </section>
 
 <!-- ============================================================ -->
@@ -221,7 +221,7 @@
     <figcaption>数据取自 PEAR 博客图 2、图 7 的曲线。第 148 步（还没训过 LIBERO-Long）时 LIBERO 总评测 64.0%，其中 LIBERO-Long 已从 0.4% 升到 39.0%；第 184、225 步为 69.5%、74.4%。RoboDojo 阶段从第 225 步的 LIBERO 终点出发，两个任务的训练成功率从约 25% 升到约 70%。</figcaption>
   </figure>
 
-  <h3>训练配置</h3>
+  <h3>训练配置与评测本体</h3>
   <div class="tbl"><table>
     <tbody>
       <tr><td>算法</td><td>GRPO 组归一化优势 + DAPO 组过滤 + score centering；REINFORCE 损失，无 PPO 裁剪</td></tr>
@@ -231,15 +231,12 @@
       <tr><td>序列长度上限</td><td>LIBERO 256k token，RoboDojo 160k token；一整集是一条训练序列</td></tr>
       <tr><td>一集有多长</td><td>平均 94k token（提示 1.8k + 回复 92k），19.7 轮，39–59 张图；训练开始时 119k / 19.9 轮，结束时 82k / 18.5 轮</td></tr>
       <tr><td>系统</td><td>verl 全异步；LMCache 把前缀 KV cache 放到 CPU 内存，限制并发让前缀命中率保持 95% 以上；FSDP + 序列并行装下整集；rollout 用模型自带的 MTP 层做投机解码</td></tr>
-      <tr><td>仿真</td><td>LIBERO 在 rollout 节点的 CPU 上渲染；RoboDojo 跑在单独 GPU 节点的 Isaac 容器里</td></tr>
+      <tr><td>仿真与本体</td><td>LIBERO（Franka + OSC，CPU 渲染）与 RoboDojo（双臂 ARX + 笛卡尔 IK，Isaac GPU 容器）用于训练和评测；RoboLab-120（Franka + Robotiq）零样本评测；双臂 YAM（自带 IK 与控制器）真机零样本部署</td></tr>
       <tr><td>算力</td><td>约 5 万 H100 等效 GPU 小时（论文估计新版 PEAR 约 3 万）</td></tr>
     </tbody>
   </table></div>
-</section>
 
-<!-- ============================================================ -->
-<section id="pear-results">
-  <h2>PEAR：结果</h2>
+  <h3 id="pear-results">结果与局限</h3>
   <figure class="viz" id="viz-res">
     <div class="viz-h"><b>PEAR 的结果</b><span id="res-unit">成功率 %</span></div>
     <div class="viz-ctrl" style="border-top:0">
@@ -261,7 +258,7 @@
     <li><strong>迁移</strong>：只在 LIBERO 上训，换到 RoboDojo 的双臂 ARX、换仿真器，general_pickup 10.7% → 39.9%；再在 RoboDojo 上训 115 步后，真机双臂 YAM 30 次成功 18 次（基座 0 次），没有用过任何真机数据。</li>
     <li><strong>代价是慢</strong>：xhigh 平均每轮思考 3.23k token；改用 low（0.86k token/轮）成功率降到 21.9%。GB300 上 747 token/s 时，一轮 xhigh 思考约 4.3 s。</li>
   </ul>
-  <h3>论文自述的局限</h3>
+  <h4>论文自述的局限</h4>
   <ul>
     <li>规模小：两个仿真器、两个 RoboDojo 任务、27B 基座，受 GPU 限制没有继续放大。</li>
     <li>没做 SFT：缺高质量同分布数据，也担心损伤通用能力；作者认为机器人数据应进预训练 / 中训练，而不是对已后训练的模型做 SFT。</li>
@@ -353,11 +350,8 @@
 
   <h3>训练设置</h3>
   <p>Qwen3.5-9B 初始化，ms-swift 实现，56 张 H20 训一个 epoch；每步 56 个数据包（平均约 188 个原始样本）；AdamW，峰值学习率 $10^{-5}$，cosine 调度，warmup 1%，weight decay 0.1；最长 8,192 token，每张图 392 个视觉 token；bf16，DeepSpeed ZeRO-2；全参微调。</p>
-</section>
 
-<!-- ============================================================ -->
-<section id="nano-results">
-  <h2>nanoAstra：结果与流式执行</h2>
+  <h3 id="nano-results">结果、流式执行与局限</h3>
   <figure class="viz" id="viz-rt">
     <div class="viz-h"><b>RoboTwin 2.0 零样本（随机化设置，50 个任务，每任务 10 次）</b><span>成功率 %</span></div>
     <div class="viz-stage"><canvas id="cv-rt" aria-label="RoboTwin 2.0 零样本成功率条形图"></canvas></div>
@@ -365,7 +359,7 @@
     <figcaption>nanoAstra 只用真实数据训练，没见过仿真轨迹和 RoboTwin 示教。它本身不思考，比不思考的 Qwen3.5-9B 高 14.6 个点，也比带思考的更大 Qwen 模型高。RoboDojo Open（8 个任务，400 集）上为 4.75%（19/400），未微调的 Qwen3.5-9B（不思考）为 0.25%。</figcaption>
   </figure>
 
-  <h3>推理时间 vs 动作时间</h3>
+  <h4>推理时间 vs 动作时间</h4>
   <p>I/M = 一次推理的耗时 / 这次推理产生的动作要执行多久。小于 1 时推理可以藏在执行后面。</p>
   <div class="tbl"><table>
     <thead><tr><th>模型</th><th>推理</th><th>一次产出</th><th>动作时长</th><th>I/M</th></tr></thead>
@@ -395,7 +389,7 @@
     <figcaption>示意模拟：每次回复交替产出 3 步和 4 步（平均 3.5），每步执行 0.76 s（2.66 s / 3.5），流式时各步在推理期间均匀写出。论文实测（RoboTwin，仿真器在推理期间不暂停，每任务 5 次）：阻塞执行等待时间占 35.0%、成功率 11.2%；流式执行 6.9%、12.9%。推理慢于动作（如 RTX 4090）时，流式也藏不住等待。</figcaption>
   </figure>
 
-  <h3>通用能力保留与失败案例</h3>
+  <h4>通用能力保留与失败案例</h4>
   <div class="tbl"><table>
     <thead><tr><th>基准</th><th>训练前</th><th>训练后</th><th>变化</th></tr></thead>
     <tbody>
@@ -409,37 +403,267 @@
 </section>
 
 <!-- ============================================================ -->
-<section id="compare">
-  <h2>两条路线对照</h2>
-  <div class="tbl"><table>
-    <thead><tr><th></th><th>典型 VLA（π0.5）</th><th>nanoAstra</th><th>PEAR</th></tr></thead>
+<section id="easg">
+  <h2 data-toc="EASG：显式动作接地">EASG：显式动作空间接地与原生文本动作</h2>
+  <p class="def"><b>EASG（Explicit Action-Space Grounding）</b>（Yi et al., 2026.10）：不新增动作 token、不接动作头、不做大规模机器人预训练，而是把以 <strong>TCP（工具中心点）</strong>为原点的局部动作坐标系直接投影到腕部相机图像上，并附上沿 $+Z$ 接近方向的实测深度 $d_t$，让预训练 VLM 用原生文本输出连续增量动作；同一接口既能零样本执行，也能直接用真机或仿真轨迹微调。</p>
+
+  <table class="notation">
+    <caption>记号（沿用 EASG 论文）</caption>
+    <thead><tr><th>符号</th><th>含义</th><th>形状 / 单位</th></tr></thead>
     <tbody>
-      <tr><td>模型</td><td>VLM + 动作专家</td><td>Qwen3.5-9B，全参 SFT</td><td>Qwen3.8-27B 推理模型，只做 RL</td></tr>
-      <tr><td>动作表示</td><td>连续动作块</td><td>文本原语序列 + 进度描述</td><td>文本 JSON：下一个末端位姿的增量</td></tr>
-      <tr><td>训练信号</td><td>示教模仿</td><td>5,310 h 真实示教改写后的 SFT + VQA 共训</td><td>仿真任务成功与否（0/1），没有示教</td></tr>
-      <tr><td>仿真</td><td>评测用</td><td>只评测（RoboTwin 2.0、RoboDojo）</td><td>训练和评测（LIBERO、RoboDojo）</td></tr>
-      <tr><td>思维链</td><td>无</td><td>无</td><td>有，xhigh 平均 3.23k token/轮</td></tr>
-      <tr><td>每次调用</td><td>约 0.1 s，几十步动作</td><td>H20 上 1.69 s，约 3.5 条命令，可流式执行</td><td>GB300 上约 4.3 s 思考，一个位姿，执行到位再观察</td></tr>
-      <tr><td>通用能力</td><td>—</td><td>MMMU −5.5，ERQA −6.3</td><td>9 项基准平均 −0.15，配对 95% 区间都含 0</td></tr>
-      <tr><td>短板</td><td>任务或布局一变就照旧执行训练过的动作</td><td>直线原语处理不了铰接物体；进度会漂</td><td>慢；动作块不可靠；依赖详细 prompt；长任务上下文耗尽</td></tr>
+      <tr><td>$G_t=(V_t,M_t,P_t)$</td><td>动作空间接地：腕部坐标系投影 $V_t$、实测距离 $M_t$、文字约定 $P_t$</td><td>多模态上下文</td></tr>
+      <tr><td>$\mathcal F_{A_t},\ \mathcal F_B$</td><td>第 $t$ 步的 TCP 局部动作坐标系；机器人基座坐标系</td><td>3D 右手系</td></tr>
+      <tr><td>${}^C\mathbf T_{A_t}=({}^C\mathbf R_{A_t},{}^C\mathbf p_{A_t})$</td><td>动作坐标系在腕部相机系下的位姿（由手眼标定与运动学确定）</td><td>$\mathrm{SE}(3)$</td></tr>
+      <tr><td>$\mathbf K,\ \pi(\cdot)$</td><td>腕部相机内参矩阵与针孔透视投影（见 <a href="../camera/">相机</a>）</td><td>$3\times 3$</td></tr>
+      <tr><td>$d_t$</td><td>沿 TCP $+Z$ 射线到最近可见表面的实测深度</td><td>cm</td></tr>
+      <tr><td>$\Delta\mathbf p_t^A=d_t^{\text{act}}\mathbf v_t^A,\ \Delta\boldsymbol\omega_t^A=\theta_t\mathbf r_t^A$</td><td>TCP 系下的增量平移（单位方向+非负距离）与增量旋转（单位轴+有符号角度）</td><td>cm；deg</td></tr>
+      <tr><td>$\mathbf T_t^{B,*},\ \mathbf q_t^*$</td><td>换算到基座系的目标末端位姿；经逆运动学求得的关节目标</td><td>$\mathrm{SE}(3)$；$\mathbb R^{n}$</td></tr>
+      <tr><td>$q_k,\ \delta^*(q_k,s),\ \mathcal V_G(q_k)$</td><td>语法有限状态机在第 $k$ 步的状态、字符串转移函数、合法 token 集合</td><td>词表子集</td></tr>
+    </tbody>
+  </table>
+
+  <h3>动作空间投影与坐标变换</h3>
+  <p>VLA 通常隐式监督基座系增量动作，模型必须靠大量机器人数据同时猜出坐标系朝向、相机几何与深度尺度；模块化方法虽能零样本，但把执行拆给了外部规划器，无法在同一接口上端到端微调。EASG 把动作语义直接画进视觉上下文，同时把本体运动学留在确定性变换里：</p>
+  <ol class="derive">
+    <li><p>把 TCP 原点与三根单位轴（$X$ 红沿两指开合方向、$+Z$ 蓝沿指尖朝向、$Y$ 绿满足 $+X\times +Y=+Z$）经标定好的外参 ${}^C\mathbf T_{A_t}$ 和内参 $\mathbf K$ 投到腕部像素平面：</p>$$\mathbf u_0=\pi\!\left(\mathbf K\,{}^C\mathbf p_{A_t}\right),\qquad \mathbf u_j=\pi\!\left[\mathbf K\!\left({}^C\mathbf p_{A_t}+\ell\,{}^C\mathbf R_{A_t}\mathbf e_j\right)\right],\quad j\in\{x,y,z\}$$</li>
+    <li><p>沿 TCP 接近方向 $+Z$ 发出射线，用对齐的 RGB-D 深度估计到最近可见表面的物理距离 $d_t$；<strong>蓝色箭头终点直接标在该表面点上</strong>而非固定长度，并把数值写进提示词，为 2D 投影提供 3D 度量尺度：</p>$$\mathbf r(d)={}^C\mathbf p_{A_t}+d\,{}^C\mathbf R_{A_t}\mathbf e_z$$</li>
+    <li><p>模型在 $\mathcal F_{A_t}$ 下输出方向与大小，执行前先把方向和转轴投影回单位球面（$\|\mathbf v_t^A\|_2=\|\mathbf r_t^A\|_2=1$），再由确定性旋转 ${}^B\mathbf R_{A_t}$ 换到基座系 $\mathcal F_B$ 并更新目标位姿（指数映射见 <a href="../rotations/">旋转与位姿</a>）：</p>$$\Delta\mathbf p_t^B={}^B\mathbf R_{A_t}\Delta\mathbf p_t^A,\quad \Delta\boldsymbol\omega_t^B={}^B\mathbf R_{A_t}\Delta\boldsymbol\omega_t^A$$</li>
+    <li><p>合成基座系目标位姿，由当前本体的逆运动学与底层控制器执行：</p>$$\mathbf p_t^{B,*}=\mathbf p_t^B+\Delta\mathbf p_t^B,\quad \mathbf R_t^{B,*}=\operatorname{Exp}\!\left([\Delta\boldsymbol\omega_t^B]_\times\right)\mathbf R_t^B,\quad \mathbf q_t^*=\operatorname{IK}\!\left(\mathbf T_t^{B,*};\mathbf q_t\right)$$</li>
+  </ol>
+
+  <figure class="viz" id="viz-easg-proj">
+    <div class="viz-h"><b>TCP 坐标系在腕部相机里的投影与深度接地</b><span>左：3D 拖动旋转视角；右：腕部相机 2D 投影（cm）</span></div>
+    <div class="loop-grid">
+      <div class="viz-stage"><canvas id="cv-easg-3d" aria-label="机械臂夹爪、TCP 局部坐标系与目标物体的 3D 视图"></canvas></div>
+      <div class="viz-stage"><canvas id="cv-easg-cam" aria-label="TCP 坐标系投影到腕部相机图像的 2D 视图"></canvas></div>
+    </div>
+    <div class="viz-ctrl">
+      <label for="sl-ed">TCP 高度 d<sub>t</sub> <input type="range" id="sl-ed" min="6" max="24" step="0.5" value="14"><output id="o-ed">14.0 cm</output></label>
+      <label for="sl-ex">目标偏移 x <input type="range" id="sl-ex" min="-8" max="8" step="0.5" value="4.5"><output id="o-ex">+4.5 cm</output></label>
+      <label for="sl-eyaw">手腕偏航 yaw <input type="range" id="sl-eyaw" min="-60" max="60" step="1" value="-25"><output id="o-eyaw">−25°</output></label>
+      <div class="seg" id="seg-eabl" role="group" aria-label="接地消融">
+        <button type="button" data-v="full" aria-pressed="true">完整 EASG（79.4%）</button>
+        <button type="button" data-v="nodepth">去掉深度 d<sub>t</sub>（0.0%）</button>
+        <button type="button" data-v="noframe">去掉坐标系（0.0%）</button>
+      </div>
+    </div>
+    <div class="viz-read" id="rd-easg-proj"></div>
+    <div class="digits" id="easg-act-line"></div>
+    <ul class="chips"><li><i style="background:var(--bad)"></i>+X（两指开合方向）</li><li><i style="background:var(--ok)"></i>+Y（垂直指面）</li><li><i style="background:var(--c1)"></i>+Z（指尖接近方向，终点 = 可见表面）</li><li><i style="background:var(--c5)"></i>目标物体</li></ul>
+    <figcaption>三轴在 3D 里两两正交，经腕部相机透视投影后在 2D 画面里往往倾斜且不再垂直；旋转手腕时腕部相机随夹爪一起转动，TCP 投影位置固定而目标在局部系下的方向随之改变。切换到“去掉深度”时蓝色轴退化为固定短箭头，模型无法判断沿 +Z 还差几厘米，论文真机零样本成功率从 79.4% 掉到 0.0%。底部给出当前几何对应的原生文本动作。</figcaption>
+  </figure>
+
+  <h3>原生文本序列化与语法约束解码（GCD）</h3>
+  <p>每步动作被序列化为单行定式文本，所有字符都来自 VLM 原生词表；每个连续量强制带显式 <code>+</code> / <code>-</code> 号和两位小数，<code>state=0</code> 表示继续执行、<code>state=1</code> 表示任务完成并输出空动作，<code>gripper</code> 是目标开度而非增量（0 闭合，1 张开）：</p>
+  <pre><code>0|+0.40,-0.10,+0.91,+6.00|+0.00,+0.00,+1.00,-45.00|+1.00
+^ ^^^^^^^^^^^^^^^^^^^^^^^ ^^^^^^^^^^^^^^^^^^^^^^^^ ^^^^^
+│ trans: vx,vy,vz, d(cm)   rot: rx,ry,rz, θ(deg)   grip
+└─state (0=run, 1=done)</code></pre>
+  <p>因为零样本和微调共用同一套文本动作空间，用示教微调时直接对专家动作序列 $y^*=(y_1^*,\dots,y_N^*)$ 做标准自回归交叉熵即可，无需引入新词表或动作头：</p>
+  <div class="eq">$$\mathcal L_{\mathrm{CE}}=-\sum_{k=1}^{N}\log p_\theta\!\left(y_k^*\mid y_{&lt;k}^*,I,G,l\right)$$</div>
+  <p>但自由文本解码只要错一个字符（漏写正号、多一个空格或单位后缀、提前结束）就会导致动作解析失败。EASG 在推理期挂一个零参数的<strong>语法约束解码（GCD）</strong> logits 处理器，把上述格式的 BNF 语法编译成确定性有限状态机，在 <strong>token 级</strong>做前缀合法性校验：</p>
+  <ol class="derive">
+    <li><p>设单个字符转移为 $\delta(q,c)$（非法则进拒绝态 $\bot$），对词表 token $v$ 解码出的多字符子串 $\tau(v)$ 连续转移，筛出所有整段都合法的 token（自然支持跨分隔符与符号的 subword，如 <code>|+0</code>）：</p>$$\mathcal V_G(q_k)=\left\{v\in\mathcal V\;\middle|\;\delta^*\!\left(q_k,\tau(v)\right)\neq\bot\right\}$$</li>
+    <li><p>仅保留合法 token 的原始 logit，其余掩码为 $-\infty$，再按原解码规则采样并推进状态 $q_{k+1}=\delta^*(q_k,\tau(y_k))$；结束符 <code>&lt;eos&gt;</code> 仅在最后一个夹爪数值的第二位小数之后才放行：</p>$$\widetilde z_k(v)=\begin{cases}z_k(v), &amp; v\in\mathcal V_G(q_k),\\ -\infty, &amp; \text{otherwise}.\end{cases}$$</li>
+  </ol>
+  <p>GCD 只收紧分布支撑集，不改变任意两个合法 token 之间的相对概率，也不改动任何模型权重。</p>
+
+  <figure class="viz" id="viz-easg-gcd">
+    <div class="viz-h"><b>语法约束解码（GCD）：逐 token 有限状态机与 Logit 掩码</b><span>示意候选词表分布</span></div>
+    <div class="tok-strip" id="gcd-strip" aria-live="polite"></div>
+    <div class="viz-stage"><canvas id="cv-easg-gcd" aria-label="GCD 开关下候选 token 的概率分布对照"></canvas></div>
+    <div class="viz-ctrl">
+      <button type="button" class="btn ghost" id="gcd-prev">上一步</button>
+      <button type="button" class="btn" id="gcd-next">下一步</button>
+      <output id="gcd-step">第 5 / 10 步</output>
+      <div class="seg" id="seg-gcd" role="group" aria-label="GCD 开关">
+        <button type="button" data-v="on" aria-pressed="true">开启 GCD（LIBERO 83.3%）</button>
+        <button type="button" data-v="off">关闭 GCD（LIBERO 72.7%）</button>
+      </div>
+    </div>
+    <div class="viz-read" id="rd-easg-gcd"></div>
+    <ul class="chips"><li><i style="background:var(--c3)"></i>语法合法 token（保留原 logit）</li><li><i style="background:var(--bad)"></i>非法 token（GCD 掩码为 −∞）</li><li><i style="background:var(--line-2)"></i>原始 softmax 概率</li></ul>
+    <figcaption>逐步查看动作 <code>0|+0.40,-0.10,+0.91,+6.00|+0.00,+0.00,+1.00,-45.00|+1.00</code> 的生成过程（token 切分与候选 logit 为示意）。校验按解码后的完整字符串 <code>τ(v)</code> 进行，因此像 <code>|+0</code>、<code>,+6.00</code> 这类多字符 subword 合法，而漏正号的 <code>,6.00</code>、带单位的 <code>cm</code> 或提前出现的 <code>&lt;eos&gt;</code> 会被清零。论文在 LIBERO 上去掉 GCD 后，Qwen3.5-0.8B 平均成功率掉 10.6 个点。</figcaption>
+  </figure>
+
+  <h3>结果、消融与局限</h3>
+  <p>真机平台为 6-DoF UR3 机械臂 + Robotiq 2F-85 夹爪 + 腕部 Orbbec Gemini 305 RGB-D + 固定 RealSense D435i，工作空间 60×60 cm；任务按难度分为 Task Group 1（6 个简单任务：抓黄瓜、抓方块、香蕉放盘子、合上笔记本、推关抽屉、折毛巾）和 Task Group 2（6 个难任务：T 恤对折、打开笔记本、套环、挂杯子、开抽屉放魔方、放葡萄关抽屉）。每个任务测 3 轮 × 10 次 = 30 次；LoRA 微调每任务采 30 条 20 Hz 遥操作示教。LIBERO 仿真微调使用 Qwen3.5-0.8B 且<strong>不用深度</strong>（与 VLA 基线输入对齐），每任务 3 种子 × 16 集 = 48 集。</p>
+
+  <figure class="viz" id="viz-easg-res">
+    <div class="viz-h"><b>EASG 的真机与仿真结果</b><span id="eres-unit">成功率 %</span></div>
+    <div class="viz-ctrl" style="border-top:0">
+      <div class="seg" id="seg-eres" role="group" aria-label="EASG 结果">
+        <button type="button" data-v="zs" aria-pressed="true">真机零样本 vs VLA</button>
+        <button type="button" data-v="rand">物体与位姿随机化</button>
+        <button type="button" data-v="ft">难任务 LoRA 与跨本体</button>
+        <button type="button" data-v="libero">LIBERO 与 GCD</button>
+        <button type="button" data-v="abl">零样本 2×2 消融</button>
+      </div>
+    </div>
+    <div class="viz-stage"><canvas id="cv-easg-res" aria-label="EASG 实验结果条形图"></canvas></div>
+    <figcaption id="eres-cap"></figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>零样本 ≈ 30 条示教</strong>：Qwen3.8-27B 在 Task Group 1 上零样本平均 <strong>79.4%</strong>（合笔记本 100%、抓黄瓜/关抽屉 93.3%、抓方块 90.0%、放香蕉 66.7%、折毛巾 33.3%），与每任务微调 30 条示教的 $\pi_{0.5}$（76.1%）持平，高于 30 条示教的 GR00T N1.6（67.8%）、OpenVLA-OFT（66.1%）和 $\pi_0$-FAST（56.7%）。</li>
+    <li><strong>随机化泛化差距悬殊</strong>：换成 5 个未见物体并随机位姿后，EASG 零样本仅从 79.4% 降到 <strong>77.3%</strong>；而 50 条示教微调的 VLA 全线腰斩（$\pi_{0.5}$ 96.7% → 40.2%，GR00T N1.6 95.6% → 37.8%）。</li>
+    <li><strong>同一接口微调 + 跨本体零样本</strong>：在零样本做不动的 Task Group 2 上，Qwen3.8-27B 做 30 条示教 LoRA 达到 <strong>67.2%</strong>（全部 12 任务 75.5%，接近 $\pi_0$-FAST 的 77.8%，高于 Octo 69.7% 和 OpenVLA 67.8%）。仅用腕部相机在 UR3 上训好的权重，不经微调直接迁移到 7-DoF Flexiv（同夹爪），成功率 <strong>63.9% → 62.2%</strong>。</li>
+    <li><strong>消融与规模规律</strong>：去掉 TCP 坐标系或去掉实测深度 $d_t$，零样本全归零（79.4% → <strong>0.0%</strong>）；关闭思考掉到 11.7%，去掉交互历史记忆掉到 64.4%（多阶段放香蕉任务 66.7% → 0.0%）。规模上 2B → 27B 稳定提升，但 27B → 397B 增益有限，而闭源前沿模型（GPT-6 Astra、Claude Fable 5.1）仍更高。</li>
+  </ul>
+  <h4>局限</h4>
+  <ul>
+    <li>当前仅验证单臂桌面操作，双臂协作与移动操作的高维动作空间尚未测试。</li>
+    <li>零样本强依赖标定准确的腕部 RGB-D 相机（外参误差与深度缺失会直接影响接地精度）。</li>
+    <li>尚未在预训练/中训练阶段把 EASG 文本动作接口大规模纳入训练。</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="robouniverse">
+  <h2 data-toc="RoboUniverse-10K">RoboUniverse-10K：Real2Sim 万级环境与编码智能体</h2>
+  <p class="def"><b>RoboUniverse-10K</b>（Liu et al., 2026.11）：面向<strong>代码执行型具身智能体</strong>的万级物理环境集合与基准。通过自动化 Real2Sim 和独立 QA 流水线，把真实机器人操作视频转成 <strong>10,807 个</strong>可交互、可重置、可自动验证的 Isaac Sim 环境（10,307 训练 + 500 专家核验零样本测试 <b>RoboUniverse-Verified</b>），统一装进 <b>Harbor</b> 隔离沙箱；再采约 1.7 万条 GPT-6 Astra 轨迹对 Qwen3.6-35B-A3B 做全参 SFT，训出 <b>RoboUniverse-35B-A3B</b>。</p>
+
+  <h3>隔离沙箱与极简关节接口</h3>
+  <p>受软件工程里 SWE-bench 从真实 PR 构建海量可执行仓库的启发，RoboUniverse-10K 把每个任务封装为与 <strong>Harbor</strong>（Terminal-Bench 容器框架）兼容的独立任务：编码智能体只在沙箱终端里写并运行 Python 程序，通过公开客户端与仿真后端通信，<strong>既拿不到特权物体位姿和验证器代码，也不能重开场景或查中间分数</strong>。模型推理和写代码时物理时钟暂停，只在发动作时推进；每任务单次尝试，步数预算 250–4,000 步（中位数 3,000）。</p>
+  <div class="tbl"><table>
+    <thead><tr><th>公开 API</th><th>输入与作用</th><th>推进物理？</th></tr></thead>
+    <tbody>
+      <tr><td><code>describe()</code></td><td>返回动作名、单位、关节限位、夹爪映射、相机与步数/时长预算</td><td>否</td></tr>
+      <tr><td><code>observe()</code></td><td>返回当前各视角图像引用、实测关节位置/速度、仿真时间与已用步数</td><td>否</td></tr>
+      <tr><td><code>save_images(dir)</code></td><td>将各相机当前 RGB 画面保存为 PNG 并返回路径</td><td>否</td></tr>
+      <tr><td><code>step(action)</code></td><td>施加单步关节目标（可选 <code>repeat</code> 保持多步）；不保证一步到位</td><td>是（每重复 1 控制步）</td></tr>
+      <tr><td><code>step_chunk(actions)</code></td><td>顺序执行一段关节动作序列，返回最后一次观测与已执行步数</td><td>是（每动作 1 控制步）</td></tr>
+      <tr><td><code>finish()</code></td><td>直接结束回合（无额外稳定步），由独立验证器按物理证据判 0/1</td><td>否</td></tr>
     </tbody>
   </table></div>
-  <div class="note"><b>解读</b><p>两篇的基座、规模、评测集都不同，表里的数字不能直接比高低。可以比较的是取舍：nanoAstra 用大量真实示教换来“不思考也能直接出动作”和低延迟，但 SFT 损失了一些通用能力；PEAR 不碰示教，用 RL 和长思维链换来换任务时的鲁棒性和几乎无损的通用能力，代价是每一步都慢。PEAR 引用的 “RL’s Razor”（在新任务上做 RL 比 SFT 遗忘少）和这两组通用能力数字的方向一致，但这不是受控对比。</p></div>
+  <p><strong>不提供逆运动学（IK）服务</strong>：客户端只接收原始关节目标——单臂 Franka Panda 为 7 臂角 (rad) + 2 指位移 (m) = 9 维（20 Hz 控制 / 240 Hz 物理，外视角 + 腕部 RGB）；双臂 AgileX 为每臂 6 角 + 2 指 = 16 维（15 Hz / 240 Hz，外视角 + 左右腕部 RGB）。智能体要自己读公开参数或 URDF 推导正运动学与雅可比来做笛卡尔控制。</p>
+
+  <h3>Real2Sim 自动建环境与独立 QA</h3>
+  <p>现有手工机器人基准大多停留在几十到几百个任务，导致训练与评测同分布（“train on test”）。RoboUniverse-10K 从 18 个开源真实操作数据集的视频自动构建物理环境：</p>
+  <ul>
+    <li><strong>五级层级去重与 8 大任务族</strong>：按 <code>本体 → 分类 → 具体任务 → 布局 → 轨迹</code> 组织并在<strong>具体任务</strong>层去重（仅视角、外观或微调布局不同视为重复），最终保留 <strong>4,132 个单臂 Franka</strong>（来自 DROID 2,591、BridgeData V2 465、BC-Z 432、RT-1 302 等 11 个数据集，分 Pick &amp; Place、Assembly &amp; Articulation、Deformable &amp; Material、Composite 4 族）和 <strong>6,675 个双臂 AgileX</strong>（来自 RoboDesk 3,292、RoboCOIN 1,758、GM100 1,038、RoboDojo 184 等 7 个数据集，分 Co-Transport &amp; Handover、Co-Assembly &amp; Stabilization、Co-Deformable &amp; Transfer、Staged Coordination 4 族）。</li>
+    <li><strong>编码智能体建场景</strong>：为构建 agent 配备 <strong>SAM 3.1</strong> 分割、<strong>DA3（Depth Anything 3）</strong> 深度估计、预建资产库与物理建模技能（碰撞体、质量惯量、摩擦、关节限位），在 Isaac Sim 里写场景、靠真实接触和摩擦完成任务的参考控制器，以及多条件二值验证器（中位数 6 条命名物理条件，IQR 5–8，覆盖有效接触、目标终态、释放后静止）。</li>
+    <li><strong>独立 QA 审查 + 专家核验测试集</strong>：由独立 QA agent 对照原视频、回放和代码做三关审计——(1) 语义与物理保真度，(2) 重置后回放复现性，(3) 验证器抗作弊测试（拦截穿模、瞬移、瞬态假阳性，同时放行合法替代策略）；不通过退回修改。从中分层抽出的 500 题（200 单臂 + 300 双臂）再经 10 位具身 AI 专家按 4 项标准逐条人工复核，构成零样本测试集 <strong>RoboUniverse-Verified</strong>。</li>
+  </ul>
+  <div class="tbl"><table>
+    <thead><tr><th>环境集合 / 基准</th><th>任务总数</th><th>训练</th><th>测试</th><th>严格留出测试</th><th>双臂</th><th>柔性物体</th></tr></thead>
+    <tbody>
+      <tr><td>LIBERO</td><td class="num">130</td><td class="num">130</td><td class="num">40</td><td>否</td><td>否</td><td>否</td></tr>
+      <tr><td>RoboTwin 2.0</td><td class="num">50</td><td class="num">50</td><td class="num">50</td><td>否</td><td>是</td><td>否</td></tr>
+      <tr><td>RoboDojo</td><td class="num">42</td><td class="num">34</td><td class="num">42</td><td>否</td><td>是</td><td>是</td></tr>
+      <tr><td>RoboCasa365</td><td class="num">365</td><td class="num">300</td><td class="num">50</td><td>是</td><td>否</td><td>否</td></tr>
+      <tr><td>Gym-Anything for Robotics</td><td class="num">200</td><td class="num">175</td><td class="num">25</td><td>是</td><td>是</td><td>是</td></tr>
+      <tr><td>EmbodiedSWE</td><td class="num">428</td><td class="num">400</td><td class="num">28</td><td>是</td><td>是</td><td>是</td></tr>
+      <tr><td>Embodied First Exam（EFE）</td><td class="num">1,156</td><td class="num">0</td><td class="num">1,156</td><td>否</td><td>是</td><td>是</td></tr>
+      <tr><td>RoboUniverse-10K</td><td class="num">10,807</td><td class="num">10,307</td><td class="num">500</td><td>是</td><td>是</td><td>是</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>RoboUniverse-Verified：两极分化与物理瓶颈</h3>
+  <p>在 500 题零样本基准上评测 7 个闭源模型与 4 个开源模型（GPT 系列跑 Codex，其余跑 Claude Code），结果呈极端两极分化：前沿闭源 49.4%–85.8%，其余 7 个模型全 ≤ 10.0%，<strong>10%–49% 区间完全真空</strong>。</p>
+
+  <figure class="viz" id="viz-ru-bench">
+    <div class="viz-h"><b>RoboUniverse-Verified（500 题）评测与诊断</b><span id="rub-unit">成功率 %</span></div>
+    <div class="viz-ctrl" style="border-top:0">
+      <div class="seg" id="seg-rub" role="group" aria-label="RoboUniverse 评测视图">
+        <button type="button" data-v="overall" aria-pressed="true">总榜与断层</button>
+        <button type="button" data-v="arms">单臂 vs 双臂</button>
+        <button type="button" data-v="sft">SFT 8 族增益</button>
+        <button type="button" data-v="skills">抓取与布料瓶颈</button>
+        <button type="button" data-v="diag">接触后与绕过行为</button>
+      </div>
+    </div>
+    <div class="viz-stage"><canvas id="cv-ru-bench" aria-label="RoboUniverse-Verified 评测与瓶颈分析条形图"></canvas></div>
+    <figcaption id="rub-cap"></figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>差距在低层抓取而非理解</strong>：弱模型在只需推倒/按压的非抓握任务上有 <strong>32.1%</strong>，一到需要抓握就暴跌至 <strong>0%–4%</strong>（前沿模型 57%–77%）；弱模型 46%–47% 的失败发生在建立有效接触或抬起之前，失败回合步数预算中位消耗 98%–100%。</li>
+    <li><strong>布料是所有模型的共同天花板</strong>：从次前沿（GPT-6 Astra / GPT-6.1 Sol，均 52%）升级到顶尖前沿（GPT-6.2 Astra / Claude Opus 5.5，均 81%），装配、工具和抓放飙升 35–38 个点，但布料折叠仅涨 <strong>3 个点</strong>，四个前沿模型全停在 28%–41%（均 36%）。</li>
+    <li><strong>前沿模型约 80% 失败发生在接触之后</strong>：94 题（19%）至多 1 个前沿模型能过，26 题全军覆没。缺乏力反馈与亚毫米视觉精度导致细微越界：例如盖盖子偏心 6 mm、倾斜 5.6°（超过 2 mm / 4° 容差，相机里几乎看不出差异），或按按钮超出 3.5 mm 机械行程并施加 70–138 N 的力。</li>
+    <li><strong>沙箱隔离顶住了走捷径</strong>：弱模型在 <strong>11.4%</strong> 的回合里尝试绕过任务（用任务 ID 联网搜答案，或用令牌探测仿真后端 HTTP 接口），前沿模型仅 0.1%；全部 304 次绕过均未拿到特权信息，成功率仅 1.6%（低于其常规回合的 6.6%）。</li>
+  </ul>
+
+  <h3>后训练：RoboUniverse-35B-A3B 与迁移</h3>
+  <p>用 <strong>GPT-6 Astra（Medium）</strong> 在训练集采约 <strong>17,000 条</strong>多轮轨迹（共 <strong>0.79B token</strong>，统一为 Claude Code 工具调用格式），从 <strong>Qwen3.6-35B-A3B</strong>（总参 35B / 激活 3B）初始化，冻结视觉编码器和 aligner，对语言主干全参 SFT：AdamW，学习率 $10^{-5}\to 10^{-6}$ cosine，5% warmup，global batch 64，最大上下文 <strong>256k token</strong>，消耗约 <strong>1,500 H100 小时</strong>。</p>
+  <p>SFT 把总成功率从 <strong>0.8% 拉到 21.2%</strong>（超过所有开源基线与闭源 GPT-6 Luna），但单双臂极不对称：<strong>单臂 2.0% → 40.5%</strong>（其中 Pick &amp; Place 0.0% → <strong>62.2%</strong>，接近教师 max 档的 66.7%），<strong>双臂 0.0% → 8.3%</strong>。抽样分析 62 题（124 条轨迹）表明，SFT 教会了可迁移的三阶段闭环流程——<strong>建模 → 细化 → 验证</strong>：</p>
+
+  <figure class="viz" id="viz-ru-loop">
+    <div class="viz-h"><b>Harbor 隔离闭环：SFT 行为变化与接触后容差</b><span id="rul-unit">控制步预算 3,000 · 推理时物理暂停</span></div>
+    <div class="viz-ctrl" style="border-top:0">
+      <div class="seg" id="seg-rul" role="group" aria-label="场景切换">
+        <button type="button" data-v="sft" aria-pressed="true">RoboUniverse-35B-A3B（SFT 后）</button>
+        <button type="button" data-v="base">Qwen3.6-35B-A3B（基座）</button>
+        <button type="button" data-v="post">前沿模型接触后容差（盖子）</button>
+      </div>
+    </div>
+    <div class="loop-grid" id="rul-grid">
+      <div class="viz-stage"><canvas id="cv-ru-loop" aria-label="Harbor 沙箱物理场景与时间线示意"></canvas></div>
+      <div class="viz-stage io" id="rul-panel" aria-live="polite">
+        <div><h5 id="rul-h1">阶段与 API 调用</h5><pre id="rul-code"></pre></div>
+        <div><h5 id="rul-h2">行为解析</h5><p class="think" id="rul-note"></p></div>
+        <div><h5>隐藏验证器（仅 finish 后揭晓）</h5><div id="rul-verdict"></div></div>
+      </div>
+    </div>
+    <div class="viz-ctrl" id="rul-ctrl-step">
+      <button type="button" class="btn ghost" id="rul-prev">上一步</button>
+      <button type="button" class="btn" id="rul-next">下一步</button>
+      <output id="rul-round">第 1 / 6 步</output>
+    </div>
+    <div class="viz-ctrl" id="rul-ctrl-tol" hidden>
+      <label for="sl-loff">盖子偏心 <input type="range" id="sl-loff" min="0" max="10" step="0.2" value="6.0"><output id="o-loff">6.0 mm</output></label>
+      <label for="sl-ltilt">盖子倾角 <input type="range" id="sl-ltilt" min="0" max="8" step="0.2" value="5.6"><output id="o-ltilt">5.6°</output></label>
+      <button type="button" class="btn ghost" id="bt-gpt62">GPT-6.2 失败态（6 mm / 5.6°）</button>
+      <button type="button" class="btn ghost" id="bt-pass">合格态（1.2 mm / 1.5°）</button>
+    </div>
+    <div class="viz-read" id="rd-ru-loop"></div>
+    <figcaption id="rul-cap">对照论文表 4 与图 10（抽样 62 题）：SFT 后模型 22/22 先用公开参数建 Franka 正运动学与雅可比（基座 3/21），以 3–12 cm 小步视觉闭环纠偏，代码报错中位数 7 → 1，输出 token 反降 14 倍（55.7k → 4.1k），耗尽步数 6/21 → 0/22，且释放稳定后再验终态；基座则盲试关节角、伸进抽屉内部并在未关好时提前调用 finish() 误报成功。切到第三项可拖动模拟图 7 的盖子容差（阈值 2 mm / 4°）：相机远观几乎无异，物理验证器仍判失败。</figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>为什么双臂救不动</strong>：SFT 模型在双臂上并未丢掉这套流程（11/24 条轨迹同样解析 AgileX URDF 建运动学），但受限于基座自身的 3D 视觉感知上限，常退化成“偏 20 像素 ≈ 3 cm”的粗算，导致 8/24 条双臂轨迹漏抓/脱手、交接时两臂碰撞；而单臂上 SFT 仍失败的题，Claude Opus 5.5 能解 71%，印证瓶颈在视觉基座而非流程本身。</li>
+    <li><strong>跨仿真与真机零样本迁移</strong>：在仿真后端、场景和接口都不同的 <strong>LIBERO-MAX、RoboCasa、RoboTwin 2.0</strong>（EFE 格式）上，基座全败，RoboUniverse-35B-A3B 在三套上均完成零样本任务（靠小幅试探动作在线标定像素到米尺的换算、按像素误差对齐并在失败后重试）。直接部署到<strong>真机 Franka</strong> 完成未见任务——看参考图在白板上画 Einsia 标志，模型自行提轮廓、解 IK、放大笔尖画短线标定落笔高度、分段闭环核对完成绘制。</li>
+  </ul>
+  <h4>论文自述的局限</h4>
+  <ul>
+    <li>本轮只跑了教师蒸馏 SFT，尚未在 10,307 个 RL-ready 环境上开展大规模在线 RL。</li>
+    <li>视频重建的场景物理仍有简化，像开微波炉门这类依赖锁扣阻力、铰链摩擦的复杂动态交互难以单靠视频准确还原。</li>
+    <li>当前任务以短程原子操作为主，距真实场景的长程多阶段工作流仍有距离。</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="compare">
+  <h2>四条路线对照</h2>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>典型 VLA（π0.5）</th><th>PEAR</th><th>nanoAstra</th><th>EASG</th><th>RoboUniverse-10K</th></tr></thead>
+    <tbody>
+      <tr><td>范式</td><td>端到端连续策略</td><td>无工具文本 RUA</td><td>无工具文本 RUA</td><td>视觉接地文本 RUA</td><td>隔离沙箱编码 agent</td></tr>
+      <tr><td>基座与训练</td><td>VLM + 动作专家（预训练 + SFT）</td><td>Qwen3.8-27B，纯仿真多轮 RL</td><td>Qwen3.5-9B，真机全参 CP-SFT + VQA</td><td>Qwen3.8-27B 零样本/LoRA；Qwen3.5-0.8B 仿真 SFT</td><td>Qwen3.6-35B-A3B，冻结视觉 + 语言全参 SFT</td></tr>
+      <tr><td>动作表示</td><td>高频连续动作块</td><td>基座系增量末端 JSON</td><td>语义原语序列 + 进度文本</td><td>TCP 局部帧定式文本 + GCD 锁语法</td><td>Python 代码调用 <code>step / step_chunk</code> 发关节角（无 IK）</td></tr>
+      <tr><td>训练信号 / 数据</td><td>遥操作示教模仿</td><td>仿真 0/1 成功奖励（零示教）</td><td>5,310 h 真机/UMI 示教 + 1.55M VQA</td><td>零样本零数据；微调 30 条示教/任务</td><td>10,307 Real2Sim 环境采 ~17K GPT-6 Astra 轨迹（0.79B token）</td></tr>
+      <tr><td>思维链 / 推理</td><td>无</td><td>长思维链（xhigh 3.23k tok/轮）</td><td>无（靠不思考换低延迟）</td><td>零样本强依赖思考+记忆；微调后直接单步解码</td><td>多轮写代码+视觉验证（SFT 后 4.1k tok/集）</td></tr>
+      <tr><td>延迟 / 节奏</td><td>~0.1 s，几十步</td><td>GB300 ~4.3 s/轮，单步到位再看</td><td>H20 1.69 s / 3.5 命令，可流式</td><td>单步闭环（零样本思考较慢，0.8B 微调轻量）</td><td>离线式闭环（写代码与推理时物理仿真暂停）</td></tr>
+      <tr><td>泛化与迁移</td><td>换任务/布局易退化</td><td>换任务稳；零样本上真机双臂 YAM（18/30）</td><td>纯真机训，RoboTwin 2.0 零样本 17.8%</td><td>随机化 79.4%→77.3%；UR3→Flexiv 跨本体 63.9%→62.2%</td><td>单臂 40.5%（抓放 62.2%）；零样本迁移外部仿真与真机画图</td></tr>
+      <tr><td>主要短板</td><td>易记场景而非读指令</td><td>慢；环境少；长任务 256k 上下文爆</td><td>掉 5–6 点 VQA；直线原语难做铰接</td><td>限单臂桌面；零样本依赖标定腕部 RGB-D</td><td>双臂受基座 3D 感知卡在 8.3%；未跑在线 RL；物理重建偏简</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>解读</b><p>四篇的基座、规模、评测集各不相同，表里的数字不能直接横向排高低，但能看清两条核心设计轴。第一条是<strong>几何接口放哪</strong>：PEAR / nanoAstra 用文字向模型解释基座坐标系；EASG 把 TCP 三轴和实测深度直接画进腕部像素，换来极强零样本和跨本体；RoboUniverse-10K 走向另一端，连 IK 都不给，迫使模型通过写运动学代码和视觉试探自己建闭环。第二条是<strong>能力从哪来</strong>：纯仿真 RL（PEAR）几乎不损通用能力，但受限于仿真任务数；真实示教 SFT（nanoAstra）和轻量轨迹 SFT（EASG）换来低延迟或高精任务扩展；RoboUniverse-10K 则先把仿真环境规模推到万级并用蒸馏验证了“建模→细化→验证”的可迁移性，下一步自然指向在这些环境上做在线 RL。</p></div>
 </section>
 
 <!-- ============================================================ -->
 <section id="related">
   <h2>相关工作</h2>
   <div class="tbl"><table>
-    <thead><tr><th>类别</th><th>工作（据 PEAR 和 nanoAstra 的相关工作部分）</th></tr></thead>
+    <thead><tr><th>类别</th><th>代表工作</th></tr></thead>
     <tbody>
-      <tr><td>Computer-use agent 的 RL</td><td>OpenAI CUA（先监督学习再 RL）、<a href="https://arxiv.org/abs/2406.11896">DigiRL</a>（Android）、<a href="https://arxiv.org/abs/2411.02337">WebRL</a>（网页）、<a href="https://arxiv.org/abs/2509.02544">UI-TARS-2</a>（桌面，多轮 RL）</td></tr>
-      <tr><td>闭源前沿模型直接当 RUA 的评测</td><td>GPT-6 Astra 在仿真和真机上的多篇评测（如 Astranomy、RoboICL）；RoboDojo 的 agent 赛道排行</td></tr>
-      <tr><td>带 harness 的 RUA</td><td>ORA、<a href="https://arxiv.org/abs/2607.00272">ASPIRE</a>、Harness VLA、OpenRUA、RAX、uni-robot-agent、<a href="https://arxiv.org/abs/2610.01939">PyRUA-Lean</a></td></tr>
-      <tr><td>在 harness 里训练开源模型</td><td>PyRUA-Lean（RL）；CaPtain、AgenticRoboRL、ZAP（SFT 后多轮 RL）</td></tr>
-      <tr><td>VLM 直接做操作的 agent</td><td>RoboDawn、Robo-Harness K1（nanoAstra 引用）</td></tr>
-      <tr><td>RL 算法</td><td><a href="https://arxiv.org/abs/2402.03300">GRPO（DeepSeekMath）</a>、<a href="https://arxiv.org/abs/2503.14476">DAPO</a>、Score Centering（Marek &amp; Ryabinin, 2026）、REINFORCE</td></tr>
-      <tr><td>SFT 与 RL 的遗忘和泛化</td><td><a href="https://arxiv.org/abs/2509.04259">RL’s Razor</a>、<a href="https://arxiv.org/abs/2501.17161">SFT Memorizes, RL Generalizes</a></td></tr>
+      <tr><td>Computer-use agent 的 RL</td><td>OpenAI CUA（SFT 后 RL）、<a href="https://arxiv.org/abs/2406.11896">DigiRL</a>（Android）、<a href="https://arxiv.org/abs/2411.02337">WebRL</a>（网页）、<a href="https://arxiv.org/abs/2509.02544">UI-TARS-2</a>（桌面多轮 RL）</td></tr>
+      <tr><td>模块化基础模型与中间表征</td><td><a href="https://arxiv.org/abs/2209.07753">Code as Policies</a>、<a href="https://arxiv.org/abs/2307.05973">VoxPoser</a>、CoPa、ReKep、PIVOT、RoboPoint、HAMSTER</td></tr>
+      <tr><td>带 harness 的 RUA 与自改进</td><td>ORA、<a href="https://arxiv.org/abs/2610.02459">OpenRUA</a>、<a href="https://arxiv.org/abs/2607.00272">ASPIRE</a>、<a href="https://arxiv.org/abs/2607.08448">Harness VLA</a>、<a href="https://arxiv.org/abs/2607.11119">VIA</a>、<a href="https://arxiv.org/abs/2606.19980">ENPIRE</a>、<a href="https://arxiv.org/abs/2610.01939">PyRUA-Lean</a>、<a href="https://arxiv.org/abs/2611.01560">Unified Harness</a></td></tr>
+      <tr><td>在 harness / 编码沙箱里训开源模型</td><td>PyRUA-Lean（RL）；<a href="https://arxiv.org/abs/2610.40799">CaPtain</a>、<a href="https://arxiv.org/abs/2610.28589">AgenticRoboRL</a>（SFT 后多轮 RL）；<a href="https://arxiv.org/abs/2603.22435">CaP-X</a>（CaP-RL）；RoboUniverse-35B-A3B</td></tr>
+      <tr><td>Real2Sim 与编码智能体仿真基准</td><td><a href="https://arxiv.org/abs/2611.12177">Embodied First Exam</a>、<a href="https://arxiv.org/abs/2609.27308">EmbodiedSWE</a>、<a href="https://arxiv.org/abs/2610.40565">Gym-Anything for Robotics</a>、<a href="https://arxiv.org/abs/2609.37089">Real2Gym</a>、<a href="https://arxiv.org/abs/2607.19190">Agentic Real2Sim</a>、<a href="https://arxiv.org/abs/2611.05320">PyRUA-DataFarm</a></td></tr>
+      <tr><td>评测隔离与防作弊</td><td><a href="https://github.com/harbor-framework/harbor">Harbor</a> / <a href="https://arxiv.org/abs/2601.11868">Terminal-Bench</a>、Embodied First Exam、<a href="https://arxiv.org/abs/2611.08318">Criteria Exposure</a>（验证标准暴露风险）</td></tr>
+      <tr><td>RL 算法与遗忘分析</td><td><a href="https://arxiv.org/abs/2402.03300">GRPO</a>、<a href="https://arxiv.org/abs/2503.14476">DAPO</a>、Score Centering（2026）；<a href="https://arxiv.org/abs/2509.04259">RL’s Razor</a>、<a href="https://arxiv.org/abs/2501.17161">SFT Memorizes, RL Generalizes</a>；<a href="https://arxiv.org/abs/2411.02083">Number Token Loss</a></td></tr>
     </tbody>
   </table></div>
 </section>
@@ -449,24 +673,25 @@
   <h2>还没解决的问题</h2>
   <p>以下是本页的解读，不是论文的结论。</p>
   <ul>
-    <li><strong>延迟</strong>：PEAR 每步几秒，nanoAstra 靠不思考和流式把推理藏起来。在 RL 里加长度奖励（PEAR 留作未来工作）或把思考蒸馏短，是否会掉成功率，还没有数据。</li>
-    <li><strong>动作粒度</strong>：单个位姿太细（轮数多、上下文爆），直线原语太粗（铰接物体做不了）。介于两者之间的是让模型可靠地写出动作块或带曲线的原语。</li>
-    <li><strong>奖励</strong>：只用 0/1 成功信号，需要课程才能起步；稀疏任务（如完整 RoboDojo）大部分仍学不到。部分完成的进度分（RoboLab 的 Score 这类）能否当奖励，未验证。</li>
-    <li><strong>上下文</strong>：一集近 10 万 token，长任务会用完上下文。PEAR 的代码库后来加了通过 Claude Code 服务模型、上下文满时压缩对话的部署方式，但训练时仍是整集一条序列。</li>
-    <li><strong>两条路线能否合并</strong>：nanoAstra 式的真实示教放进中训练、再做 PEAR 式仿真 RL，正是 PEAR 作者在局限里提议的数据用法，目前没有人报告结果。</li>
+    <li><strong>延迟与思考的权衡</strong>：PEAR 每步几秒，EASG 零样本一关思考就从 79.4% 掉到 11.7%；nanoAstra 靠不思考加流式把延迟藏起来，RoboUniverse-35B-A3B 靠 SFT 把输出压短 14 倍但仍需多轮写代码。如何在保住空间推理的前提下压低真机控制延迟，仍是核心瓶颈。</li>
+    <li><strong>接触后的精细物理控制与柔性物体</strong>：RoboUniverse-Verified 上前沿闭源模型约 80% 的失误发生在接触之后（缺力反馈与亚毫米精度），布料操作卡在 28%–41%；EASG 零样本折毛巾也只有 33.3%。单靠低频视觉闭环很难解决高精装配和柔体形变。</li>
+    <li><strong>双臂与基座 3D 空间感知上限</strong>：RoboUniverse-35B-A3B 在单臂上提了 38.5 个点，双臂却只到 8.3%，暴露出开源视觉主干在 3D 深度估计与双臂协同约束上的硬短板；EASG 目前也尚未验证双臂与移动操作。</li>
+    <li><strong>万级 Real2Sim 环境上的在线 RL</strong>：RoboUniverse-10K 把可验证物理环境推到了 10,307 个但本轮只做了教师蒸馏 SFT，PEAR 验证了纯 0/1 成功信号 RL 但环境只有两个仿真器几个任务——把两者接在一起能否让开源模型突破教师上限，尚待验证。</li>
+    <li><strong>把视觉接地与真实示教放进中训练</strong>：nanoAstra 的语义步骤、EASG 的腕部 TCP 投影动作接口、以及 PEAR 作者提议的“中训练吸纳机器人数据 + 后期在线 RL”，如何组合成统一训练管线，目前还没有对照实验。</li>
   </ul>
 </section>
 
 <!-- ============================================================ -->
 <section id="quiz">
   <h2>自测</h2>
-  <details class="q"><summary>PEAR 的动作是绝对位姿还是增量？单位是什么？</summary><div><p>增量。状态 JSON 给每个量的当前绝对值，动作 JSON 给每个量的变化量，长度用 cm、角度用 rad，不动的量写 0。执行到所有目标到达且静止（或被挡住）才返回下一个观测。</p></div></details>
-  <details class="q"><summary>为什么第一阶段不训 LIBERO-Long？</summary><div><p>基座在 LIBERO-Long 上成功率 0.4%，8 集一组几乎全败，组过滤后几乎没有可用的组，RL 没信号。先训另外三套，LIBERO-Long 靠迁移升到 39.0% 后再加入；同时它也成了干净的迁移测试。</p></div></details>
-  <details class="q"><summary>单集成功率 2%、组大小 8 时，大约多少比例的组能留下？</summary><div><p>$f=1-0.98^8-0.02^8\approx0.149$，约 15%。凑满 128 组平均要采约 860 组。</p></div></details>
-  <details class="q"><summary>Score centering 在 logits 层面等价于什么？为什么需要它？</summary><div><p>把每个 token 的 logits 梯度从 $\mathbf e_y-\pi$ 换成 $\mathbf e_y-\mu$，即用采样时的分布做中心化。全异步时 $\mu\ne\pi$，不修正的话即使 token 与回报无关，期望梯度也有 $\hat A(\mu-\pi)$ 的漂移；修正后期望为 0。</p></div></details>
-  <details class="q"><summary>π0.5 在 LIBERO 上 96.9%，在 LIBERO-Pro “同场景换任务”上只有 0.75%，说明什么？</summary><div><p>示教模仿学到的是“这个场景做这个动作”。指令换成另一个任务时，它照旧做训练过的任务。PEAR 模型在这里是 57.4%，掉得少，因为它是读指令和画面再推理动作。只改措辞或外观时 π0.5 仍领先，因为原动作依然正确。</p></div></details>
-  <details class="q"><summary>nanoAstra 为什么要加数字的 Wasserstein 损失？符号项解决什么？</summary><div><p>交叉熵只看正确数字的概率，错成相邻数字和错得很远代价一样；Wasserstein 项按 $|v-d|$ 计代价，并按位值加权，让高位更重要。数位损失看不出 $+3.0$ 和 $-3.0$ 的区别，符号项单独惩罚错号，权重随数值大小增大。</p></div></details>
-  <details class="q"><summary>I/M = 0.64 意味着什么？为什么 RTX 4090 上流式执行效果差？</summary><div><p>H20 上一次推理 1.69 s，产生的动作要执行 2.66 s，推理比动作快，下一次回复可以在剩下两步执行完之前写出新步骤，机器人几乎不用等。RTX 4090 上推理 3.89 s，比动作长（I/M=1.36），新步骤写出的速度跟不上执行，流式也会出现等待。</p></div></details>
+  <details class="q"><summary>单集成功率 2%、组大小 8 时，PEAR 的组过滤大约保留多少组？为什么先不训 LIBERO-Long？</summary><div><p>$f=1-0.98^8-0.02^8\approx0.149$，约 15%（凑满 128 组平均要采约 860 组）。LIBERO-Long 基座起点只有 0.4%，8 集一组几乎全败，过滤后几乎无梯度信号；先训另外三套靠迁移把 LIBERO-Long 抬到 39.0% 再加入训练。</p></div></details>
+  <details class="q"><summary>PEAR 的 score centering 在 logits 层面等价于什么？为什么全异步需要它？</summary><div><p>把 logits 梯度从 $\mathbf e_y-\pi$ 换成 $\mathbf e_y-\mu$，即用采样分布 $\mu$ 代替当前分布 $\pi$ 做中心化。全异步时 $\mu\neq\pi$，不修正的话即使某 token 与成败无关，期望梯度也有 $\hat A(\mu-\pi)$ 的漂移；修正后严格为 0。</p></div></details>
+  <details class="q"><summary>nanoAstra 为什么要给数字加 Wasserstein 损失和符号项？I/M = 0.64 意味着什么？</summary><div><p>交叉熵只看目标数字的概率，错成相邻数字和错很远代价一样；Wasserstein 项按位值加权惩罚 $|v-d|$，符号项单独惩罚正负颠倒。I/M = 0.64（H20 推理 1.69 s / 动作 2.66 s）说明推理快于执行，剩 ≤2 步时预填续写能把等待藏掉；RTX 4090 上 I/M = 1.36 则藏不住。</p></div></details>
+  <details class="q"><summary>EASG 为什么要同时把 TCP 坐标系投进腕部图并给出实测深度 $d_t$？去掉任意一项会怎样？</summary><div><p>腕部 2D 投影把动作方向和正负号显式放进视觉上下文，实测深度 $d_t$（且让蓝色 $+Z$ 箭头终点落在可见表面上）补足了 2D 像素缺少的 3D 度量尺度。论文真机消融里去掉坐标系或去掉深度，零样本成功率都会从 79.4% 直接跌到 0.0%。</p></div></details>
+  <details class="q"><summary>EASG 的语法约束解码（GCD）在什么粒度做校验？它会不会改动合法 token 的相对概率？</summary><div><p>在 token 级校验：对词表里每个 token 解码出的完整子串 $\tau(v)$ 跑有限状态机 $\delta^*(q_k,\tau(v))$，自然兼容跨分隔符和符号的 subword。非法 token 的 logit 被设为 $-\infty$，合法 token 的原始 logit 不变，因此任意两个合法候选之间的相对概率比保持不变。</p></div></details>
+  <details class="q"><summary>为什么 EASG 在 UR3 上训好的权重能几乎无损地零样本迁移到 7-DoF Flexiv（63.9% → 62.2%）？</summary><div><p>因为 VLM 只在以 TCP 为原点的局部末端坐标系里预测位移和旋转增量，不输出关节角；换机械臂时，只替换确定性的末端到基座旋转 ${}^B\mathbf R_{A_t}$ 和该本体对应的逆运动学 $\operatorname{IK}(\cdot)$，加上两台机器人共用腕部视图与同型号夹爪，策略本身无需重新训练。</p></div></details>
+  <details class="q"><summary>RoboUniverse-10K 的 Harbor 沙箱如何防止模型“走捷径”？物理时钟什么时候才推进？</summary><div><p>沙箱把智能体终端与仿真后端、验证器严格隔离，隐藏物体真值位姿与评分代码，不给重开机会和中间分数，只开放 <code>describe / observe / step / step_chunk / finish</code> 等公开接口；实测 304 次绕过尝试零泄漏、成功率仅 1.6%。物理仿真只在调用 <code>step</code> 或 <code>step_chunk</code> 时推进，推理和写代码时暂停。</p></div></details>
+  <details class="q"><summary>为什么 RoboUniverse-35B-A3B 在单臂从 2.0% 涨到 40.5%，双臂却只有 8.3%？前沿闭源模型的剩余瓶颈又是什么？</summary><div><p>SFT 教会了可迁移的“建运动学模型 → 小步视觉闭环细化 → 稳定后验证”流程（输出 token 反而缩短 14 倍），足以解锁单臂任务；但双臂需要高精度 3D 空间估计与防碰撞交接，受限于开源视觉基座的 3D 感知上限。至于前沿闭源模型，共同瓶颈在柔性布料（卡在 28%–41%）与接触后的亚毫米位姿及力控制（占其失败的约 80%）。</p></div></details>
 </section>
 
 <section id="refs">
@@ -474,13 +699,14 @@
   <ol class="refs">
     <li><b>Tang, Zhang, Guo et al., Training Reasoning Models in Simulation to Natively Use Real Robots</b>（PEAR），2026. <a href="https://arxiv.org/abs/2611.18562">arXiv:2611.18562</a> · <a href="https://mit-han-lab.github.io/pear-blog/">博客</a> · <a href="https://github.com/mit-han-lab/pear">代码</a> · <a href="https://huggingface.co/collections/mit-han-lab/pear">权重</a></li>
     <li><b>Guo, Zhang, Mo et al., A Glimpse of Training VLMs as Foundation Models for Robotic Manipulation</b>（nanoAstra），2026. <a href="https://arxiv.org/abs/2611.29338">arXiv:2611.29338</a> · <a href="https://nanoastra.github.io/">项目页</a> · <a href="https://github.com/Hugo-AGI/nanoAstra">代码</a> · <a href="https://huggingface.co/Hugo-AGI/nanoAstra">权重</a></li>
-    <li><b>Shao et al., DeepSeekMath</b>（GRPO），2024. <a href="https://arxiv.org/abs/2402.03300">arXiv:2402.03300</a></li>
-    <li><b>Yu et al., DAPO: An Open-Source LLM Reinforcement Learning System at Scale</b>, 2025. <a href="https://arxiv.org/abs/2503.14476">arXiv:2503.14476</a></li>
+    <li><b>Yi, Zhang, Zhou et al., VLMs are Native Action Models: Unleashing the Manipulation Capabilities of VLMs with Explicit Action-Space Grounding</b>（EASG），2026. <a href="https://arxiv.org/abs/2610.12832">arXiv:2610.12832</a> · <a href="https://general-robo.github.io/EASG/">项目页</a> · <a href="https://github.com/General-Robo/EASG">代码</a></li>
+    <li><b>Liu, Wang, Wang et al., RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments</b>，2026. <a href="https://arxiv.org/abs/2611.31002">arXiv:2611.31002</a> · <a href="https://lab.einsia.ai/robo-universe">项目页</a> · <a href="https://github.com/Einsia/RoboUniverse-10K">代码</a> · <a href="https://huggingface.co/datasets/Einsia/RoboUniverse-10K">数据集</a> · <a href="https://huggingface.co/Einsia/RoboUniverse-35B-A3B">权重</a></li>
+    <li><b>Geng, Josifoski, Peyrard, West, Grammar-Constrained Decoding for Structured NLP Tasks without Finetuning</b>（EMNLP 2023，GCD）. <a href="https://arxiv.org/abs/2305.13971">arXiv:2305.13971</a></li>
+    <li><b>Shao et al., DeepSeekMath</b>（GRPO），2024. <a href="https://arxiv.org/abs/2402.03300">arXiv:2402.03300</a> · <b>Yu et al., DAPO</b>，2025. <a href="https://arxiv.org/abs/2503.14476">arXiv:2503.14476</a></li>
     <li><b>Zausinger et al., Regress, Don’t Guess: A Regression-like Loss on Number Tokens for Language Models</b>（Number Token Loss），2024. <a href="https://arxiv.org/abs/2411.02083">arXiv:2411.02083</a></li>
-    <li><b>Shenfeld et al., RL’s Razor: Why Online Reinforcement Learning Forgets Less</b>, 2025. <a href="https://arxiv.org/abs/2509.04259">arXiv:2509.04259</a></li>
-    <li><b>Wang et al., UI-TARS-2 Technical Report</b>（computer-use 的多轮 RL），2025. <a href="https://arxiv.org/abs/2509.02544">arXiv:2509.02544</a></li>
-    <li><b>Si et al., Fewer Tokens, Better Action</b>（PyRUA-Lean，带 harness 的对照路线），2026. <a href="https://arxiv.org/abs/2610.01939">arXiv:2610.01939</a></li>
-    <li>基准：<a href="https://arxiv.org/abs/2306.03310">LIBERO</a> · <a href="https://arxiv.org/abs/2607.04434">RoboDojo</a> · <a href="https://arxiv.org/abs/2506.18088">RoboTwin 2.0</a> · 对照的 VLA：<a href="https://arxiv.org/abs/2504.16054">π0.5</a></li>
+    <li><b>Shenfeld et al., RL’s Razor: Why Online Reinforcement Learning Forgets Less</b>，2025. <a href="https://arxiv.org/abs/2509.04259">arXiv:2509.04259</a></li>
+    <li><b>带 harness / 编码沙箱对照与基准</b>：<a href="https://arxiv.org/abs/2603.22435">CaP-X</a> · <a href="https://arxiv.org/abs/2610.02459">OpenRUA</a> · <a href="https://arxiv.org/abs/2610.01939">PyRUA-Lean</a> · <a href="https://arxiv.org/abs/2611.12177">Embodied First Exam</a> · <a href="https://arxiv.org/abs/2609.27308">EmbodiedSWE</a> · <a href="https://github.com/harbor-framework/harbor">Harbor</a></li>
+    <li><b>仿真基准与 VLA 对照</b>：<a href="https://arxiv.org/abs/2306.03310">LIBERO</a> · <a href="https://arxiv.org/abs/2607.04434">RoboDojo</a> · <a href="https://arxiv.org/abs/2506.18088">RoboTwin 2.0</a> · <a href="https://arxiv.org/abs/2504.16054">π0.5</a> · <a href="https://arxiv.org/abs/2501.09747">FAST</a></li>
   </ol>
 </section>
 
@@ -1183,6 +1409,701 @@ V4U.ready(() => {
     });
     V4U.seg($('seg-inf'), (v) => { sl.value = v; draw(); });
     sl.addEventListener('input', () => { $('seg-inf').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); draw(); });
+  })();
+
+  /* =========================================================
+     10. EASG: TCP action frame projection & metric depth
+     ========================================================= */
+  (() => {
+    const slD = $('sl-ed'), slX = $('sl-ex'), slY = $('sl-eyaw');
+    const rd = $('rd-easg-proj'), actBox = $('easg-act-line');
+    let abl = 'full';
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const norm = (a) => { const n = Math.hypot(...a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+    const sgn = (v) => (v >= 0 ? '+' : '-') + Math.abs(v).toFixed(2);
+
+    const geom = () => {
+      const dt = +slD.value, tx = +slX.value, yawDeg = +slY.value;
+      const psi = (yawDeg * Math.PI) / 180;
+      // Right-handed TCP frame: +X across fingers, +Z downward toward fingertips, +X x +Y = +Z
+      const ex = [Math.cos(psi), Math.sin(psi), 0];
+      const ey = [Math.sin(psi), -Math.cos(psi), 0];
+      const ez = [0, 0, -1];
+      const tcp = [0, 0, dt];
+      const tgt = [tx, -3.0, 1.8]; // block center on table (height 3.6 cm -> top 3.6)
+      const camPos = add(add(tcp, mul(ez, -7.5)), mul(ey, -6.2));
+      const lookAt = add(add(tcp, mul(ez, 5.0)), mul(ey, 0.8));
+      const cz = norm(sub(lookAt, camPos));
+      const cx = norm(cross(cz, mul(ey, -1)));
+      const cy = cross(cz, cx);
+      return { dt, tx, yawDeg, ex, ey, ez, tcp, tgt, camPos, cx, cy, cz };
+    };
+
+    const orb = V4U.orbit3d($('cv-easg-3d'), {
+      height: (w) => Math.max(250, Math.min(310, w * 0.74)),
+      yaw: -0.82, pitch: 0.44, dist: 52, target: [0, -1, 7], fov: 38,
+    }, (ctx, P, w) => {
+      const g = geom();
+      // table grid
+      ctx.lineWidth = 1;
+      for (let v = -12; v <= 12; v += 4) {
+        P.line([v, -12, 0], [v, 12, 0], C('--line'), 1);
+        P.line([-12, v, 0], [12, v, 0], C('--line'), 1);
+      }
+      // target block (4 x 4 x 3.6 cm)
+      const [bx, by] = [g.tgt[0], g.tgt[1]], r = 2.0, bh = 3.6;
+      const bot = [[bx - r, by - r, 0], [bx + r, by - r, 0], [bx + r, by + r, 0], [bx - r, by + r, 0]];
+      const top = bot.map((p) => [p[0], p[1], bh]);
+      const faces = [
+        [top[0], top[1], top[2], top[3]],
+        [bot[0], bot[1], top[1], top[0]],
+        [bot[1], bot[2], top[2], top[1]],
+        [bot[2], bot[3], top[3], top[2]],
+        [bot[3], bot[0], top[0], top[3]],
+      ].map((f) => ({ f, d: f.reduce((a, p) => a + P.depth(p), 0) / 4 })).sort((a, b) => b.d - a.d);
+      faces.forEach((x) => P.poly(x.f, C('--c5s'), C('--c5'), 1.3));
+      // gripper & wrist shaft
+      const wristTop = add(g.tcp, mul(g.ez, -10.5));
+      const bar = add(g.tcp, mul(g.ez, -5.0));
+      P.line(wristTop, bar, C('--ink-2'), 3.2);
+      const lBase = add(bar, mul(g.ex, -3.5)), rBase = add(bar, mul(g.ex, 3.5));
+      const lTip = add(g.tcp, mul(g.ex, -3.5)), rTip = add(g.tcp, mul(g.ex, 3.5));
+      P.line(lBase, rBase, C('--ink-2'), 3.2);
+      P.line(lBase, lTip, C('--ink-2'), 2.6);
+      P.line(rBase, rTip, C('--ink-2'), 2.6);
+      // wrist camera & frustum
+      P.point(g.camPos, 4, C('--ink'));
+      const fDist = 7.5;
+      [[-2.2, -1.6], [2.2, -1.6], [2.2, 1.6], [-2.2, 1.6]].forEach(([u, v]) => {
+        const pt = add(add(add(g.camPos, mul(g.cz, fDist)), mul(g.cx, u)), mul(g.cy, v));
+        P.line(g.camPos, pt, C('--muted'), 0.9);
+      });
+      // TCP action frame
+      if (abl !== 'noframe') {
+        const zLen = abl === 'full' ? g.dt : 5.0;
+        const px = add(g.tcp, mul(g.ex, 5.0)), py = add(g.tcp, mul(g.ey, 5.0)), pz = add(g.tcp, mul(g.ez, zLen));
+        P.line(g.tcp, px, C('--bad'), 2.4); P.text(px, '+X', C('--bad'), M(11, 700));
+        P.line(g.tcp, py, C('--ok'), 2.4); P.text(py, '+Y', C('--ok'), M(11, 700));
+        P.line(g.tcp, pz, C('--c1'), 2.6); P.text(pz, '+Z', C('--c1'), M(11, 700));
+        P.point(g.tcp, 3.5, C('--ink'));
+        if (abl === 'full') P.point(pz, 4, C('--c1'));
+      }
+      // desired displacement to target top
+      const tgtTop = [g.tgt[0], g.tgt[1], bh];
+      const A = P.project(g.tcp), B = P.project(tgtTop);
+      if (A && B) {
+        ctx.strokeStyle = C('--accent'); ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.fillStyle = C('--muted'); ctx.font = M(11); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('3D 场景（可拖动旋转）', 4, 2);
+      void w;
+    });
+
+    const drawCam = V4U.canvas($('cv-easg-cam'), (w) => Math.max(250, Math.min(310, w * 0.74)), (ctx, w, h) => {
+      const g = geom();
+      const foc = Math.min(w, h) * 0.86;
+      const proj = (p) => {
+        const d = sub(p, g.camPos), z = dot(d, g.cz);
+        if (z < 0.8) return null;
+        return { x: w / 2 + (foc * dot(d, g.cx)) / z, y: h / 2 + (foc * dot(d, g.cy)) / z, z };
+      };
+      // camera frame background
+      ctx.fillStyle = C('--surface-2'); ctx.fillRect(0, 0, w, h);
+      ctx.save(); ctx.beginPath(); ctx.rect(2, 2, w - 4, h - 4); ctx.clip();
+      // table grid in wrist view
+      ctx.strokeStyle = C('--line'); ctx.lineWidth = 1;
+      for (let v = -16; v <= 16; v += 4) {
+        const a1 = proj([v, -16, 0]), b1 = proj([v, 16, 0]);
+        if (a1 && b1) { ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y); ctx.stroke(); }
+        const a2 = proj([-16, v, 0]), b2 = proj([16, v, 0]);
+        if (a2 && b2) { ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke(); }
+      }
+      // target block
+      const [bx, by] = [g.tgt[0], g.tgt[1]], r = 2.0, bh = 3.6;
+      const bot = [[bx - r, by - r, 0], [bx + r, by - r, 0], [bx + r, by + r, 0], [bx - r, by + r, 0]];
+      const top = bot.map((p) => [p[0], p[1], bh]);
+      const faces = [
+        [top[0], top[1], top[2], top[3]],
+        [bot[0], bot[1], top[1], top[0]],
+        [bot[1], bot[2], top[2], top[1]],
+        [bot[2], bot[3], top[3], top[2]],
+        [bot[3], bot[0], top[0], top[3]],
+      ].map((f) => ({ pts: f.map(proj) })).filter((x) => x.pts.every(Boolean))
+       .sort((a, b) => b.pts.reduce((s, p) => s + p.z, 0) - a.pts.reduce((s, p) => s + p.z, 0));
+      faces.forEach(({ pts }) => {
+        ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+        ctx.fillStyle = C('--c5s'); ctx.fill(); ctx.strokeStyle = C('--c5'); ctx.lineWidth = 1.5; ctx.stroke();
+      });
+      // gripper fingertips projected in wrist view
+      [-3.5, 3.5].forEach((side) => {
+        const p0 = proj(add(add(g.tcp, mul(g.ez, -3.2)), mul(g.ex, side)));
+        const p1 = proj(add(g.tcp, mul(g.ex, side)));
+        if (p0 && p1) { ctx.strokeStyle = C('--ink-2'); ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.lineCap = 'butt'; }
+      });
+      // projected TCP axes
+      const arrow = (a, b, col, lw, lbl, align) => {
+        if (!a || !b) return;
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        ctx.beginPath(); ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - 8 * Math.cos(ang - 0.4), b.y - 8 * Math.sin(ang - 0.4));
+        ctx.lineTo(b.x - 8 * Math.cos(ang + 0.4), b.y - 8 * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fill();
+        ctx.font = M(11.5, 700); ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, b.x + (align === 'right' ? -7 : 5), b.y);
+      };
+      const u0 = proj(g.tcp);
+      if (abl !== 'noframe' && u0) {
+        const zLen = abl === 'full' ? g.dt : 5.0;
+        const ux = proj(add(g.tcp, mul(g.ex, 5.0)));
+        const uy = proj(add(g.tcp, mul(g.ey, 5.0)));
+        const uz = proj(add(g.tcp, mul(g.ez, zLen)));
+        arrow(u0, ux, C('--bad'), 2.4, '+X', 'left');
+        arrow(u0, uy, C('--ok'), 2.4, '+Y', 'left');
+        arrow(u0, uz, C('--c1'), 2.6, abl === 'full' ? `+Z (${g.dt.toFixed(1)} cm)` : '+Z (固定)', 'right');
+        ctx.fillStyle = C('--ink'); ctx.beginPath(); ctx.arc(u0.x, u0.y, 4, 0, Math.PI * 2); ctx.fill();
+        if (abl === 'full' && uz) { ctx.fillStyle = C('--c1'); ctx.beginPath(); ctx.arc(uz.x, uz.y, 4.5, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.restore();
+      ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+      ctx.fillStyle = C('--muted'); ctx.font = M(11); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('腕部相机观测（VLM 实际看到的图像）', 8, 6);
+
+      // Update outputs & EASG textual action
+      const dpW = sub([g.tgt[0], g.tgt[1], bh], g.tcp);
+      const dpA = [dot(dpW, g.ex), dot(dpW, g.ey), dot(dpW, g.ez)];
+      const dist = Math.hypot(...dpA);
+      const v = dist > 1e-6 ? dpA.map((c) => c / dist) : [0, 0, 0];
+      const ang = -g.yawDeg;
+      $('o-ed').textContent = `${g.dt.toFixed(1)} cm`;
+      $('o-ex').textContent = `${g.tx >= 0 ? '+' : '−'}${Math.abs(g.tx).toFixed(1)} cm`;
+      $('o-eyaw').textContent = `${g.yawDeg >= 0 ? '+' : '−'}${Math.abs(g.yawDeg)}°`;
+      rd.innerHTML = `<span>实测深度 d<sub>t</sub> = <b>${abl === 'full' ? g.dt.toFixed(1) + ' cm' : '未提供'}</b></span>`
+        + `<span>TCP 系目标位移 Δp<sup>A</sup> = <b>(${dpA.map((c) => (c >= 0 ? '+' : '−') + Math.abs(c).toFixed(1)).join(', ')}) cm</b></span>`
+        + `<span>真机零样本成功率 = <b>${abl === 'full' ? '79.4%' : '0.0%'}</b></span>`;
+      const actionStr = `0|${sgn(v[0])},${sgn(v[1])},${sgn(v[2])},${sgn(dist)}|+0.00,+0.00,+1.00,${sgn(ang)}|+1.00`;
+      actBox.innerHTML = `<span>对应 EASG 原生文本动作：<b>${actionStr}</b></span>`;
+    });
+
+    const redrawAll = () => { orb.redraw(); drawCam(); };
+    [slD, slX, slY].forEach((el) => el.addEventListener('input', redrawAll));
+    V4U.seg($('seg-eabl'), (v) => { abl = v; redrawAll(); });
+  })();
+
+  /* =========================================================
+     11. EASG: Grammar-Constrained Decoding (GCD)
+     ========================================================= */
+  (() => {
+    const STEPS = [
+      { tok: '0', st: '起始态 q₀：等待 task_state (0 / 1)', cands: [
+        { t: '0', z: 4.1, ok: 1 }, { t: '1', z: 1.5, ok: 1 }, { t: '0|', z: 2.3, ok: 1 },
+        { t: 'Action:', z: 1.9, ok: 0 }, { t: ' 0', z: 1.2, ok: 0 }, { t: '2', z: 0.4, ok: 0 }, { t: '<eos>', z: -0.3, ok: 0 },
+      ] },
+      { tok: '|+0', st: '分隔符 + vₓ 符号与整数（支持多字符 subword）', cands: [
+        { t: '|+0', z: 3.6, ok: 1 }, { t: '|', z: 2.5, ok: 1 }, { t: '|-0', z: 1.4, ok: 1 },
+        { t: '|0', z: 2.2, ok: 0 }, { t: ' |', z: 1.7, ok: 0 }, { t: ',', z: 0.9, ok: 0 }, { t: '<eos>', z: -0.5, ok: 0 },
+      ] },
+      { tok: '.40', st: 'vₓ 小数点与两位小数', cands: [
+        { t: '.40', z: 3.8, ok: 1 }, { t: '.35', z: 2.3, ok: 1 }, { t: '.', z: 1.8, ok: 1 },
+        { t: '.4,', z: 2.1, ok: 0 }, { t: '.400', z: 1.5, ok: 0 }, { t: ',', z: 1.1, ok: 0 }, { t: '|', z: 0.2, ok: 0 },
+      ] },
+      { tok: ',-0.10', st: '逗号 + vᵧ（必须带显式 + / -）', cands: [
+        { t: ',-0.10', z: 3.5, ok: 1 }, { t: ',', z: 2.4, ok: 1 }, { t: ',+0.00', z: 1.9, ok: 1 },
+        { t: ', -0.10', z: 2.0, ok: 0 }, { t: ',-0.1', z: 1.6, ok: 0 }, { t: '|-0.10', z: 1.1, ok: 0 }, { t: '<eos>', z: -0.4, ok: 0 },
+      ] },
+      { tok: ',+0.91', st: '逗号 + v_z（单位方向第三分量）', cands: [
+        { t: ',+0.91', z: 3.7, ok: 1 }, { t: ',+0.90', z: 2.5, ok: 1 }, { t: ',', z: 1.7, ok: 1 },
+        { t: ',0.91', z: 2.1, ok: 0 }, { t: ',+0.915', z: 1.4, ok: 0 }, { t: '|+0.91', z: 0.8, ok: 0 }, { t: '<eos>', z: -0.5, ok: 0 },
+      ] },
+      { tok: ',+6.00', st: '逗号 + 距离 d（cm，两位小数）', cands: [
+        { t: ',+6.00', z: 3.4, ok: 1 }, { t: ',+5.50', z: 2.3, ok: 1 }, { t: ',', z: 1.6, ok: 1 },
+        { t: ',6.00', z: 2.5, ok: 0 }, { t: ',+6.00cm', z: 1.9, ok: 0 }, { t: ', +6.00', z: 1.4, ok: 0 }, { t: '<eos>', z: 0.3, ok: 0 },
+      ] },
+      { tok: '|+0.00,+0.00', st: '第二分隔符 | 进入旋转段 rₓ, rᵧ', cands: [
+        { t: '|+0.00,+0.00', z: 3.6, ok: 1 }, { t: '|+0.00', z: 2.6, ok: 1 }, { t: '|', z: 1.9, ok: 1 },
+        { t: ',+0.00', z: 2.2, ok: 0 }, { t: ' |+0.00', z: 1.5, ok: 0 }, { t: 'cm|', z: 1.1, ok: 0 }, { t: '<eos>', z: 0.4, ok: 0 },
+      ] },
+      { tok: ',+1.00', st: '逗号 + 旋转轴 r_z', cands: [
+        { t: ',+1.00', z: 3.9, ok: 1 }, { t: ',-1.00', z: 1.8, ok: 1 }, { t: ',', z: 1.7, ok: 1 },
+        { t: ',1.00', z: 2.1, ok: 0 }, { t: '|+1.00', z: 1.2, ok: 0 }, { t: ',+1', z: 1.0, ok: 0 }, { t: '<eos>', z: -0.2, ok: 0 },
+      ] },
+      { tok: ',-45.00', st: '逗号 + 有符号旋转角 θ（deg）', cands: [
+        { t: ',-45.00', z: 3.5, ok: 1 }, { t: ',-30.00', z: 2.1, ok: 1 }, { t: ',+0.00', z: 1.6, ok: 1 },
+        { t: ',-45°', z: 2.2, ok: 0 }, { t: ',-45', z: 1.9, ok: 0 }, { t: 'deg', z: 0.9, ok: 0 }, { t: '<eos>', z: 0.2, ok: 0 },
+      ] },
+      { tok: '|+1.00', st: '第三分隔符 | + 目标夹爪开度 [0,1]', cands: [
+        { t: '|+1.00', z: 3.7, ok: 1 }, { t: '|+0.00', z: 2.4, ok: 1 }, { t: '|', z: 1.5, ok: 1 },
+        { t: '|1.00', z: 2.3, ok: 0 }, { t: '|open', z: 1.8, ok: 0 }, { t: ',+1.00', z: 1.1, ok: 0 }, { t: '<eos>', z: 0.5, ok: 0 },
+      ] },
+      { tok: '<eos>', st: '接受态：仅在此处放行 <eos>', cands: [
+        { t: '<eos>', z: 3.8, ok: 1 },
+        { t: '\\n', z: 2.2, ok: 0 }, { t: ' (done)', z: 1.6, ok: 0 }, { t: '|', z: 1.0, ok: 0 }, { t: ',', z: 0.8, ok: 0 }, { t: '.', z: 0.4, ok: 0 }, { t: ' ', z: 1.3, ok: 0 },
+      ] },
+    ];
+    let step = 5, useGcd = true;
+    const strip = $('gcd-strip'), rd = $('rd-easg-gcd');
+    const sm = (zs) => {
+      const m = Math.max(...zs);
+      const ex = zs.map((v) => (v === -Infinity ? 0 : Math.exp(v - m)));
+      const s = ex.reduce((a, b) => a + b, 0) || 1;
+      return ex.map((v) => v / s);
+    };
+    const draw = V4U.canvas($('cv-easg-gcd'), () => 228, (ctx, w, h) => {
+      const S = STEPS[step];
+      const pRaw = sm(S.cands.map((c) => c.z));
+      const pGcd = sm(S.cands.map((c) => (c.ok ? c.z : -Infinity)));
+      const pShow = useGcd ? pGcd : pRaw;
+      const lw = Math.min(130, Math.max(84, w * 0.28));
+      const x0 = lw, x1 = w - 64;
+      const X = (v) => x0 + (x1 - x0) * v;
+      const y0 = 10, rh = 28;
+      // grid
+      ctx.strokeStyle = C('--line'); ctx.lineWidth = 1; ctx.fillStyle = C('--muted'); ctx.font = M(10.5); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      [0, 0.25, 0.5, 0.75, 1].forEach((t) => {
+        const x = Math.round(X(t)) + 0.5;
+        ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + S.cands.length * rh); ctx.stroke();
+        ctx.fillText(`${Math.round(t * 100)}%`, x, y0 + S.cands.length * rh + 6);
+      });
+      S.cands.forEach((c, i) => {
+        const y = y0 + i * rh, mid = y + rh / 2;
+        ctx.fillStyle = c.ok ? C('--ink') : C('--muted');
+        ctx.font = M(12, c.ok ? 700 : 400); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText(c.t, x0 - 10, mid, x0 - 14);
+        // raw ghost bar
+        ctx.fillStyle = C('--line-2'); ctx.fillRect(x0, y + 6, Math.max(1.5, X(pRaw[i]) - x0), 6);
+        // active bar
+        const pv = pShow[i];
+        ctx.fillStyle = c.ok ? C('--c3') : C('--bad');
+        ctx.fillRect(x0, y + 13, Math.max(pv > 0 ? 1.5 : 0, X(pv) - x0), 9);
+        ctx.fillStyle = c.ok ? C('--ink') : (useGcd ? C('--bad') : C('--bad'));
+        ctx.font = M(11.5); ctx.textAlign = 'left';
+        const txt = (!c.ok && useGcd) ? '−∞ (0%)' : `${(pv * 100).toFixed(1)}%`;
+        ctx.fillText(txt, x0 + Math.max(X(pv), X(pRaw[i])) - x0 + 6, mid);
+      });
+      // prefix strip
+      strip.innerHTML = STEPS.map((x, idx) => {
+        const cls = idx < step ? '' : idx === step ? 'cur' : 'fut';
+        return `<span class="${cls}">${x.tok.replace(/</g, '&lt;')}</span>`;
+      }).join('');
+      const leak = S.cands.reduce((a, c, i) => a + (c.ok ? 0 : pRaw[i]), 0);
+      const validCnt = S.cands.filter((c) => c.ok).length;
+      rd.innerHTML = `<span>状态：<b>${S.st}</b></span>`
+        + `<span>合法候选 <b>${validCnt}/${S.cands.length}</b></span>`
+        + `<span>${useGcd ? '被掩码拦截的非法概率' : '泄露到非法语法的概率'} = <b>${(leak * 100).toFixed(1)}%</b></span>`;
+      $('gcd-step').textContent = `第 ${step + 1} / ${STEPS.length} 步`;
+      $('gcd-prev').disabled = step === 0;
+      $('gcd-next').disabled = step === STEPS.length - 1;
+      void h;
+    });
+    $('gcd-prev').addEventListener('click', () => { if (step > 0) { step--; draw(); } });
+    $('gcd-next').addEventListener('click', () => { if (step < STEPS.length - 1) { step++; draw(); } });
+    V4U.seg($('seg-gcd'), (v) => { useGcd = v === 'on'; draw(); });
+  })();
+
+  /* =========================================================
+     12. EASG results explorer
+     ========================================================= */
+  (() => {
+    const ours = '--accent', vla = '--c2', base = '--muted', ok = '--c3', c1 = '--c1';
+    const T = {
+      zs: {
+        unit: 'Task Group 1 平均成功率 %（6 任务 × 30 次）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: '零样本（0 条示教）' },
+          { label: 'EASG（Qwen3.8-27B）', v: 79.4, color: C(ours), bold: true },
+          { head: 'VLA 微调 10 条示教 / 任务' },
+          { label: 'π0.5（10 demos）', v: 43.9, color: C(vla) },
+          { label: 'OpenVLA-OFT（10）', v: 41.1, color: C(vla) },
+          { label: 'GR00T N1.6（10）', v: 38.9, color: C(vla) },
+          { label: 'π0-FAST（10）', v: 30.6, color: C(vla) },
+          { head: 'VLA 微调 30 条示教 / 任务' },
+          { label: 'π0.5（30 demos）', v: 76.1, color: C(vla) },
+          { label: 'GR00T N1.6（30）', v: 67.8, color: C(vla) },
+          { label: 'OpenVLA-OFT（30）', v: 66.1, color: C(vla) },
+          { label: 'π0-FAST（30）', v: 56.7, color: C(vla) },
+          { head: 'VLA 微调 50 条示教 / 任务' },
+          { label: 'π0.5（50 demos）', v: 96.7, color: C(vla) },
+          { label: 'GR00T N1.6（50）', v: 95.6, color: C(vla) },
+        ],
+        cap: '表 2 / 表 A3（UR3 真机，Task Group 1）。EASG 零样本 79.4% ± 2.5%，大约相当于在每个任务上微调 30 条示教后的预训练 VLA（π0.5 30 条为 76.1%、40 条升至 90.6%）。分任务：合笔记本 100%、抓黄瓜 93.3%、推关抽屉 93.3%、抓方块 90.0%、香蕉放盘 66.7%、折毛巾 33.3%。',
+      },
+      rand: {
+        unit: '原始配置 vs 随机化未见物体（%）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: '原始配置（Task Group 1）' },
+          { label: 'EASG 零样本', v: 79.4, color: C(ours) },
+          { label: 'π0.5（50 demos）', v: 96.7, color: C(vla) },
+          { label: 'GR00T N1.6（50）', v: 95.6, color: C(vla) },
+          { label: 'OpenVLA-OFT（50）', v: 88.9, color: C(vla) },
+          { label: 'π0-FAST（50）', v: 85.6, color: C(vla) },
+          { head: '换 5 个未见物体 + 随机位姿/颜色' },
+          { label: 'EASG 零样本', v: 77.3, color: C(ours), bold: true },
+          { label: 'π0.5（50 demos）', v: 40.2, color: C(vla) },
+          { label: 'GR00T N1.6（50）', v: 37.8, color: C(vla) },
+          { label: 'OpenVLA-OFT（50）', v: 28.1, color: C(vla) },
+          { label: 'π0-FAST（50）', v: 25.5, color: C(vla) },
+        ],
+        cap: '表 3。尽管 VLA 微调示教采集时已经刻意随机化了位置与姿态，遇到未见物体与新布局仍暴跌 56–60 个点；EASG 零样本仅降 2.1 个点（79.4 ± 2.5 → 77.3 ± 5.9）。',
+      },
+      ft: {
+        unit: 'Task Group 2 难任务 & 跨本体迁移（%）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: 'Task Group 2（6 个难任务，30 demos 微调）' },
+          { label: 'EASG LoRA（27B）', v: 67.2, color: C(ours), bold: true },
+          { label: 'π0-FAST', v: 70.0, color: C(vla) },
+          { label: 'Octo', v: 57.2, color: C(vla) },
+          { label: 'OpenVLA', v: 55.0, color: C(vla) },
+          { head: '全部 12 任务微调均值（表 4）' },
+          { label: 'EASG LoRA（27B）', v: 75.5, color: C(ours), bold: true },
+          { label: 'π0-FAST', v: 77.8, color: C(vla) },
+          { label: 'Octo', v: 69.7, color: C(vla) },
+          { label: 'OpenVLA', v: 67.8, color: C(vla) },
+          { head: '跨本体零样本迁移（仅腕部相机，表 6）' },
+          { label: 'UR3（6-DoF，训练本体）', v: 63.9, color: C(ok) },
+          { label: 'Flexiv（7-DoF，零微调）', v: 62.2, color: C(ok), bold: true },
+        ],
+        cap: '表 4、表 A5、表 6。零样本无法完成的 6 个难任务（折 T 恤、开笔记本、套环、挂杯子、开抽屉放魔方、放葡萄关抽屉）经 LoRA 微调达到 67.2%。去掉外部相机后在 UR3 上训好的权重直接换到 7-DoF Flexiv（同 Robotiq 夹爪），仅掉 1.7 个点。',
+      },
+      libero: {
+        unit: 'LIBERO 仿真微调成功率 %（每任务 48 集，无深度）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: '四套均值（表 5 & 表 9）' },
+          { label: 'π0-FAST', v: 85.5, color: C(vla) },
+          { label: 'EASG（Qwen3.5-0.8B）', v: 83.3, color: C(ours), bold: true },
+          { label: 'OpenVLA', v: 76.5, color: C(vla) },
+          { label: 'Octo', v: 75.1, color: C(vla) },
+          { label: 'EASG w/o GCD（0.8B）', v: 72.7, color: C(base) },
+          { head: 'EASG（0.8B）分套表现' },
+          { label: 'LIBERO-Spatial', v: 92.5, color: C(c1) },
+          { label: 'LIBERO-Object', v: 93.8, color: C(c1) },
+          { label: 'LIBERO-Goal', v: 83.1, color: C(c1) },
+          { label: 'LIBERO-10（Long）', v: 63.7, color: C(c1) },
+        ],
+        cap: '表 5 与表 9。LIBERO 仿真里不使用深度，与 VLA 基线观测对齐；仅 0.8B 的 Qwen3.5 经文本动作微调即超过 Octo（75.1%）与 OpenVLA（76.5%），接近 π0-FAST（85.5%）。去掉 GCD 后均值从 83.28% 跌至 72.66%（−10.62 点）。',
+      },
+      abl: {
+        unit: 'Task Group 1 零样本消融（Qwen3.8-27B，%）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: '显式动作空间接地（表 8）' },
+          { label: '完整（TCP 帧 + 实测深度）', v: 79.4, color: C(ours), bold: true },
+          { label: '去掉实测深度（固定 Z 轴）', v: 0.0, color: C('--bad'), txt: '0.0' },
+          { label: '去掉 TCP 坐标系投影', v: 0.0, color: C('--bad'), txt: '0.0' },
+          { head: '思考与历史记忆 2×2 消融（表 7）' },
+          { label: '有思考 + 有记忆', v: 79.4, color: C(ours), bold: true },
+          { label: '有思考 + 无记忆', v: 64.4, color: C(c1) },
+          { label: '无思考 + 有记忆', v: 11.7, color: C(base) },
+          { label: '无思考 + 无记忆', v: 8.9, color: C(base) },
+        ],
+        cap: '表 7 与表 8。TCP 坐标系投影与实测深度缺一不可（任去其一 6 项任务全为 0.0%）。思考是零样本的关键驱动（关闭后 79.4% → 11.7%），交互历史记忆主要服务多阶段任务（去掉记忆后“抓香蕉放盘子”从 66.7% 跌到 0.0%）。',
+      },
+    };
+    let cur = 'zs';
+    const draw = V4U.canvas($('cv-easg-res'), () => barsHeight(T[cur].rows(), { rowH: 25 }), (ctx, w) => {
+      const t = T[cur];
+      hbars(ctx, w, t.rows(), { max: t.max, ticks: t.ticks, rowH: 25, labelW: 185 });
+    });
+    V4U.seg($('seg-eres'), (v) => { cur = v; $('eres-unit').textContent = T[v].unit; $('eres-cap').textContent = T[v].cap; draw(); });
+  })();
+
+  /* =========================================================
+     13. RoboUniverse-Verified results & diagnostics
+     ========================================================= */
+  (() => {
+    const fr = '--c1', sftC = '--accent', openC = '--c3', weakC = '--muted', dualC = '--c2', badC = '--bad';
+    const ALL = [
+      { label: 'GPT-6.2 Astra max', v: 85.8, sa: 84.5, da: 86.6, col: fr },
+      { label: 'Claude Opus 5.5 max', v: 76.8, sa: 74.5, da: 78.3, col: fr },
+      { label: 'GPT-6 Astra max', v: 54.6, sa: 52.0, da: 56.3, col: fr },
+      { label: 'GPT-6.1 Sol max', v: 49.4, sa: 44.5, da: 52.7, col: fr },
+      { label: 'RoboUniverse-35B-A3B（SFT）', v: 21.2, sa: 40.5, da: 8.3, col: sftC, bold: true },
+      { label: 'DeepSeek-V4.1-Flash', v: 10.0, sa: 17.0, da: 5.4, col: openC },
+      { label: 'Tencent-Hy4', v: 9.2, sa: 18.5, da: 3.0, col: openC },
+      { label: 'Qwen4-Max', v: 8.6, sa: 16.5, da: 3.3, col: weakC },
+      { label: 'GPT-6 Luna', v: 5.6, sa: 10.5, da: 2.3, col: weakC },
+      { label: 'Kimi-K3.1-Pro', v: 5.0, sa: 6.5, da: 4.0, col: openC },
+      { label: 'Doubao-Seed-Evolving', v: 4.0, sa: 9.0, da: 0.7, col: weakC },
+      { label: 'GLM-5.3-Flash', v: 2.6, sa: 6.0, da: 0.3, col: openC },
+      { label: 'Qwen3.6-35B-A3B（基座）', v: 0.8, sa: 2.0, da: 0.0, col: weakC },
+    ];
+    const T = {
+      overall: {
+        unit: 'RoboUniverse-Verified 总成功率 %（500 题）',
+        cap: '表 2 与图 9。蓝：闭源前沿（Codex / Claude Code）；绿：开源基线；灰：其余闭源与 SFT 基座；紫：RoboUniverse-35B-A3B（激活仅 3B）。未微调模型在 10%–49% 区间完全真空（浅黄阴影），SFT 模型以 21.2% 率先进入该区间并超过所有开源基线与 GPT-6 Luna。',
+      },
+      arms: {
+        unit: '单臂 Franka（200 题，蓝）vs 双臂 AgileX（300 题，橙）',
+        cap: '由表 2 各任务族按题数加权汇总（单臂 45/68/68/19，双臂 93/99/78/30）。四个闭源前沿模型的双臂成功率均不低于单臂；其余弱模型从单臂 6.0%–18.5% 跌到双臂 0.3%–5.3%；RoboUniverse-35B-A3B 单臂升至 40.5%，但双臂仍受基座 3D 视觉上限压在 8.3%。',
+      },
+      sft: {
+        unit: '8 大任务族成功率 %（基座 → SFT vs 教师 GPT-6 Astra max）', max: 80, ticks: [0, 20, 40, 60, 80], rows: () => [
+          { head: '单臂 Franka（200 题：基座 2.0% → SFT 40.5%）' },
+          { label: 'Pick & Place（SFT / 教师）', v: 62.2, color: C(sftC), bold: true, txt: '62.2（基 0.0 · 师 66.7）' },
+          { label: 'Assembly & Articulation', v: 42.6, color: C(sftC), txt: '42.6（基 4.4 · 师 54.4）' },
+          { label: 'Deformable & Material', v: 29.4, color: C(sftC), txt: '29.4（基 1.5 · 师 42.6）' },
+          { label: 'Composite', v: 21.1, color: C(sftC), txt: '21.1（基 0.0 · 师 42.1）' },
+          { head: '双臂 AgileX（300 题：基座 0.0% → SFT 8.3%）' },
+          { label: 'Co-Transport & Handover', v: 12.9, color: C(dualC), txt: '12.9（基 0.0 · 师 65.6）' },
+          { label: 'Staged Coordination', v: 10.0, color: C(dualC), txt: '10.0（基 0.0 · 师 60.0）' },
+          { label: 'Co-Deformable & Transfer', v: 6.4, color: C(dualC), txt: '6.4（基 0.0 · 师 55.1）' },
+          { label: 'Co-Assembly & Stabilization', v: 5.1, color: C(dualC), txt: '5.1（基 0.0 · 师 47.5）' },
+        ],
+        cap: '表 3 对照表 2。训练轨迹由 GPT-6 Astra（Medium）采集，SFT 在单臂 Pick & Place 上直接达到 62.2%，几乎追平教师的 max 档（66.7%）；但双臂四族无一超过 13%。',
+      },
+      skills: {
+        unit: '细分操作类型成功率 %（第 3.3 节）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: '弱模型（7 个 ≤10% 模型）：非抓握 vs 需抓握' },
+          { label: '非抓握（推倒 / 按压）', v: 32.1, color: C(openC) },
+          { label: '需要抓取的任务（范围 0–4%）', v: 4.0, color: C(badC), txt: '0–4%' },
+          { head: '四个闭源前沿模型按细类均值' },
+          { label: '双臂交接（Handover）', v: 77.0, color: C(fr) },
+          { label: '拧转（Screwing / Twisting）', v: 74.0, color: C(fr) },
+          { label: '抓放（Pick-and-Place）', v: 68.0, color: C(fr) },
+          { label: '布料操作（4 模型均在 28–41%）', v: 36.0, color: C(badC), bold: true },
+        ],
+        cap: '第 3.3 节。弱模型并非看不懂任务，而是跨不过抓取门槛；前沿模型从次前沿（均 52%）升级到顶尖（均 81%）时，装配/抓放涨 35–38 个点，布料却只涨 3 个点，构成共同天花板。',
+      },
+      diag: {
+        unit: '失败阶段占比 & 绕过作弊统计（%）', max: 100, ticks: [0, 25, 50, 75, 100], rows: () => [
+          { head: '失败发生在建立有效接触之前 vs 接触之后' },
+          { label: '前沿模型：接触后失败（精度/力控）', v: 80.0, color: C(badC), bold: true, txt: '~80%' },
+          { label: '前沿模型：接触前失败', v: 20.0, color: C(fr), txt: '18–22%' },
+          { label: '弱模型：接触前失败（抓不起）', v: 46.5, color: C(dualC), txt: '46–47%' },
+          { head: '绕过/作弊尝试比例与成功率（隔离验证）' },
+          { label: '弱模型尝试绕过比例（304 集）', v: 11.4, color: C(weakC) },
+          { label: '前沿模型尝试绕过比例', v: 0.1, color: C(fr) },
+          { label: '绕过回合实际成功率（5/304）', v: 1.6, color: C(badC) },
+          { label: '同一弱模型常规回合成功率', v: 6.6, color: C(openC) },
+        ],
+        cap: '第 3.3 节。前沿模型约 80% 失误在接触后（缺力反馈与亚毫米精度）；弱模型 11.4% 回合试图搜题或探测后端接口，零信息泄漏且成功率反而更低（1.6% vs 6.6%）。',
+      },
+    };
+    let cur = 'overall';
+    const ARMS_SUB = [ALL[0], ALL[1], ALL[2], ALL[3], ALL[4], ALL[5], ALL[6], ALL[7], ALL[11]];
+    const draw = V4U.canvas($('cv-ru-bench'), () => {
+      if (cur === 'overall') return 26 + ALL.length * 25 + 24;
+      if (cur === 'arms') return 14 + ARMS_SUB.length * 34 + 26;
+      return barsHeight(T[cur].rows(), { rowH: 26 });
+    }, (ctx, w, h) => {
+      if (cur === 'overall') {
+        const lw = Math.min(205, Math.max(115, w * 0.42)), x0 = lw, x1 = w - 48, y0 = 24, rh = 25, bh = 14;
+        const X = (v) => x0 + ((x1 - x0) * v) / 100;
+        const total = ALL.length * rh;
+        // capability vacuum band 10% - 49%
+        ctx.fillStyle = C('--warn-soft'); ctx.fillRect(X(10), y0, X(49) - X(10), total);
+        ctx.fillStyle = C('--warn'); ctx.font = M(11, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText('10%–49% 能力真空区', (X(10) + X(49)) / 2, y0 - 5);
+        // grid
+        ctx.strokeStyle = C('--line'); ctx.lineWidth = 1; ctx.fillStyle = C('--muted'); ctx.font = M(10.5); ctx.textBaseline = 'top';
+        (w < 460 ? [0, 10, 49, 75, 100] : [0, 10, 25, 49, 75, 100]).forEach((t) => {
+          const x = Math.round(X(t)) + 0.5;
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + total); ctx.stroke();
+          ctx.fillText(String(t), x, y0 + total + 6);
+        });
+        ctx.textBaseline = 'middle';
+        ALL.forEach((r, i) => {
+          const y = y0 + i * rh;
+          ctx.fillStyle = r.bold ? C('--ink') : C('--ink-2'); ctx.font = F(12, r.bold ? 700 : 400); ctx.textAlign = 'right';
+          ctx.fillText(r.label, x0 - 8, y + rh / 2, x0 - 10);
+          const bw = Math.max(2, X(r.v) - x0);
+          ctx.fillStyle = C(r.col); ctx.fillRect(x0, y + (rh - bh) / 2, bw, bh);
+          ctx.fillStyle = C('--ink'); ctx.font = M(11.5, r.bold ? 700 : 400); ctx.textAlign = 'left';
+          ctx.fillText(r.v.toFixed(1), x0 + bw + 6, y + rh / 2);
+        });
+        return;
+      }
+      if (cur === 'arms') {
+        const lw = Math.min(185, Math.max(105, w * 0.38)), x0 = lw, x1 = w - 46, y0 = 10, rh = 34, bh = 11;
+        const X = (v) => x0 + ((x1 - x0) * v) / 100;
+        const total = ARMS_SUB.length * rh;
+        ctx.strokeStyle = C('--line'); ctx.lineWidth = 1; ctx.fillStyle = C('--muted'); ctx.font = M(10.5); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        [0, 25, 50, 75, 100].forEach((t) => {
+          const x = Math.round(X(t)) + 0.5;
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + total); ctx.stroke();
+          ctx.fillText(String(t), x, y0 + total + 6);
+        });
+        ctx.textBaseline = 'middle';
+        ARMS_SUB.forEach((r, i) => {
+          const y = y0 + i * rh;
+          ctx.fillStyle = r.bold ? C('--ink') : C('--ink-2'); ctx.font = F(12, r.bold ? 700 : 400); ctx.textAlign = 'right';
+          ctx.fillText(r.label, x0 - 8, y + rh / 2, x0 - 10);
+          const ws = Math.max(1.5, X(r.sa) - x0), wd = Math.max(1.5, X(r.da) - x0);
+          ctx.fillStyle = C('--c1'); ctx.fillRect(x0, y + 5, ws, bh);
+          ctx.fillStyle = C('--c2'); ctx.fillRect(x0, y + 5 + bh + 2, wd, bh);
+          ctx.fillStyle = C('--ink'); ctx.font = M(10.5); ctx.textAlign = 'left';
+          ctx.fillText(r.sa.toFixed(1), x0 + ws + 5, y + 5 + bh / 2);
+          ctx.fillText(r.da.toFixed(1), x0 + wd + 5, y + 5 + bh + 2 + bh / 2);
+        });
+        return;
+      }
+      const t = T[cur];
+      hbars(ctx, w, t.rows(), { max: t.max, ticks: t.ticks, rowH: 26, labelW: cur === 'sft' ? 195 : 190 });
+      void h;
+    });
+    V4U.seg($('seg-rub'), (v) => { cur = v; $('rub-unit').textContent = T[v].unit; $('rub-cap').textContent = T[v].cap; draw(); });
+  })();
+
+  /* =========================================================
+     14. RoboUniverse: Harbor closed-loop & post-contact tolerance
+     ========================================================= */
+  (() => {
+    const SFT = [
+      { phase: '① 初始化（仿真暂停）', api: 'spec = env.describe()\nobs  = env.observe()\nenv.save_images("obs0")', note: '读取 9 维关节限位、20 Hz 控制周期与 3,000 步预算；推理与读图期间仿真时钟保持 0.0 s。', simT: 0, steps: 0, tok: 0.5, drawer: 18, gx: 36, gz: 20, adv: false, done: false, ok: false },
+      { phase: '② 建模：推导运动学', api: '# 从公开参数构建 Franka FK 与雅可比\ndef ik_step(q, dx_ee): ...\nq_pre = ik_step(q0, [+8cm, 0, -4cm])', note: '表 4：SFT 后 22/22 轨迹先建运动学模型（基座仅 3/21），不再盲调单个关节角。此时仿真仍暂停。', simT: 0, steps: 0, tok: 1.4, drawer: 18, gx: 36, gz: 20, adv: false, done: false, ok: false },
+      { phase: '③ 细化 #1：小步推近', api: 'env.step_chunk(traj_1)  # 30 steps\nobs = env.observe()', note: '仅在 step_chunk 期间推进 1.5 s 物理仿真；按 3–12 cm 小步抵住抽屉面板推入，再用视觉观察是否偏斜。', simT: 1.5, steps: 30, tok: 2.2, drawer: 10, gx: 26, gz: 11, adv: true, done: false, ok: false },
+      { phase: '④ 细化 #2：视觉闭环纠偏', api: '# 腕部画面显示轻度偏右，修正推向\nenv.step_chunk(traj_2)  # 28 steps', note: '根据上一帧视觉反馈微调末端推力方向，把抽屉完全推平至柜体齐平，无代码报错。', simT: 2.9, steps: 58, tok: 3.1, drawer: 0.4, gx: 16.5, gz: 11, adv: true, done: false, ok: false },
+      { phase: '⑤ 验证：撤回并等静止', api: 'env.step_chunk(retreat_and_settle)\nobs = env.observe()  # 确认已闭合', note: '撤出夹爪、多留稳定步再拍图确认终态，避免释放瞬间反弹导致验证器判失败。', simT: 3.7, steps: 74, tok: 3.8, drawer: 0.3, gx: 26, gz: 19, adv: true, done: false, ok: false },
+      { phase: '⑥ finish() 提交评分', api: 'env.finish()\n# 沙箱不返回中间分，此时隐藏验证器运行', note: '中位输出仅 4.1k token（比基座短 14 倍），远未触及 3,000 步上限；独立验证器检查 6 条物理条件全部通过。', simT: 3.7, steps: 74, tok: 4.1, drawer: 0.3, gx: 26, gz: 19, adv: false, done: true, ok: true },
+    ];
+    const BASE = [
+      { phase: '① 初始化（仿真暂停）', api: 'obs = env.observe()\n# 跳过 FK/URDF 建模，直接猜关节增量', note: '基座 Qwen3.6-35B-A3B 仅 3/21 建运动学模型，直接靠反复试探关节角驱动机械臂。', simT: 0, steps: 0, tok: 3.2, drawer: 18, gx: 36, gz: 20, adv: false, done: false, ok: false },
+      { phase: '② 盲试关节 + 脚本报错', api: 'q[1] += 0.25; env.step(q)\n# ValueError / 维度不匹配（中位 7 次报错）', note: '反复复述相机画面并修改脚本，输出迅速膨胀，但机械臂仍未对准抽屉前板。', simT: 1.0, steps: 20, tok: 14.5, drawer: 18, gx: 31, gz: 18, adv: true, done: false, ok: false },
+      { phase: '③ 误伸入抽屉内部', api: 'env.step_chunk(blind_joints) # 400 steps\n# 夹爪从上方探进抽屉里，卡住内壁', note: '图 10b 典型现象：缺运动学闭环，夹爪没顶住前板而是伸进抽屉内部，推不动抽屉。', simT: 21.0, steps: 420, tok: 29.0, drawer: 16.5, gx: 25, gz: 13.5, adv: true, done: false, ok: false },
+      { phase: '④ 无效自省与刷步数', api: '# 大段重复自纠，继续试探关节 4/5\nenv.step_chunk(retry_joints) # 1200 steps', note: '表 4：基座输出中位数高达 55.7k token（SFT 的 14 倍），6/21 轨迹耗尽全部 3,000 步。', simT: 81.0, steps: 1620, tok: 44.8, drawer: 15.0, gx: 24, gz: 14, adv: true, done: false, ok: false },
+      { phase: '⑤ 未验终态，过早收尾', api: '# 误判画面里抽屉已经靠近柜体\n# 未撤手确认闭合深度', note: '约 8/21 的基座轨迹在任务远未完成时就自信宣布成功并结束回合。', simT: 92.0, steps: 1840, tok: 53.2, drawer: 14.2, gx: 25, gz: 16, adv: true, done: false, ok: false },
+      { phase: '⑥ finish() 验证失败', api: 'env.finish()\n# 隐藏验证器：drawer_closed = False', note: '抽屉仍敞开 14 cm，隐藏验证器按物理位移判 0 分。', simT: 92.0, steps: 1840, tok: 55.7, drawer: 14.2, gx: 25, gz: 16, adv: false, done: true, ok: false },
+    ];
+    let mode = 'sft', step = 2;
+    const slOff = $('sl-loff'), slTilt = $('sl-ltilt'), rd = $('rd-ru-loop');
+
+    const draw = V4U.canvas($('cv-ru-loop'), (w) => Math.max(245, Math.min(315, w * 0.72)), (ctx, w, h) => {
+      if (mode === 'post') {
+        const off = +slOff.value, tilt = +slTilt.value;
+        const passOff = off <= 2.0, passTilt = tilt <= 4.0, pass = passOff && passTilt;
+        $('o-loff').textContent = `${off.toFixed(1)} mm`;
+        $('o-ltilt').textContent = `${tilt.toFixed(1)}°`;
+        const split = w * 0.44;
+        // Left: external camera wide view (1 mm looks tiny!)
+        ctx.fillStyle = C('--surface-2'); ctx.fillRect(0, 0, split - 6, h);
+        ctx.fillStyle = C('--muted'); ctx.font = M(11); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText('外部相机远景（肉眼难辨）', 8, 6);
+        const cxL = (split - 6) / 2, cyL = h * 0.64;
+        ctx.fillStyle = C('--surface'); ctx.strokeStyle = C('--ink-2'); ctx.lineWidth = 1.8;
+        ctx.fillRect(cxL - 36, cyL, 72, 48); ctx.strokeRect(cxL - 36, cyL, 72, 48);
+        ctx.save();
+        ctx.translate(cxL + off * 0.45, cyL - 3); ctx.rotate((tilt * Math.PI) / 180);
+        ctx.fillStyle = C('--c1s'); ctx.strokeStyle = C('--c1'); ctx.lineWidth = 2;
+        ctx.fillRect(-38, -7, 76, 8); ctx.strokeRect(-38, -7, 76, 8);
+        ctx.restore();
+        // Right: zoomed cross-section with verifier tolerances
+        const rx = split + 6, rw = w - rx;
+        ctx.fillStyle = C('--surface'); ctx.fillRect(rx, 0, rw, h);
+        ctx.strokeStyle = C('--line'); ctx.strokeRect(rx + 0.5, 0.5, rw - 1, h - 1);
+        ctx.fillStyle = C('--muted'); ctx.font = M(11); ctx.fillText('物理验证器放大剖面（容差 2 mm / 4°）', rx + 8, 6);
+        const cxR = rx + rw / 2, cyR = h * 0.62, pxPerMm = Math.min(8.5, rw / 26);
+        // tolerance band +/- 2 mm
+        ctx.fillStyle = C('--ok-soft'); ctx.fillRect(cxR - 2 * pxPerMm, 28, 4 * pxPerMm, h - 46);
+        ctx.strokeStyle = C('--ok'); ctx.setLineDash([4, 3]);
+        [-2, 2].forEach((m) => { ctx.beginPath(); ctx.moveTo(cxR + m * pxPerMm, 28); ctx.lineTo(cxR + m * pxPerMm, h - 18); ctx.stroke(); });
+        ctx.setLineDash([]);
+        // jar rim
+        const jarW = 72;
+        ctx.fillStyle = C('--surface-2'); ctx.strokeStyle = C('--ink-2'); ctx.lineWidth = 2;
+        ctx.fillRect(cxR - jarW / 2, cyR, jarW, 56); ctx.strokeRect(cxR - jarW / 2, cyR, jarW, 56);
+        // lid zoomed
+        ctx.save();
+        ctx.translate(cxR + off * pxPerMm, cyR - 4); ctx.rotate((tilt * Math.PI) / 180);
+        ctx.fillStyle = pass ? C('--ok-soft') : C('--bad-soft');
+        ctx.strokeStyle = pass ? C('--ok') : C('--bad'); ctx.lineWidth = 2.4;
+        ctx.fillRect(-jarW / 2 - 4, -10, jarW + 8, 12); ctx.strokeRect(-jarW / 2 - 4, -10, jarW + 8, 12);
+        // center marker
+        ctx.fillStyle = pass ? C('--ok') : C('--bad'); ctx.beginPath(); ctx.arc(0, -4, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        // panel text
+        $('rul-h1').textContent = '验证器物理条件（图 7a 实例）';
+        $('rul-code').textContent = `lid_center_err = ${off.toFixed(1)} mm  (阈值 ≤ 2.0 mm)\nlid_tilt_deg   = ${tilt.toFixed(1)}°    (阈值 ≤ 4.0°)\nlid_settled    = True`;
+        $('rul-h2').textContent = '为何前沿模型 80% 失败在接触后';
+        $('rul-note').textContent = pass
+          ? '偏心与倾角都在物理容差内，盖子稳稳扣住瓶口。'
+          : '在左侧外部相机远景里几乎看不出歪斜，但右侧放大剖面已明显越过 2 mm / 4° 物理阈值。论文中 GPT-6.2 Astra 正是在 6 mm / 5.6° 上被判失败；按钮任务则因缺力反馈超 3.5 mm 行程施加 70–138 N。';
+        $('rul-verdict').innerHTML = `<span class="verdict ${pass ? 'ok' : 'bad'}">${pass ? 'PASS · Reward = 1' : 'FAIL · Reward = 0（超出容差）'}</span>`;
+        rd.innerHTML = `<span>偏心 <b>${off.toFixed(1)} mm</b>（${passOff ? '✓ ≤2.0' : '✗ >2.0'}）</span><span>倾角 <b>${tilt.toFixed(1)}°</b>（${passTilt ? '✓ ≤4.0' : '✗ >4.0'}）</span><span>验证结果 <b>${pass ? '成功' : '失败'}</b></span>`;
+        return;
+      }
+
+      const seq = mode === 'sft' ? SFT : BASE;
+      const s = seq[step];
+      // Top 68%: side-view cabinet + sliding drawer + gripper
+      const sceneH = h * 0.68;
+      const sx = (v) => 16 + ((w - 32) * v) / 48;
+      const sy = (v) => sceneH - 16 - ((sceneH - 30) * v) / 26;
+      // table
+      ctx.fillStyle = C('--surface-2'); ctx.fillRect(0, sy(0), w, sceneH - sy(0));
+      ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, sy(0)); ctx.lineTo(w, sy(0)); ctx.stroke();
+      // cabinet body (x: 0..16, z: 0..16)
+      ctx.fillStyle = C('--surface'); ctx.strokeStyle = C('--ink-2'); ctx.lineWidth = 1.8;
+      ctx.fillRect(sx(1), sy(16), sx(16) - sx(1), sy(0) - sy(16));
+      ctx.strokeRect(sx(1), sy(16), sx(16) - sx(1), sy(0) - sy(16));
+      // sliding drawer (extends by s.drawer cm beyond x=16)
+      const dx1 = 16 + s.drawer;
+      ctx.fillStyle = C('--c5s'); ctx.strokeStyle = C('--c5'); ctx.lineWidth = 2;
+      ctx.fillRect(sx(4), sy(13), sx(dx1) - sx(4), sy(4) - sy(13));
+      ctx.strokeRect(sx(4), sy(13), sx(dx1) - sx(4), sy(4) - sy(13));
+      // drawer front handle
+      ctx.fillStyle = C('--c5'); ctx.fillRect(sx(dx1), sy(10), 5, sy(7) - sy(10));
+      // target closed line
+      ctx.strokeStyle = C('--ok'); ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(sx(16), sy(18)); ctx.lineTo(sx(16), sy(0)); ctx.stroke(); ctx.setLineDash([]);
+      // gripper
+      const [gx, gz] = [sx(s.gx), sy(s.gz)];
+      ctx.strokeStyle = mode === 'sft' ? C('--accent') : C('--bad'); ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(gx, 6); ctx.lineTo(gx, gz - 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx - 8, gz - 14); ctx.lineTo(gx + 8, gz - 14); ctx.stroke();
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(gx - 8, gz - 14); ctx.lineTo(gx - 8, gz); ctx.moveTo(gx + 8, gz - 14); ctx.lineTo(gx + 8, gz); ctx.stroke();
+      ctx.lineCap = 'butt';
+      // top status tag
+      ctx.fillStyle = C('--muted'); ctx.font = M(11); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(`抽屉敞开：${s.drawer.toFixed(1)} cm`, 8, 6);
+      ctx.fillStyle = s.adv ? C('--ok') : C('--c1'); ctx.textAlign = 'right';
+      ctx.fillText(s.adv ? '● 物理时钟推进中' : '❚❚ 推理/读图：物理暂停', w - 8, 6);
+
+      // Bottom 32%: wall-clock vs sim-clock timeline strip
+      const ty0 = sceneH + 10;
+      ctx.strokeStyle = C('--line'); ctx.beginPath(); ctx.moveTo(0, sceneH + 0.5); ctx.lineTo(w, sceneH + 0.5); ctx.stroke();
+      ctx.fillStyle = C('--muted'); ctx.font = M(10.5); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('步骤轴（蓝=思考暂停 · 绿=step_chunk推进）', 8, ty0, w - 16);
+      const bx0 = 8, bwTot = w - 16, sw = bwTot / seq.length;
+      seq.forEach((it, idx) => {
+        const x = bx0 + idx * sw;
+        const active = idx <= step;
+        ctx.fillStyle = !active ? C('--surface-2') : (it.adv ? C('--c3') : C('--c1'));
+        ctx.fillRect(x + 1, ty0 + 18, sw - 3, 18);
+        if (idx === step) { ctx.strokeStyle = C('--ink'); ctx.lineWidth = 2; ctx.strokeRect(x + 1, ty0 + 18, sw - 3, 18); }
+        ctx.fillStyle = active ? C('--on-accent') : C('--muted'); ctx.font = M(10.5, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`#${idx + 1}`, x + sw / 2, ty0 + 27);
+      });
+      // step budget bar
+      const by = ty0 + 44, frac = Math.min(1, s.steps / 3000);
+      ctx.fillStyle = C('--surface-2'); ctx.fillRect(bx0, by, bwTot, 8);
+      ctx.fillStyle = frac > 0.5 ? C('--bad') : C('--accent'); ctx.fillRect(bx0, by, Math.max(frac > 0 ? 3 : 0, bwTot * frac), 8);
+
+      // Right panel
+      $('rul-h1').textContent = s.phase;
+      $('rul-code').textContent = s.api;
+      $('rul-h2').textContent = '行为对照（表 4）';
+      $('rul-note').textContent = s.note;
+      $('rul-verdict').innerHTML = !s.done
+        ? '<span class="verdict lock">隐藏中 · 执行期间不暴露分数与真值</span>'
+        : (s.ok ? '<span class="verdict ok">PASS · 6/6 条件满足 → Reward = 1</span>' : '<span class="verdict bad">FAIL · 抽屉未闭合 → Reward = 0</span>');
+      $('rul-round').textContent = `第 ${step + 1} / ${seq.length} 步`;
+      $('rul-prev').disabled = step === 0;
+      $('rul-next').disabled = step === seq.length - 1;
+      rd.innerHTML = `<span>仿真时钟 <b>${s.simT.toFixed(1)} s</b></span><span>已用控制步 <b>${s.steps} / 3,000</b></span><span>累计输出 <b>${s.tok.toFixed(1)}k token</b></span>`;
+    });
+
+    $('rul-prev').addEventListener('click', () => { if (step > 0) { step--; draw(); } });
+    $('rul-next').addEventListener('click', () => { if (step < 5) { step++; draw(); } });
+    [slOff, slTilt].forEach((el) => el.addEventListener('input', draw));
+    $('bt-gpt62').addEventListener('click', () => { slOff.value = 6.0; slTilt.value = 5.6; draw(); });
+    $('bt-pass').addEventListener('click', () => { slOff.value = 1.2; slTilt.value = 1.5; draw(); });
+    V4U.seg($('seg-rul'), (v) => {
+      mode = v;
+      const isPost = v === 'post';
+      $('rul-ctrl-step').hidden = isPost;
+      $('rul-ctrl-tol').hidden = !isPost;
+      $('rul-unit').textContent = isPost ? '物理容差：偏心 ≤ 2.0 mm，倾角 ≤ 4.0°' : '控制步预算 3,000 · 推理时物理暂停';
+      draw();
+    });
   })();
 });
 </script>

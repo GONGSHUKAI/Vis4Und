@@ -29,7 +29,7 @@ Visualize for Understanding：机器人学习研究要补的预备知识，每�
 
 - (i) [LLM 强化学习基础](https://gongshukai.github.io/Vis4Und/pages/llm-rl-basics/) — 从策略梯度到 PPO、GRPO 及其变体：把一次生成看成一条轨迹，奖励怎么变成每个 token 的梯度。
 - (ii) [Coding Agent 的训练](https://gongshukai.github.io/Vis4Und/pages/coding-agent/) — 多轮工具调用的轨迹、可执行环境与测试奖励、SFT 冷启动加多轮 RL，以及几套经典开源实现。
-- (iii) [Robot-Use Agent 的训练](https://gongshukai.github.io/Vis4Und/pages/robot-use-agent/) — 让推理模型像操作电脑一样直接操作机器人：动作接口、仿真里只用成功信号的 RL（PEAR），和把动作写成语义步骤的 SFT（nanoAstra）。
+- (iii) [Robot-Use Agent 的训练](https://gongshukai.github.io/Vis4Und/pages/robot-use-agent/) — 让推理模型像操作电脑一样直接操作机器人：动作接口，以及 PEAR（仿真 RL）、nanoAstra（语义步骤 SFT）、EASG（腕部 TCP 坐标系接地与语法约束解码）、RoboUniverse-10K（Real2Sim 万级环境与编码智能体）四条路线。
 
 ### (4) 分布式训练
 
