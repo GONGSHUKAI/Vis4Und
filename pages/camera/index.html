@@ -309,16 +309,24 @@
 </section>
 
 <section id="extrinsics">
-  <h2 data-toc="外参">外参：T_cw 还是 T_wc</h2>
-  <p class="def"><b>外参</b>描述相机和世界（或机械臂底座）的相对摆放：内参只管相机眼前怎么成像，但机器人要知道物体在底座系哪儿，必须用外参 $T_{cw}=[R\,|\,\mathbf{t}]$ 在世界系和相机系之间换算：$\mathbf{X}_c=R\,\mathbf{X}_w+\mathbf{t}$。它的逆 $T_{wc}$ 才是相机自己在世界里的位姿。</p>
+  <h2 data-toc="外参方向：w2c vs c2w">外参的两种方向：w2c（$T_{cw}$）还是 c2w（$T_{wc}$）</h2>
+  <p class="def">第一节讲了外参是连接世界系和相机系的刚体变换，但写代码时最常踩的坑是<b>把方向用反</b>：不同库都叫「外参」，却经常给你互为逆矩阵的两个东西——<b>世界→相机（$T_{cw}$，简称 w2c）</b>和<b>相机→世界（$T_{wc}$，简称 c2w）</b>。</p>
+  <div class="tbl"><table>
+    <thead><tr><th>写法</th><th>干什么用</th><th>平移那一列是谁</th><th>谁默认返回它</th></tr></thead>
+    <tbody>
+      <tr><td>$T_{cw}=[R\,|\,\mathbf{t}]$<br>（w2c，世界→相机）</td><td><b>正向投影</b>：把世界里的点 $\mathbf{X}_w$ 换到相机系 $\mathbf{X}_c=R\mathbf{X}_w+\mathbf{t}$，再乘 $K$ 算像素</td><td>$\mathbf{t}$ = 世界原点在相机系里的坐标（<b>不是</b>相机位置）</td><td>OpenCV（<code>solvePnP</code> / <code>calibrateCamera</code>）、COLMAP</td></tr>
+      <tr><td>$T_{wc}=T_{cw}^{-1}$<br>（c2w，相机→世界）</td><td><b>画相机位姿 / 点云回世界系</b>：$\mathbf{X}_w=R^\top\mathbf{X}_c+\mathbf{C}_w$，把深度反投影出的点云变回机械臂底座系</td><td>$\mathbf{C}_w=-R^\top\mathbf{t}$ = 相机光心在世界里的真实位置</td><td>NeRF / nerfstudio、URDF 与多数机器人框架</td></tr>
+    </tbody>
+  </table></div>
+  <p>先用最简单的例子建立直觉：假设相机不旋转（$R=I$），放在世界坐标 $(2,0,0)$ 处。站在相机自己眼里看，世界原点反而在它后方 $(-2,0,0)$，所以 $T_{cw}$ 的平移是 $\mathbf{t}=(-2,0,0)=-\mathbf{C}_w$。相机再转一个姿态 $R$ 时，两者按下面三步互换：</p>
   <ol class="derive">
-    <li><p>相机中心在相机系里是原点：</p>$$R\,\mathbf{C}_w+\mathbf{t}=\mathbf{0}\ \Rightarrow\ \mathbf{C}_w=-R^\top\mathbf{t}$$</li>
-    <li><p>相机三根轴在世界系里的方向是 $R^\top$ 的三列（即 $R$ 的三行），所以：</p>$$T_{wc}=T_{cw}^{-1}=\begin{bmatrix}R^\top&-R^\top\mathbf{t}\\ \mathbf{0}^\top&1\end{bmatrix}$$</li>
-    <li><p>$\mathbf{t}$ 不是相机位置，它是世界原点在相机系里的坐标。把 $T_{cw}$ 当位姿画出来，相机会出现在一个无关的位置、朝一个无关的方向。</p>$$\mathbf{t}=-R\,\mathbf{C}_w\neq\mathbf{C}_w$$</li>
+    <li><p>相机光心在世界系里是 $\mathbf{C}_w$，在相机自己坐标系里永远是原点 $\mathbf{0}$，代入 $\mathbf{X}_c=R\mathbf{X}_w+\mathbf{t}$：</p>$$R\,\mathbf{C}_w+\mathbf{t}=\mathbf{0}\ \Rightarrow\ \mathbf{C}_w=-R^\top\mathbf{t}$$</li>
+    <li><p>同理把旋转取转置，得到 $T_{cw}$ 的逆矩阵，也就是相机在世界里的位姿 $T_{wc}$（$R^\top$ 的三列就是相机三根轴在世界系里的方向）：</p>$$T_{wc}=T_{cw}^{-1}=\begin{bmatrix}R^\top&-R^\top\mathbf{t}\\ \mathbf{0}^\top&1\end{bmatrix}$$</li>
+    <li><p>反过来，已知相机在世界里的位置 $\mathbf{C}_w$ 时，$\mathbf{t}=-R\,\mathbf{C}_w\neq\mathbf{C}_w$。如果把 OpenCV 的 $T_{cw}$ 直接当相机位姿画出来，相机会出现在一个无关的位置、朝一个无关的方向。</p></li>
   </ol>
 
   <figure class="viz" id="viz-ext">
-    <div class="viz-h"><b>拖动相机：正确的位姿和「把 T_cw 当位姿」</b><span>左：俯视桌面，单位 m · 右：相机图像</span></div>
+    <div class="viz-h"><b>拖动相机：正确的位姿（$T_{wc}$）和「方向用反」的后果</b><span>左：俯视桌面，单位 m · 右：相机图像</span></div>
     <div class="viz-grid">
       <div class="viz-stage"><canvas id="cv-ext" aria-label="俯视图：世界坐标轴、桌上五个点、正确的相机和误用外参得到的相机"></canvas></div>
       <div class="viz-stage"><canvas id="cv-ext-img" aria-label="相机图像：正确投影和误用外参的投影"></canvas></div>
@@ -328,7 +336,7 @@
     </div>
     <div class="viz-read" id="rd-ext"></div>
     <ul class="chips"><li><i style="background:var(--c4)"></i>正确的相机（$T_{wc}$）</li><li><i style="background:var(--bad)"></i>把 $T_{cw}$ 当位姿 / 把 $T_{wc}$ 当外参</li><li><i style="background:var(--ink-2)"></i>右图实心点：正确投影</li></ul>
-    <figcaption>相机高 0.45 m、俯视 35°，在左图里拖动它。右图空心圈是把 $T_{wc}$ 当外参算出的投影，多数点跑到相机后方或画外。</figcaption>
+    <figcaption>相机高 0.45 m、俯视 35°，在左图里拖动它。紫色是真实机位 $T_{wc}$，红色虚线是错把 $T_{cw}$ 当位姿画出的“幽灵相机”；右图红色空心圈是错把 $T_{wc}$ 当 w2c 算出的投影，多数点跑到相机后方或画外。</figcaption>
   </figure>
 
   <ul>
@@ -342,25 +350,26 @@
 
 <section id="depth">
   <h2 data-toc="深度反投影">深度图反投影成点云</h2>
-  <p class="def"><b>反投影</b>是投影的逆：已知像素 $(u,v)$ 和它的深度，求相机系下的三维点。投影丢掉的 $Z_c$ 由深度图补回来。</p>
+  <p class="def"><b>反投影</b>就是把针孔投影倒过来算：单张 RGB 图里每个像素 $(u,v)$ 只告诉你物体在「从光心射出的一条射线」上，不知道远近；<b>深度图</b>给每个像素补上距离后，就能把每个像素沿射线推回三维位置，整幅图所有像素合起来就是一团 3D <b>点云</b>。</p>
+  <p>不需要死记公式，直接把<a href="#pinhole">针孔公式</a> $u=f_x\frac{X_c}{Z_c}+c_x,\ v=f_y\frac{Y_c}{Z_c}+c_y$ 移项反解即可：</p>
   <ol class="derive">
-    <li><p>投影式 $Z_c\tilde{\mathbf{u}}=K\mathbf{X}_c$ 两边左乘 $K^{-1}$：</p>$$\mathbf{X}_c=Z_c\,K^{-1}\tilde{\mathbf{u}}=Z_c\,(x,\ y,\ 1)^\top$$</li>
-    <li><p>展开（$s=0$）：</p>$$X_c=Z_c\,\frac{u-c_x}{f_x},\qquad Y_c=Z_c\,\frac{v-c_y}{f_y}$$</li>
-    <li><p>如果深度存的是光心到点的距离 $\rho$（射线长度）而不是 $Z_c$，先归一化方向：</p>$$\mathbf{X}_c=\rho\,\frac{K^{-1}\tilde{\mathbf{u}}}{\|K^{-1}\tilde{\mathbf{u}}\|},\qquad Z_c=\frac{\rho}{\sqrt{1+x^2+y^2}}$$</li>
-    <li><p>变到世界或 base 系；有畸变时先用 <code>undistortPoints</code> 把 $(u,v)$ 变成无畸变的 $(x,y)$ 再乘深度：</p>$$\mathbf{X}_w=T_{wc}\,\mathbf{X}_c$$</li>
+    <li><p><b>先算像素对应的光线方向</b>（归一化坐标）：减掉主点、除以像素焦距，等价于齐次像素左乘 $K^{-1}$；若镜头有畸变，先用 <code>undistortPoints</code> 把 $(u,v)$ 变回无畸变的 $(x,y)$：</p>$$\begin{aligned}x=\frac{u-c_x}{f_x},\qquad y=\frac{v-c_y}{f_y}\\[4pt]\begin{bmatrix}x\\y\\1\end{bmatrix}=K^{-1}\begin{bmatrix}u\\v\\1\end{bmatrix}\end{aligned}$$</li>
+    <li><p><b>沿这条射线推到深度 $Z_c$ 处</b>（把 $(x,y,1)$ 整体乘上深度 $Z_c$），立刻得到相机系下的三维坐标 $\mathbf{X}_c$：</p>$$\begin{aligned}X_c=Z_c\,\frac{u-c_x}{f_x},\qquad Y_c=Z_c\,\frac{v-c_y}{f_y}\\[4pt]\mathbf{X}_c=Z_c\,K^{-1}\tilde{\mathbf{u}}\end{aligned}$$<p>带回前文的数字验算：像素 $(420,290)$、$f_x=f_y=500,\ c_x=320,\ c_y=240$，深度图读出 $Z_c=0.80\text{ m}$，得 $X_c=0.80\times\frac{100}{500}=0.16\text{ m}$、$Y_c=0.80\times\frac{50}{500}=0.08\text{ m}$，正好还原出杯子位置 $(0.16,0.08,0.80)\text{ m}$。</p></li>
+    <li><p><b>留心两种「深度」定义：$Z_c$（垂直平面深度）vs $\rho$（斜边射线距离）</b>。光心 $O$ 到场景点 $(X_c,Y_c,Z_c)$ 的直线距离是直角三角形的斜边 $\rho=\sqrt{X_c^2+Y_c^2+Z_c^2}=Z_c\sqrt{1+x^2+y^2}$。正对一堵平墙时，整面墙的 $Z_c$ 处处相等，但边缘像素的斜边 $\rho$ 比中心更长。如果深度图存的是 $\rho$（如 Isaac Sim 的 <code>distance_to_camera</code>），必须先把射线方向归一化再乘 $\rho$：</p>$$\begin{aligned}\mathbf{X}_c&=\rho\,\frac{(x,\ y,\ 1)^\top}{\sqrt{1+x^2+y^2}}\\[4pt]Z_c&=\frac{\rho}{\sqrt{1+x^2+y^2}}\end{aligned}$$</li>
+    <li><p><b>变回机械臂底座 / 世界系</b>：用上一节的 c2w 外参 $T_{wc}$ 逐点变换，就能直接给运动规划或抓取算法用：</p>$$\mathbf{X}_w=T_{wc}\,\mathbf{X}_c$$</li>
   </ol>
 
   <figure class="viz" id="viz-depth">
-    <div class="viz-h"><b>深度的含义用错，平墙会弯</b><span>相机系 x–z 截面，墙在 Z = 1 m</span></div>
-    <div class="viz-stage"><canvas id="cv-depth" aria-label="相机截面：墙和盒子的真实表面、像素光线、反投影出的点"></canvas></div>
+    <div class="viz-h"><b>垂直深度 $Z_c$ vs 射线距离 $\rho$：含义用错，平墙会弯</b><span>相机系 x–z 截面，真墙在 Z = 1 m</span></div>
+    <div class="viz-stage"><canvas id="cv-depth" aria-label="相机截面：墙和盒子的真实表面、像素光线、反投影出的点，以及边缘光线的直角边 Z_c 与斜边 ρ"></canvas></div>
     <div class="viz-ctrl">
       <label for="sl-dfov">$\mathrm{FOV}_x$ <input type="range" id="sl-dfov" min="40" max="120" step="1" value="90"><output id="o-dfov"></output></label>
       <div class="seg" id="seg-dstore"><button type="button" data-v="z">深度图存的是 $Z_c$</button><button type="button" data-v="ray" aria-pressed="true">存的是射线距离 ρ</button></div>
       <div class="seg" id="seg-dassume"><button type="button" data-v="z" aria-pressed="true">代码按 $Z_c$ 反投影</button><button type="button" data-v="ray">按 ρ 反投影</button></div>
     </div>
     <div class="viz-read" id="rd-depth"></div>
-    <ul class="chips"><li><i style="background:var(--ink-2)"></i>真实表面</li><li><i style="background:var(--line-2)"></i>25 个像素的光线</li><li><i style="background:var(--ok)"></i>反投影点（含义一致）</li><li><i style="background:var(--bad)"></i>反投影点（含义不一致）</li></ul>
-    <figcaption>两者之比 $\rho/Z_c=\sqrt{1+x^2+y^2}$，光轴上为 1，向边缘增大。视场越宽，用错的后果越大。</figcaption>
+    <ul class="chips"><li><i style="background:var(--ink-2)"></i>真实平墙与凸起盒子</li><li><i style="background:var(--c4)"></i>边缘像素的直角边 $Z_c$ 与斜边 $\rho$</li><li><i style="background:var(--ok)"></i>反投影点（含义一致）</li><li><i style="background:var(--bad)"></i>反投影点（含义用错）</li></ul>
+    <figcaption>最外侧那条紫线标出了同一束光线的「斜边长度 $\rho$」和「水平投影 $Z_c$」，两者之比 $\rho/Z_c=\sqrt{1+x^2+y^2}$：正中心为 1，越靠画面边缘差越大。默认演示「仿真存了 $\rho$、代码错当 $Z_c$ 用」——边缘点被多推出去，笔直的墙向外弯成弧面；把两个按钮切成一致，绿点立刻贴回真实表面。</figcaption>
   </figure>
 
   <div class="tbl"><table>
@@ -377,18 +386,54 @@
 </section>
 
 <section id="stereo">
-  <h2 data-toc="双目">双目深度</h2>
-  <p class="def"><b>校正后的双目</b>：两台内参相同、光轴平行、只沿 x 方向相隔基线 $B$ 的相机。同一个点在两图里只差水平视差 $d=u_L-u_R$。</p>
+  <h2 data-toc="双目深度">双目深度：两只眼睛怎么测距离</h2>
+  <p class="def"><b>双目测距</b>就是人眼的原理：把一根手指举在眼前，交替闭左眼和右眼，手指越近，在两只眼里左右跳动的幅度越大；远处的墙几乎不动。两台水平并排、相隔<b>基线 $B$</b> 的相机拍同一个 3D 点，它在左图列号 $u_L$ 和右图列号 $u_R$ 之差叫<b>视差（disparity）</b> $d=u_L-u_R$——<b>越近 $d$ 越大，越远 $d$ 越小</b>，知道 $d$ 就能反算深度 $Z$。</p>
+  <p>真实装好的两台相机难免有微小歪斜，同一个物体在左右图里行号不同（$v_L\neq v_R$）。实际使用前会先做<b>立体校正（rectification）</b>，把两张图旋转重投影成「内参完全相同、光轴严格平行、只沿水平 $x$ 方向隔开基线 $B$」的理想双目，此后同一个 3D 点一定落在<b>同一行</b>（$v_L=v_R$），立体匹配只需沿同一行水平搜索对应像素。</p>
+
+  <table class="notation">
+    <caption>双目记号</caption>
+    <thead><tr><th>符号</th><th>含义</th><th>单位</th></tr></thead>
+    <tbody>
+      <tr><td>$B$</td><td>基线：左右相机光心 $O_L,O_R$ 之间的水平距离（如 RealSense D435 约 50 mm）</td><td>m 或 mm</td></tr>
+      <tr><td>$f$</td><td>校正后两台相机共用的水平焦距</td><td>px</td></tr>
+      <tr><td>$u_L,\ u_R$</td><td>同一个 3D 点在左图、右图里的水平像素列号</td><td>px</td></tr>
+      <tr><td>$d=u_L-u_R$</td><td>视差：同一物体在左右两张图里的水平位移（总有 $u_L\ge u_R$，因右相机更靠右，物体在右图里反而偏左）</td><td>px</td></tr>
+      <tr><td>$\delta d,\ \delta Z$</td><td>立体匹配时的像素误差，以及它放大出的深度误差</td><td>px；m</td></tr>
+    </tbody>
+  </table>
+
+  <h3>推导：视差反算深度，以及为什么越远越不准</h3>
   <ol class="derive">
-    <li><p>点在左相机系是 $(X,Y,Z)$，在右相机系是 $(X-B,\ Y,\ Z)$：</p>$$u_L=f\frac{X}{Z}+c_x,\qquad u_R=f\frac{X-B}{Z}+c_x$$</li>
-    <li><p>相减，$X$ 和 $c_x$ 消掉：</p>$$d=u_L-u_R=\frac{fB}{Z}\ \Rightarrow\ Z=\frac{fB}{d}$$</li>
-    <li><p>对 $d$ 求导：视差误差 $\delta d$ 放大成深度误差，随距离平方增长：</p>$$\delta Z=\frac{Z^2}{fB}\,\delta d$$</li>
+    <li><p><b>写出同一个点在左右相机里的坐标</b>：设点在左相机系坐标是 $(X,Y,Z)$。右相机光心在左相机右侧 $B$ 处，所以同一个点在右相机眼里横向坐标少 $B$，变为 $(X-B,\ Y,\ Z)$，深度 $Z$ 不变。</p></li>
+    <li><p><b>分别套用针孔公式</b>（校正后两相机 $f,c_x$ 相同）：</p>$$u_L=f\frac{X}{Z}+c_x,\qquad u_R=f\frac{X-B}{Z}+c_x$$</li>
+    <li><p><b>两式相减消掉未知的 $X$ 和 $c_x$</b>，直接得到深度公式（几何上就是下图中「底为 $B$、高为 $Z$ 的大三角形」和「底为 $d$、高为 $f$ 的视差小三角形」相似）：</p>$$\begin{aligned}d=u_L-u_R&=f\frac{X-(X-B)}{Z}=\frac{fB}{Z}\\[4pt]\Longrightarrow\quad Z&=\frac{fB}{d}\end{aligned}$$</li>
+    <li><p><b>为什么远处误差按 $Z^2$ 爆炸？</b>立体匹配找对应点总有微小误差 $\delta d$（如 0.1–0.5 px）。对反比例函数 $Z(d)=fB/d$ 求导：</p>$$\left|\frac{\mathrm{d}Z}{\mathrm{d}d}\right|=\frac{fB}{d^2}=\frac{Z^2}{fB}\quad\Longrightarrow\quad \delta Z\approx\frac{Z^2}{fB}\,\delta d$$<p>直觉：物体很远时，视差 $d$ 本身只剩几个像素，差 0.1 个像素在占比上就非常大，反比例曲线斜率极陡，深度立刻跳变几厘米。想看更远更准，要么拉大基线 $B$（但近处视野不重叠的盲区变大），要么加大焦距 $f$（但视野变窄）。</p></li>
   </ol>
+
+  <figure class="viz" id="viz-stereo">
+    <div class="viz-h"><b>双目测距与 $Z^2$ 误差放大：拖动左图里的橙点</b><span>左：俯视双目几何（m）· 右：反比例曲线 $Z=fB/d$ 与误差带</span></div>
+    <div class="viz-grid">
+      <div class="viz-stage"><canvas id="cv-st-g" aria-label="左右双目相机、基线 B、两条视线与左右像平面上的像素位置 u_L、u_R"></canvas></div>
+      <div class="viz-stage"><canvas id="cv-st-c" aria-label="深度 Z 随视差 d 变化的反比例曲线，以及视差误差 δd 映射出的深度误差 δZ"></canvas></div>
+    </div>
+    <div class="viz-ctrl">
+      <label for="sl-stb">基线 $B$ <input type="range" id="sl-stb" min="20" max="150" step="5" value="50"><output id="o-stb"></output></label>
+      <label for="sl-stf">焦距 $f$ <input type="range" id="sl-stf" min="250" max="800" step="10" value="400"><output id="o-stf"></output></label>
+      <label for="sl-stdd">匹配误差 $\delta d$ <input type="range" id="sl-stdd" min="0.05" max="1.0" step="0.05" value="0.10"><output id="o-stdd"></output></label>
+    </div>
+    <div class="viz-read" id="rd-stereo"></div>
+    <ul class="chips"><li><i style="background:var(--c1)"></i>左相机视线与 $u_L$</li><li><i style="background:var(--c3)"></i>右相机视线与 $u_R$</li><li><i style="background:var(--c4)"></i>基线 $B$ 与视差 $d=u_L-u_R$</li><li><i style="background:var(--bad)"></i>匹配误差 $\delta d$ 放大出的深度误差 $\delta Z$</li></ul>
+    <figcaption>在左图上下拖动橙点：拉近到 0.5 m 时左右视线夹角大、下方条里 $u_L$ 和 $u_R$ 错开很远（$d=40\text{ px}$），右图曲线平缓、误差仅 1.25 mm；推远到 3–4 m 时两条视线几乎平行、$u_L$ 和 $u_R$ 几乎重合（$d\approx 5\text{ px}$），右图落到陡峭悬崖上，同样 0.1 px 误差被放大到 80 mm。</figcaption>
+  </figure>
+
   <div class="tbl"><table>
     <thead><tr><th>Z</th><th>0.5 m</th><th>1 m</th><th>2 m</th><th>4 m</th></tr></thead>
-    <tbody><tr><td>$\delta Z$（示例参数：$f=400$ px，$B=50$ mm，$\delta d=0.1$ px）</td><td class="num">1.25 mm</td><td class="num">5 mm</td><td class="num">20 mm</td><td class="num">80 mm</td></tr></tbody>
+    <tbody>
+      <tr><td>视差 $d=fB/Z$（$f=400$ px，$B=50$ mm）</td><td class="num">40.0 px</td><td class="num">20.0 px</td><td class="num">10.0 px</td><td class="num">5.0 px</td></tr>
+      <tr><td>深度误差 $\delta Z$（$\delta d=0.1$ px）</td><td class="num">1.25 mm</td><td class="num">5.0 mm</td><td class="num">20.0 mm</td><td class="num">80.0 mm</td></tr>
+    </tbody>
   </table></div>
-  <p>OpenCV 流程：<code>stereoCalibrate</code> 求两相机的相对位姿 → <code>stereoRectify</code> 输出两边的校正旋转 $R_1,R_2$、新投影矩阵 $P_1,P_2$ 和 4×4 的 $Q$ → 立体匹配得视差图 → <code>reprojectImageTo3D(disparity, Q)</code> 得点云。</p>
+  <p><b>OpenCV 双目标定与测距流水线</b>：<code>stereoCalibrate</code>（标出两相机相对位姿 $R,\mathbf{t}$）→ <code>stereoRectify</code>（算出校正旋转 $R_1,R_2$、新投影矩阵 $P_1,P_2$ 和重投影矩阵 $Q$）→ 立体匹配算法（如 SGBM 或神经网络如 FoundationStereo）算视差图 → <code>reprojectImageTo3D(disparity, Q)</code> 一次性把视差图转成 3D 点云。</p>
 </section>
 
 <section id="zhang">
@@ -1384,11 +1429,27 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
   const rays = () => { const A = fovS() * deg, t = Math.tan(A / 2), out = []; for (let i = 0; i < N; i++) { const xn = -t + (2 * t * i) / (N - 1), Z = hit(xn), rho = Z * Math.sqrt(1 + xn * xn), d = stored === 'z' ? Z : rho; const Zh = assume === 'z' ? d : d / Math.sqrt(1 + xn * xn); out.push({ xn, Z, Zh }); } return out; };
   const r = V4U.canvas($('cv-depth'), (w) => Math.round(Math.min(380, Math.max(280, w * 0.45))), (ctx, w, h) => {
     const A = fovS() * deg, t = Math.tan(A / 2), oy = h / 2;
-    const S = Math.min((w - 50) / 1.55, (h / 2 - 12) / Math.max(t, 0.6)), ox = Math.max(34, (w - 1.55 * S) / 2);
+    const S = Math.min((w - 50) / 1.55, (h / 2 - 14) / Math.max(t, 0.6)), ox = Math.max(34, (w - 1.55 * S) / 2);
     const P = (x, z) => [ox + z * S, oy - x * S];
     ln(ctx, [ox, oy], [w - 8, oy], C('--line-2'), 1, [4, 4]);
     const R = rays(), match = stored === assume;
     R.forEach((q) => ln(ctx, P(0, 0), P(q.xn * q.Z, q.Z), C('--line-2'), 1));
+    // highlight edge-ray right triangle (Z_c leg vs rho hypotenuse) on bottom unobstructed edge ray R[0]
+    const e = R[0], rhoE = e.Z * Math.sqrt(1 + e.xn * e.xn);
+    const pO = P(0, 0), pF = P(0, e.Z), pH = P(e.xn * e.Z, e.Z);
+    fillPoly(ctx, [pO, pF, pH], C('--c4'), 0.10);
+    ln(ctx, pO, pF, C('--c4'), 2.2);
+    ln(ctx, pF, pH, C('--c4'), 1.4, [4, 3]);
+    ln(ctx, pO, pH, C('--c4'), 2.4);
+    const sq = 8;
+    pl(ctx, [[pF[0] - sq, pF[1]], [pF[0] - sq, pF[1] + sq], [pF[0], pF[1] + sq]], C('--c4'), 1.3);
+    const zLbl = `Zc = ${F(e.Z, 2)} m`, zLx = ox + 0.56 * e.Z * S, zLy = oy + 15;
+    ctx.font = MONO(11, 600);
+    const ztw = ctx.measureText(zLbl).width;
+    ctx.globalAlpha = 0.88; ctx.fillStyle = C('--surface'); ctx.fillRect(zLx - ztw / 2 - 4, zLy - 11, ztw + 8, 15); ctx.globalAlpha = 1;
+    txt(ctx, zLbl, [zLx, zLy], C('--c4'), 11, 'center', 'alphabetic', 600);
+    const hx = (pO[0] + pH[0]) * 0.46, hy = (pO[1] + pH[1]) * 0.46;
+    txt(ctx, `ρ = ${F(rhoE, 2)} m`, [Math.max(8, hx - 8), Math.min(h - 6, hy + 16)], C('--c4'), 11, 'right', 'alphabetic', 700);
     // true surfaces
     const xm = t * 1.0 + 0.05;
     ln(ctx, P(-xm, 1.0), P(xm, 1.0), C('--ink-2'), 3);
@@ -1400,18 +1461,170 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
     fillPoly(ctx, [[ox, oy], [ox - 14, oy - 9], [ox - 14, oy + 9]], C('--ink-2'));
     arrow(ctx, [ox, oy], P(0, 0.22), C('--c1'), 2, 7); txt(ctx, 'z', [P(0, 0.22)[0] + 2, oy - 7], C('--c1'), 12, 'left', 'alphabetic', 700);
     arrow(ctx, [ox, oy], P(0.18, 0), C('--bad'), 2, 7); txt(ctx, 'x', [ox + 6, P(0.18, 0)[1] + 2], C('--bad'), 12, 'left', 'middle', 700);
-    txt(ctx, 'Z = 1 m', [P(0, 1.0)[0] + 6, 14], C('--muted'), 11);
+    txt(ctx, 'Z = 1 m', [P(0, 1.0)[0] - 8, 14], C('--muted'), 11, 'right');
   });
   const rd = $('rd-depth');
   const read = () => {
     const A = fovS() * deg, t = Math.tan(A / 2), k = Math.sqrt(1 + t * t), R = rays(), e = R[0];
     const err = Math.hypot(e.xn * (e.Zh - e.Z), e.Zh - e.Z);
-    rd.innerHTML = `<span>图像边缘 x = tan(FOV/2) = <b>${F(t, 3)}</b></span><span>ρ / Z<sub>c</sub> = <b>${F(k, 3)}</b></span>` +
+    rd.innerHTML = `<span>图像边缘 x = tan(FOV/2) = <b>${F(t, 3)}</b></span>` +
+      `<span>Z<sub>c</sub> = 1.00 m，斜边 ρ = <b>${F(k, 2)}</b> m（ρ / Z<sub>c</sub> = <b>${F(k, 3)}</b>）</span>` +
       `<span>边缘像素重建误差 <b>${F(err * 100, 1)}</b> cm（墙在 1 m）</span>`;
   };
   function draw() { r(); read(); }
   V4U.seg($('seg-dstore'), (v) => { stored = v; draw(); });
   V4U.seg($('seg-dassume'), (v) => { assume = v; draw(); });
+  read();
+})();
+
+// ---------- 7b. stereo depth & Z^2 error ----------
+(() => {
+  const W = 640, cxImg = 320;
+  let pt = [0.035, 1.0]; // [X_mid, Z] in meters; X_left = X_mid + B/2
+  const stb = slider('stb', (v) => v + ' mm', () => draw());
+  const stf = slider('stf', (v) => v + ' px', () => draw());
+  const stdd = slider('stdd', (v) => F(v, 2) + ' px', () => draw());
+  const state = () => {
+    const B = stb() / 1000, f = stf(), dd = stdd(), fB = f * B;
+    const X = pt[0] + B / 2, Z = pt[1];
+    const uL = f * X / Z + cxImg, uR = f * (X - B) / Z + cxImg, d = fB / Z;
+    const dZ = (Z * Z / fB) * dd;
+    return { B, f, dd, fB, X, Z, uL, uR, d, dZ };
+  };
+  let mapG = null;
+  const cvG = $('cv-st-g');
+  const hFn = (w) => Math.round(Math.min(390, Math.max(300, w * 0.88)));
+  const rG = V4U.canvas(cvG, hFn, (ctx, w, h) => {
+    const s = state();
+    const yTop = 20, y0 = h - 82, zMax = 4.2, xHalf = 0.18;
+    const sz = (y0 - yTop) / zMax, sx = (w - 64) / (2 * xHalf), cx = w / 2;
+    const P = (xm, z) => [cx + xm * sx, y0 - z * sz];
+    mapG = { cx, y0, sx, sz };
+    // depth grid lines
+    [1, 2, 3, 4].forEach((zg) => {
+      const y = P(0, zg)[1];
+      ln(ctx, [32, y], [w - 10, y], C('--line'), 1, [3, 4]);
+      txt(ctx, zg + 'm', [28, y + 3], C('--muted'), 10.5, 'right');
+    });
+    // optical axes
+    const pL = P(-s.B / 2, 0), pR = P(s.B / 2, 0), pT = P(pt[0], s.Z);
+    ctx.globalAlpha = 0.35;
+    ln(ctx, pL, [pL[0], yTop], C('--c1'), 1.2, [4, 4]);
+    ln(ctx, pR, [pR[0], yTop], C('--c3'), 1.2, [4, 4]);
+    ctx.globalAlpha = 1;
+    // stereo triangle fill & rays
+    fillPoly(ctx, [pL, pR, pT], C('--c4'), 0.10);
+    ln(ctx, pL, pT, C('--c1'), 2.1);
+    ln(ctx, pR, pT, C('--c3'), 2.1);
+    // baseline B
+    ln(ctx, pL, pR, C('--c4'), 3);
+    txt(ctx, `B = ${Math.round(s.B * 1000)} mm`, [cx, y0 + 16], C('--c4'), 11, 'center', 'alphabetic', 700);
+    // camera optical centers
+    dot(ctx, pL, 4.5, C('--c1')); txt(ctx, 'OL', [pL[0] - 8, y0 + 4], C('--c1'), 11, 'right', 'alphabetic', 700);
+    dot(ctx, pR, 4.5, C('--c3')); txt(ctx, 'OR', [pR[0] + 8, y0 + 4], C('--c3'), 11, 'left', 'alphabetic', 700);
+    // draggable target point
+    ctx.globalAlpha = 0.25; dot(ctx, pT, 11, C('--c2')); ctx.globalAlpha = 1;
+    dot(ctx, pT, 5.8, C('--c2')); ring(ctx, pT, 5.8, C('--surface'), 1.6);
+    const onRight = pT[0] < w * 0.62;
+    txt(ctx, `Z = ${F(s.Z, 2)} m`, [pT[0] + (onRight ? 12 : -12), Math.max(yTop + 12, pT[1] + 4)], C('--c2'), 11.5, onRight ? 'left' : 'right', 'alphabetic', 700);
+    txt(ctx, '拖动橙点', [w - 10, 14], C('--muted'), 10.5, 'right');
+    // bottom pixel column comparison strip
+    const sepY = h - 56, sy = h - 30, sx0 = 18, sx1 = w - 18, sw = sx1 - sx0;
+    ln(ctx, [10, sepY], [w - 10, sepY], C('--line'), 1);
+    txt(ctx, '像平面列号 u (0–640 px)', [12, sepY + 13], C('--muted'), 10.5);
+    txt(ctx, `d = ${F(s.d, 1)} px`, [w - 12, sepY + 13], C('--c4'), 11, 'right', 'alphabetic', 700);
+    ln(ctx, [sx0, sy], [sx1, sy], C('--line-2'), 2);
+    const uX = (u) => sx0 + V4U.clamp(u / W, 0, 1) * sw;
+    const xCx = uX(cxImg), xR = uX(s.uR), xL = uX(s.uL);
+    ln(ctx, [xCx, sy - 4], [xCx, sy + 4], C('--muted'), 1.2);
+    ln(ctx, [xR, sy], [xL, sy], C('--c4'), 5);
+    dot(ctx, [xR, sy], 4.5, C('--c3'));
+    dot(ctx, [xL, sy], 4.5, C('--c1'));
+    txt(ctx, 'uR', [Math.max(24, xR - 6), sy + 16], C('--c3'), 10.5, 'right', 'alphabetic', 700);
+    txt(ctx, 'uL', [Math.min(w - 24, xL + 6), sy + 16], C('--c1'), 10.5, 'left', 'alphabetic', 700);
+  });
+
+  const rC = V4U.canvas($('cv-st-c'), hFn, (ctx, w, h) => {
+    const s = state();
+    const ml = 42, mr = 14, mt = 24, mb = 36, pw = w - ml - mr, ph = h - mt - mb;
+    const zMax = 4.3, dMax = s.d > 72 ? Math.ceil((s.d * 1.15) / 20) * 20 : 80;
+    const Q = (d, z) => [ml + (d / dMax) * pw, mt + (1 - z / zMax) * ph];
+    // grid & axes
+    for (let z = 1; z <= 4; z++) {
+      const y = Q(0, z)[1];
+      ln(ctx, [ml, y], [ml + pw, y], C('--line'), 1);
+      txt(ctx, z + ' m', [ml - 6, y + 3.5], C('--muted'), 10.5, 'right');
+    }
+    const dStep = dMax <= 80 ? 20 : dMax <= 160 ? 40 : 60;
+    for (let d = 0; d <= dMax; d += dStep) {
+      const x = Q(d, 0)[0];
+      if (d > 0) ln(ctx, [x, mt], [x, mt + ph], C('--line'), 1);
+      txt(ctx, String(d), [x, mt + ph + 14], C('--muted'), 10.5, 'center');
+    }
+    ln(ctx, [ml, mt], [ml, mt + ph], C('--line-2'), 1.2);
+    ln(ctx, [ml, mt + ph], [ml + pw, mt + ph], C('--line-2'), 1.2);
+    txt(ctx, '深度 Z (m)', [ml, 14], C('--muted'), 10.5, 'left');
+    txt(ctx, '视差 d (px)', [ml + pw / 2, h - 6], C('--muted'), 10.5, 'center');
+    // shaded error band corresponding to d ± dd
+    const dLo = Math.max(s.fB / zMax, s.d - s.dd), dHi = Math.min(dMax, s.d + s.dd);
+    const zLo = Math.max(0, s.fB / (s.d + s.dd)), zHi = Math.min(zMax, s.d > s.dd ? s.fB / (s.d - s.dd) : zMax);
+    const yHi = Q(0, zHi)[1], yLo = Q(0, zLo)[1], xLo = Q(dLo, 0)[0], xHi = Q(dHi, 0)[0];
+    fillPoly(ctx, [[ml, yHi], [Q(s.d, 0)[0], yHi], [Q(s.d, 0)[0], yLo], [ml, yLo]], C('--bad'), 0.14);
+    fillPoly(ctx, [[xLo, mt + ph], [xHi, mt + ph], [xHi, yHi], [xLo, yHi]], C('--bad'), 0.14);
+    // hyperbola Z = fB / d
+    const dStart = s.fB / zMax, pts = [];
+    for (let i = 0; i <= 140; i++) {
+      const dv = dStart + (dMax - dStart) * Math.pow(i / 140, 1.8);
+      pts.push(Q(dv, s.fB / dv));
+    }
+    pl(ctx, pts, C('--c1'), 2.2);
+    // operating point & dashed guides
+    const pOp = Q(s.d, s.Z);
+    ln(ctx, [ml, pOp[1]], pOp, C('--c2'), 1.1, [3, 3]);
+    ln(ctx, [pOp[0], mt + ph], pOp, C('--c4'), 1.1, [3, 3]);
+    // vertical error bar at d
+    const barH = Math.max(4, yLo - yHi), ym = (yLo + yHi) / 2;
+    const bTop = Math.max(mt, ym - barH / 2), bBot = Math.min(mt + ph, ym + barH / 2);
+    ln(ctx, [pOp[0], bTop], [pOp[0], bBot], C('--bad'), 2.6);
+    ln(ctx, [pOp[0] - 5, bTop], [pOp[0] + 5, bTop], C('--bad'), 2);
+    ln(ctx, [pOp[0] - 5, bBot], [pOp[0] + 5, bBot], C('--bad'), 2);
+    dot(ctx, pOp, 5.2, C('--c2')); ring(ctx, pOp, 5.2, C('--surface'), 1.5);
+    // error gauge box in upper-right empty space
+    const bw = Math.min(156, pw * 0.58), bh = 54, bx = ml + pw - bw - 4, by = mt + 4;
+    ctx.globalAlpha = 0.92; ctx.fillStyle = C('--surface'); ctx.fillRect(bx, by, bw, bh); ctx.globalAlpha = 1;
+    ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    const dZmm = s.dZ * 1000;
+    const errTxt = dZmm >= 100 ? `${F(dZmm, 0)} mm` : `${F(dZmm, 2)} mm`;
+    txt(ctx, `±δd = ${F(s.dd, 2)} px 放大出`, [bx + 8, by + 15], C('--muted'), 10);
+    txt(ctx, `δZ ≈ ${errTxt}`, [bx + 8, by + 31], C('--bad'), 12.5, 'left', 'alphabetic', 700);
+    // progress bar (scale: 0..100 mm)
+    const gx = bx + 8, gy = by + 39, gw = bw - 16, gh = 7;
+    ctx.fillStyle = C('--surface-2'); ctx.fillRect(gx, gy, gw, gh);
+    const frac = V4U.clamp(dZmm / 100, 0.02, 1);
+    ctx.fillStyle = C('--bad'); ctx.fillRect(gx, gy, gw * frac, gh);
+    ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 0.8; ctx.strokeRect(gx, gy, gw, gh);
+  });
+
+  const rd = $('rd-stereo');
+  const read = () => {
+    const s = state(), dZmm = s.dZ * 1000;
+    const errTxt = dZmm >= 100 ? F(dZmm, 0) : F(dZmm, 2);
+    rd.innerHTML =
+      `<span>深度 Z = <b>${F(s.Z, 2)}</b> m</span>` +
+      `<span>u<sub>L</sub> = <b>${F(s.uL, 1)}</b> px，u<sub>R</sub> = <b>${F(s.uR, 1)}</b> px</span>` +
+      `<span>视差 d = u<sub>L</sub> − u<sub>R</sub> = <b>${F(s.d, 1)}</b> px</span>` +
+      `<span>深度误差 δZ ≈ <b>${errTxt}</b> mm（|dZ/dd| = <b>${F((s.Z * s.Z / s.fB) * 1000, 1)}</b> mm/px）</span>`;
+  };
+  function draw() { rG(); rC(); read(); }
+  V4U.drag(cvG, (x, y) => {
+    if (!mapG) return;
+    pt = [
+      V4U.clamp((x - mapG.cx) / mapG.sx, -0.15, 0.15),
+      V4U.clamp((mapG.y0 - y) / mapG.sz, 0.35, 4.0)
+    ];
+    draw();
+  });
+  read();
 })();
 
 // ---------- 8. Zhang calibration ----------
