@@ -22,6 +22,12 @@
 .zt td,.zt th{min-width:0;padding:6px 10px;font-size:13px}
 .zt td{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 .viz-read .katex{font-size:1em}
+.k-live{display:grid;gap:10px;align-content:center;min-width:0}
+.k-live h5{font:400 11.5px/1.4 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+.k-live pre{margin:0;padding:8px 10px;font-size:11.5px;line-height:1.6;overflow-x:auto}
+.k-live p{margin:0;font:400 12.5px/1.65 var(--f-mono);color:var(--ink-2)}
+.k-live p b{color:var(--ink)}
+.ctrl-tag{font:700 11.5px/1 var(--f-mono);color:var(--muted);letter-spacing:.04em}
 </style>
 </head>
 <body>
@@ -32,14 +38,14 @@
 <header class="hero"><div class="wrap">
   <p class="kicker">(1) 机器人学 · (iii)</p>
   <h1>相机模型与标定</h1>
-  <p class="lede">一个三维点怎样经过外参、透视除法、畸变和内参变成像素；各家软件的相机坐标系差在哪；怎样用标定板和机械臂把内参、畸变和手眼外参标出来。</p>
+  <p class="lede">做机器人视觉，核心是打通「照片里的二维像素」和「机械臂周围的三维世界」：外参负责把世界坐标换到相机眼里，内参负责把相机眼前的三维点拍成像素网格。这页从零讲清外参、内参、针孔模型与畸变，再到坐标系约定、深度反投影与标定。</p>
   <p class="asks-h">读完能回答</p>
   <ul class="asks">
+    <li>外参和内参各管什么？一个三维点怎样一步步算出像素 $(u,v)$，又怎样反向变回三维抓取点？</li>
     <li>图像从 640×480 中心裁成 480×480 再缩放到 224×224，$K$ 的四个数各变成多少？</li>
     <li><code>solvePnP</code> 返回的 <code>rvec, tvec</code> 是相机在世界里的位姿吗？相机中心在哪？</li>
     <li>OpenCV、OpenGL/Blender、ROS 的相机坐标系各朝哪，互转乘什么矩阵？</li>
-    <li>张正友标定为什么要多张不同朝向的板子？重投影误差多少算好？</li>
-    <li>手眼标定的 $AX=XB$ 从哪来，采样时为什么不能只绕一个轴转？</li>
+    <li>张正友标定为什么要多张不同朝向的板子？手眼标定的 $AX=XB$ 从哪来？</li>
   </ul>
 </div></header>
 
@@ -48,36 +54,47 @@
 <main>
 
 <section id="frames">
-  <h2 data-toc="坐标链">从世界到像素：四个坐标系</h2>
-  <p class="def"><b>相机模型</b>是一个函数 $\pi$，把世界系下的三维点 $\mathbf{X}_w$ 映到像素 $(u,v)$。它拆成四步：刚体变换（外参）、透视除法、畸变、仿射到像素（内参）。</p>
-  <div class="eq">$$\mathbf{X}_w\ \xrightarrow{\ T_{cw}\ }\ \mathbf{X}_c\ \xrightarrow{\ \div Z_c\ }\ (x,y)\ \xrightarrow{\ \text{畸变}\ }\ (x_d,y_d)\ \xrightarrow{\ K\ }\ (u,v)$$</div>
+  <h2 data-toc="外参、内参与坐标链">外参、内参各管什么：从世界到像素</h2>
+  <p class="def"><b>相机模型</b>解决一个双向换算问题：<b>正向（投影 3D → 2D）</b>把世界/机械臂底座系里的三维点 $\mathbf{X}_w$ 算成照片里的像素 $(u,v)$（用于渲染、验证标定、把末端位姿画到图上）；<b>反向（反投影 2D + 深度 → 3D）</b>把照片里检测到的物体像素配深度算回底座系三维坐标，让机械臂去抓。</p>
+  <p>把「拍照」拆成两件彼此独立的事，就得到了<b>外参</b>和<b>内参</b>：</p>
+  <div class="tbl"><table>
+    <thead><tr><th>参数</th><th>回答的问题</th><th>完成哪一步换算</th><th>什么时候会变</th></tr></thead>
+    <tbody>
+      <tr><td><b>外参</b> $T_{cw}=[R\,|\,\mathbf{t}]$</td><td>相机摆在世界哪里、朝哪边看？</td><td>换视角：把底座/世界系坐标 $\mathbf{X}_w$ 翻译成「在镜头右/下/前多少米」的相机系坐标 $\mathbf{X}_c$</td><td>挪动相机、转云台，或腕部相机随机械臂移动</td></tr>
+      <tr><td><b>内参</b> $K$</td><td>镜头和传感器怎么把眼前的 3D 拍成像素？</td><td>成像 + 换单位：按小孔成像和像素格子大小，把 $\mathbf{X}_c$ 算成图像第几列、第几行 $(u,v)$</td><td>只取决于相机本身（换镜头、调变焦，或对图像裁剪/缩放）；挪机位不变</td></tr>
+    </tbody>
+  </table></div>
+  <p>如果镜头还有光学弯曲，再在透视除法和内参之间补一步畸变。完整的正向流水线就是四步（反向抓取把箭头倒过来走，先用深度和 $K^{-1}$ 算回 $\mathbf{X}_c$，再用外参的逆 $T_{wc}$ 变回机械臂底座系）：</p>
+  <div class="eq">$$\mathbf{X}_w\ \xrightarrow[\text{外参：换到相机视角}]{\ T_{cw}\ }\ \mathbf{X}_c\ \xrightarrow[\text{近大远小：只留光线方向}]{\ \div Z_c\ }\ (x,y)\ \xrightarrow{\ \text{畸变}\ }\ (x_d,y_d)\ \xrightarrow[\text{内参：换算成像素格}]{\ K\ }\ (u,v)$$</div>
 
   <div class="tbl"><table>
     <thead><tr><th>坐标系</th><th>原点与轴</th><th>单位</th><th>记号</th></tr></thead>
     <tbody>
       <tr><td>世界 w</td><td>任选；机械臂常取底座（base b），z 朝上</td><td>m</td><td>$\mathbf{X}_w$</td></tr>
-      <tr><td>相机 c</td><td>光心；OpenCV 约定 x 右、y 下、z 沿光轴朝前</td><td>m</td><td>$\mathbf{X}_c=(X_c,Y_c,Z_c)$</td></tr>
-      <tr><td>归一化像平面</td><td>相机系里 $Z_c=1$ 的平面，原点在光轴上</td><td>无量纲（光线方向的正切）</td><td>$(x,y)=(X_c/Z_c,\ Y_c/Z_c)$</td></tr>
+      <tr><td>相机 c</td><td>镜头光心；OpenCV 约定 x 右、y 下、z 沿光轴朝前</td><td>m</td><td>$\mathbf{X}_c=(X_c,Y_c,Z_c)$</td></tr>
+      <tr><td>归一化像平面</td><td>相机前方 $Z_c=1\text{ m}$ 处的虚拟玻璃板，原点在光轴上</td><td>无量纲（光线斜率）</td><td>$(x,y)=(X_c/Z_c,\ Y_c/Z_c)$</td></tr>
       <tr><td>像素</td><td>图像左上角，u 向右、v 向下；OpenCV 里整数坐标是像素中心</td><td>px</td><td>$(u,v)$</td></tr>
     </tbody>
   </table></div>
 
   <figure class="viz" id="viz-chain">
-    <div class="viz-h"><b>同一个点在四个坐标系里的坐标</b><span>左图拖动旋转视角 · 单位 m / px</span></div>
+    <div class="viz-h"><b>同一个点在四个坐标系里的坐标（区分外参和内参）</b><span>左图拖动旋转视角 · 单位 m / px</span></div>
     <div class="viz-grid">
       <div class="viz-stage"><canvas id="cv-chain3d" aria-label="三维场景：世界坐标轴、桌面上的盒子、相机视锥和三条投影光线"></canvas></div>
       <div class="viz-stage"><canvas id="cv-chainimg" aria-label="相机拍到的 640×480 图像，盒子和三个点的投影"></canvas></div>
     </div>
     <div class="viz-ctrl">
       <div class="seg" id="seg-chainpt"><button type="button" data-v="0" aria-pressed="true">点 A</button><button type="button" data-v="1">点 B</button><button type="button" data-v="2">点 C</button></div>
+      <span class="ctrl-tag">改外参（挪相机）：</span>
       <label for="sl-az">方位角 <input type="range" id="sl-az" min="-180" max="180" step="1" value="-150"><output id="o-az"></output></label>
       <label for="sl-el">仰角 <input type="range" id="sl-el" min="10" max="80" step="1" value="35"><output id="o-el"></output></label>
       <label for="sl-dist">距离 <input type="range" id="sl-dist" min="0.45" max="1.6" step="0.01" value="0.9"><output id="o-dist"></output></label>
+      <span class="ctrl-tag">改内参（变焦）：</span>
       <label for="sl-fx">$f_x=f_y$ <input type="range" id="sl-fx" min="250" max="900" step="5" value="520"><output id="o-fx"></output></label>
     </div>
     <div class="viz-read" id="rd-chain"></div>
     <ul class="chips"><li><i style="background:var(--bad)"></i>x 轴</li><li><i style="background:var(--ok)"></i>y 轴</li><li><i style="background:var(--c1)"></i>z 轴</li><li><i style="background:var(--c4)"></i>视锥，粗边是图像第一行（v = 0）</li><li><i style="background:var(--c2)"></i>A</li><li><i style="background:var(--c5)"></i>B</li><li><i style="background:var(--c6)"></i>C</li></ul>
-    <figcaption>相机始终对着盒子，图像 640×480。虚线是点到光心的光线，它和视锥底面的交点就是该点在（缩小画的）像平面上的位置。相机系里 $Z_c\le 0$ 的点在相机后方，不成像。</figcaption>
+    <figcaption>试试两组滑块的差别：拖动<b>方位角 / 仰角 / 距离</b>（改外参），相机在世界里移动，$X_c$、$(x,y)$ 和 $(u,v)$ 全变；只拖 <b>$f_x$</b>（改内参），相机没动，下面读数里的 $X_c$ 和 $(x,y)$ 纹丝不动，只有照片里的像素 $(u,v)$ 跟着缩放。相机系里 $Z_c\le 0$ 的点在镜头后方，不成像。</figcaption>
   </figure>
 
   <table class="notation">
@@ -97,49 +114,75 @@
 
 <section id="pinhole">
   <h2 data-toc="针孔与内参">针孔模型与内参 K</h2>
-  <p class="def"><b>针孔模型</b>：所有成像光线都过同一点（光心），像点位置只由光线方向决定。</p>
-  <table class="notation">
-    <caption>记号</caption>
-    <thead><tr><th>符号</th><th>含义</th><th>单位</th></tr></thead>
-    <tbody>
-      <tr><td>$f$</td><td>物理焦距（光心到成像面）</td><td>mm</td></tr>
-      <tr><td>$\rho_x,\ \rho_y$</td><td>像元尺寸</td><td>mm/px</td></tr>
-      <tr><td>$f_x,\ f_y$</td><td>以像素计的焦距</td><td>px</td></tr>
-      <tr><td>$c_x,\ c_y$</td><td>主点：光轴和成像面的交点在图像里的位置</td><td>px</td></tr>
-      <tr><td>$s$</td><td>skew，像素两轴不垂直时的耦合项</td><td>px</td></tr>
-    </tbody>
-  </table>
-  <h3>推导</h3>
-  <ol class="derive">
-    <li><p>把成像面放在光心前方距离 $f$ 处（虚像面，省掉倒像）。相似三角形：</p>$$\frac{x_{\text{img}}}{f}=\frac{X_c}{Z_c},\qquad \frac{y_{\text{img}}}{f}=\frac{Y_c}{Z_c}$$</li>
-    <li><p>成像面上的毫米换成像素：除以像元尺寸，再加主点：</p>$$u=\frac{x_{\text{img}}}{\rho_x}+c_x=\frac{f}{\rho_x}\cdot\frac{X_c}{Z_c}+c_x$$</li>
-    <li><p>记 $f_x=f/\rho_x$、$f_y=f/\rho_y$，用归一化坐标 $x=X_c/Z_c,\ y=Y_c/Z_c$ 写：</p>$$u=f_x\,x+c_x,\qquad v=f_y\,y+c_y$$</li>
-    <li><p>像素网格两轴不垂直时多一项 $s\,y$。现代传感器 $s\approx 0$，OpenCV 的模型里没有这一项：</p>$$u=f_x\,x+s\,y+c_x$$</li>
-    <li><p>写成矩阵。左边乘的 $Z_c$ 就是投影丢掉的深度：</p>$$Z_c\begin{bmatrix}u\\v\\1\end{bmatrix}=\underbrace{\begin{bmatrix}f_x&s&c_x\\0&f_y&c_y\\0&0&1\end{bmatrix}}_{K}\begin{bmatrix}X_c\\Y_c\\Z_c\end{bmatrix}$$</li>
-    <li><p>接上外参得到 3×4 投影矩阵 $P$。12 个元素去掉整体尺度，11 个自由度（内参 5 + 外参 6）：</p>$$\lambda\,\tilde{\mathbf{u}}=K\,[R\,|\,\mathbf{t}]\,\tilde{\mathbf{X}}_w=P\,\tilde{\mathbf{X}}_w,\qquad \lambda=Z_c$$</li>
-  </ol>
+  <p class="def"><b>针孔模型</b>就是中学物理的小孔成像：物体发出的光线全部沿直线穿过同一个小孔（<b>光心 $O$</b>），打在传感器芯片上成像。这一节解决的问题是：已经通过外参知道点在相机眼里位于 $(X_c,Y_c,Z_c)$（右/下/前多少米），怎么算出它落在照片的第几列、第几行像素 $(u,v)$？</p>
 
-  <h3>视场角和焦距</h3>
-  <p>主点在图像中心时，图像左右边缘的光线和光轴夹角是 $\mathrm{FOV}_x/2$，正切等于半宽除以焦距：</p>
-  <div class="eq">$$f_x=\frac{W}{2\tan(\mathrm{FOV}_x/2)},\qquad f_y=\frac{H}{2\tan(\mathrm{FOV}_y/2)}$$</div>
-  <p>例：$W=640$、$\mathrm{FOV}_x=90^\circ$ 时 $f_x=320$ px；$\mathrm{FOV}_x=60^\circ$ 时 $f_x=554.3$ px。FOV 不变而分辨率翻倍，$f_x$ 也翻倍。</p>
+  <h3>先看物理图像：真实倒像 → 对称虚像面</h3>
+  <p>真实相机里，感光芯片（CMOS）在光心 $O$ <b>后方</b>距离 $f$ 处，光线穿过小孔后会在芯片上成<b>上下左右都颠倒</b>的像（打在 $-x_{\text{img}}$ 处）。为了公式里不用到处带负号，几何推导时把芯片关于光心 $O$ 对称翻到前方距离 $+f$ 处——这个<b>虚像面</b>上的像和芯片上的像完全全等，只是变成正像，且直接构成一对共顶点的相似直角三角形。</p>
 
   <figure class="viz" id="viz-fov">
-    <div class="viz-h"><b>相似三角形：拖动场景里的点</b><span>俯视 x–z 平面 · 场景 m，像平面 px</span></div>
-    <div class="viz-stage"><canvas id="cv-fov" aria-label="俯视的相机视场：光心、像平面和一个场景点，两组相似三角形"></canvas></div>
-    <div class="viz-ctrl">
+    <div class="viz-h"><b>小孔成像与相似三角形：拖动场景里的橙点</b><span>俯视 x–z 平面 · 场景 m，像平面 px</span></div>
+    <div class="viz-ctrl" style="border-top:0">
+      <div class="seg" id="seg-fovm" role="group" aria-label="视图"><button type="button" data-v="both" aria-pressed="true">对照真实小孔（含背后倒像）</button><button type="button" data-v="front">只看虚像面</button></div>
       <label for="sl-fov">$\mathrm{FOV}_x$ <input type="range" id="sl-fov" min="40" max="120" step="1" value="70"><output id="o-fov"></output></label>
       <div class="seg" id="seg-fovw"><button type="button" data-v="320">W = 320</button><button type="button" data-v="640" aria-pressed="true">640</button><button type="button" data-v="1280">1280</button></div>
     </div>
+    <div class="viz-stage"><canvas id="cv-fov" aria-label="小孔成像与相似三角形：光心、真实倒像传感器、虚像面和场景点"></canvas></div>
     <div class="viz-read" id="rd-fov"></div>
-    <ul class="chips"><li><i style="background:var(--c1)"></i>像平面（0 … W px）和像点</li><li><i style="background:var(--c2)"></i>场景点和它的光线</li></ul>
-    <figcaption>两个阴影三角形相似：$\dfrac{u-c_x}{f_x}=\dfrac{X_c}{Z_c}$。FOV 变宽，像平面离光心变近（$f_x$ 变小）；切换分辨率只改像素刻度，几何不变。</figcaption>
+    <ul class="chips"><li><i style="background:var(--c1)"></i>虚像面（+f，正像，0…W px）</li><li><i style="background:var(--muted)"></i>真实传感器（−f，倒像）</li><li><i style="background:var(--c2)"></i>场景点 (X_c, Z_c) 与光线</li><li><i style="background:var(--c5)"></i>同一条射线上的远点（落进同一个像素）</li></ul>
+    <figcaption>光线直线穿过小孔 $O$：下方暗箱里是芯片上的真实倒像，上方虚像面是它关于 $O$ 的正像对称版。两个阴影直角三角形相似，所以横向与纵向之比严格相等：$\dfrac{u-c_x}{f_x}=\dfrac{X_c}{Z_c}$。注意光线上的空心黄点（距离更远但同方向）：它穿过完全相同的像素，这就是单目投影会丢掉深度 $Z_c$ 的原因。</figcaption>
   </figure>
 
-  <div class="note"><b>K 从哪来</b>
-    <p><b>仿真</b>：MuJoCo 相机的 <code>fovy</code> 是竖直视场角（默认 45°），水平视场由图像宽高比自动算出，所以 $f_x=f_y=\dfrac{H}{2\tan(\text{fovy}/2)}$，主点在图像正中，按 OpenCV 像素中心约定是 $c_x=(W-1)/2,\ c_y=(H-1)/2$（很多代码写 $W/2$，差半个像素）。</p>
-    <p><b>真机</b>：RealSense 出厂带内参，<code>rs2_intrinsics</code> 里是 <code>fx, fy, ppx, ppy</code>（ppx/ppy 即 $c_x,c_y$）和 <code>coeffs[5]</code>。要更准就自己标定（见下文）。</p>
-    <p><b>镜头参数</b>：$f_x=f\cdot W/\text{传感器宽度}$，$f$ 和传感器宽度同用 mm。</p>
+  <h3>一步步推导出内参矩阵 K</h3>
+  <table class="notation">
+    <caption>这一节的符号（物理量用 mm，照片坐标用 px）</caption>
+    <thead><tr><th>符号</th><th>物理含义</th><th>单位</th></tr></thead>
+    <tbody>
+      <tr><td>$f$</td><td>物理焦距：光心 $O$ 到感光芯片的距离（越大越“长焦”，视野越窄）</td><td>mm</td></tr>
+      <tr><td>$\rho_x,\ \rho_y$</td><td>像元尺寸：芯片上一个像素格子的物理宽、高</td><td>mm/px</td></tr>
+      <tr><td>$f_x,\ f_y$</td><td>像素焦距 $f/\rho_x,\ f/\rho_y$：把物理焦距换算成“相当于多少个像素格”</td><td>px</td></tr>
+      <tr><td>$c_x,\ c_y$</td><td>主点：光轴正中心打在照片里的像素坐标（通常接近图像中心 $(W/2,H/2)$）</td><td>px</td></tr>
+      <tr><td>$s$</td><td>像素倾斜因子（网格两轴不完全垂直时才非零，现代芯片几乎为 0）</td><td>px</td></tr>
+    </tbody>
+  </table>
+  <ol class="derive">
+    <li><p><b>第一步：小孔成像的相似三角形（单位 mm，原点在光轴中心）</b>。看上图大小两个阴影直角三角形，对应直角边成比例，求出点打在芯片上离光轴中心的物理距离 $(x_{\text{img}},y_{\text{img}})$：</p>$$\frac{x_{\text{img}}}{f}=\frac{X_c}{Z_c}\implies x_{\text{img}}=f\cdot\frac{X_c}{Z_c},\qquad y_{\text{img}}=f\cdot\frac{Y_c}{Z_c}$$<p>除以 $Z_c$ 就是「近大远小」：距离远一倍（$Z_c\to 2Z_c$），像离中心的距离就缩成一半。把比值 $(x,y)=(X_c/Z_c,\ Y_c/Z_c)$ 单独起名叫做<b>归一化坐标</b>——它等于光线戳穿前方 $Z_c=1\text{ m}$ 虚拟平面的位置，只表示光线方向。</p></li>
+    <li><p><b>第二步：把毫米换成像素格数（除以每格宽度 $\rho_x,\rho_y$）</b>。芯片上每格宽 $\rho_x$ mm，所以物理距离 $x_{\text{img}}$ 对应 $x_{\text{img}}/\rho_x$ 格。把只和硬件有关的常数 $f/\rho_x$ 合并成一个数 $f_x$（$f/\rho_y$ 合并成 $f_y$），以后就不必分别知道物理焦距和像元大小：</p>$$\Delta u=\frac{x_{\text{img}}}{\rho_x}=\underbrace{\frac{f}{\rho_x}}_{f_x}\cdot\frac{X_c}{Z_c}=f_x\,x,\qquad \Delta v=\frac{y_{\text{img}}}{\rho_y}=\underbrace{\frac{f}{\rho_y}}_{f_y}\cdot\frac{Y_c}{Z_c}=f_y\,y$$</li>
+    <li><p><b>第三步：把原点从光轴中心搬到照片左上角（加主点 $c_x,c_y$）</b>。上面算的 $\Delta u,\Delta v$ 是「偏离图像中心多少格」，而图像数组 <code>img[v, u]</code> 的 $(0,0)$ 在左上角。光轴中心本身位于第 $(c_x,c_y)$ 格，加上它就得到最终像素坐标（若像素网格有微斜，再加一项 $s\,y$，通常 $s=0$）：</p>$$u=f_x\,x+s\,y+c_x,\qquad v=f_y\,y+c_y$$</li>
+    <li><p><b>第四步：为什么能写成 3×3 矩阵 $K$？（消掉分母 $Z_c$）</b>。上面公式里藏着除法 $/Z_c$，矩阵乘法只能做线性组合，直接写不进去。把 $x=X_c/Z_c,\ y=Y_c/Z_c$ 代回去，<b>等式两边同乘 $Z_c$</b>，再补一行恒等式 $Z_c\cdot 1=Z_c$：</p>$$\begin{cases}Z_c\,u=f_x\,X_c+s\,Y_c+c_x\,Z_c\\ Z_c\,v=\phantom{f_x\,X_c+s\,}f_y\,Y_c+c_y\,Z_c\\ Z_c\cdot 1=\phantom{f_x\,X_c+s\,Y_c+c_x\,}Z_c\end{cases}\;\Longleftrightarrow\; Z_c\begin{bmatrix}u\\v\\1\end{bmatrix}=\underbrace{\begin{bmatrix}f_x&s&c_x\\0&f_y&c_y\\0&0&1\end{bmatrix}}_{K}\begin{bmatrix}X_c\\Y_c\\Z_c\end{bmatrix}$$<p>用法很简单：先拿 $K$ 乘 $[X_c,Y_c,Z_c]^\top$ 得到三个数 $[Z_c u,\ Z_c v,\ Z_c]^\top$，<b>再把前两个数除以第三个数 $Z_c$</b>，就还原出像素 $(u,v)$。</p></li>
+    <li><p><b>第五步：把外参和内参接成一条式子</b>。现实中已知的是世界/底座系坐标 $\tilde{\mathbf{X}}_w=[X_w,Y_w,Z_w,1]^\top$，所以先右乘外参 $[R\,|\,\mathbf{t}]$ 算出 $\mathbf{X}_c=R\mathbf{X}_w+\mathbf{t}$，再左乘内参 $K$ 算出齐次像素（合起来就是 3×4 投影矩阵 $P$，11 个自由度 = 内参 5 + 外参 6）：</p>$$Z_c\begin{bmatrix}u\\v\\1\end{bmatrix}=\underbrace{K}_{\text{内参：相机3D→像素}}\,\underbrace{\begin{bmatrix}R&\mathbf{t}\end{bmatrix}}_{\text{外参：世界3D→相机3D}}\begin{bmatrix}X_w\\Y_w\\Z_w\\1\end{bmatrix}=P\,\tilde{\mathbf{X}}_w$$</li>
+  </ol>
+
+  <figure class="viz" id="viz-k">
+    <div class="viz-h"><b>内参 K 的四个数各自在干嘛（带实时数值验算）</b><span>640×480 照片 · 物体在相机系固定偏右 0.16 m、偏下 0.08 m</span></div>
+    <div class="viz-grid">
+      <div class="viz-stage"><canvas id="cv-k-img" aria-label="640×480 图像上的主点偏移、焦距缩放与投影结果"></canvas></div>
+      <div class="viz-stage k-live" aria-live="polite">
+        <div><h5>① 透视除法（只看光线方向，不随 K 变）</h5><p id="k-step1"></p></div>
+        <div><h5>② 标量展开：先乘焦距换格数，再加主点搬原点</h5><p id="k-step2"></p></div>
+        <div><h5>③ 等价的 3×3 矩阵乘法（算完除以第 3 行 Z_c）</h5><pre id="k-step3"></pre></div>
+      </div>
+    </div>
+    <div class="viz-ctrl">
+      <label for="sl-kfx">$f_x$ <input type="range" id="sl-kfx" min="250" max="850" step="10" value="500"><output id="o-kfx"></output></label>
+      <label for="sl-kfy">$f_y$ <input type="range" id="sl-kfy" min="250" max="850" step="10" value="500"><output id="o-kfy"></output></label>
+      <label for="sl-kcx">$c_x$ <input type="range" id="sl-kcx" min="180" max="460" step="5" value="320"><output id="o-kcx"></output></label>
+      <label for="sl-kcy">$c_y$ <input type="range" id="sl-kcy" min="120" max="360" step="5" value="240"><output id="o-kcy"></output></label>
+      <label for="sl-kz">深度 $Z_c$ <input type="range" id="sl-kz" min="0.4" max="1.6" step="0.05" value="0.8"><output id="o-kz"></output></label>
+      <button type="button" class="btn ghost" id="bt-k-rst">复位</button>
+    </div>
+    <ul class="chips"><li><i style="background:var(--c4)"></i>主点偏移 (0,0) → (c_x, c_y)</li><li><i style="background:var(--c1)"></i>焦距缩放 (f_x·x, f_y·y)</li><li><i style="background:var(--c2)"></i>最终像素 (u, v) 与 3D 参照框</li><li><i style="background:var(--line-2)"></i>默认 K 时的参照框</li></ul>
+    <figcaption>试着逐个拖滑块：改 $f_x,f_y$ 就像拧变焦环（以主点为中心放大缩小，$f_x\neq f_y$ 时方块会被拉成长方形）；改 $c_x,c_y$ 只是把整幅画面平移、大小不变；拉大深度 $Z_c$，物体沿射线向主点收缩（近大远小）。右侧同步显示标量式和矩阵式给出完全相同的 $(u,v)$。</figcaption>
+  </figure>
+
+  <h3>视场角和焦距的关系</h3>
+  <p>主点在图像正中时，画面最左/最右边缘的光线与光轴的夹角是水平视场角的一半 $\mathrm{FOV}_x/2$。在上面的相似三角形里，边缘像素离中心正好半个图像宽 $W/2$，正切 $\tan(\mathrm{FOV}_x/2)=\dfrac{W/2}{f_x}$，反解即得：</p>
+  <div class="eq">$$f_x=\frac{W}{2\tan(\mathrm{FOV}_x/2)},\qquad f_y=\frac{H}{2\tan(\mathrm{FOV}_y/2)}$$</div>
+  <p>例：$W=640$、$\mathrm{FOV}_x=90^\circ$ 时 $f_x=320$ px；$\mathrm{FOV}_x=60^\circ$ 时 $f_x=554.3$ px。视场角不变而分辨率翻倍，$f_x$ 也翻倍（因为同样宽的芯片被切成了两倍多的像素格）。</p>
+
+  <div class="note"><b>实际做项目时 K 从哪来？</b>
+    <p><b>仿真（MuJoCo / Isaac）</b>：配置里通常给竖直视场角 <code>fovy</code>（如默认 45°），按上式直接算 $f_x=f_y=\dfrac{H}{2\tan(\text{fovy}/2)}$，主点取图像中心 $c_x=(W-1)/2,\ c_y=(H-1)/2$（很多代码写 $W/2$，差半个像素）。</p>
+    <p><b>真机（RealSense 等）</b>：出厂已标好内参，SDK 的 <code>rs2_intrinsics</code> 直接返回 <code>fx, fy, ppx, ppy</code>（ppx/ppy 即 $c_x,c_y$）和 <code>coeffs[5]</code>。追求亚像素精度时自己用棋盘格标定（见下文<a href="#zhang">张正友标定</a>）。</p>
+    <p><b>已知物理镜头规格</b>：$f_x=f\cdot W/\text{传感器宽度}$，$f$ 和传感器宽度同用 mm。</p>
   </div>
 </section>
 
@@ -267,7 +310,7 @@
 
 <section id="extrinsics">
   <h2 data-toc="外参">外参：T_cw 还是 T_wc</h2>
-  <p class="def"><b>外参</b>是把世界坐标变到相机坐标的刚体变换 $T_{cw}=[R\,|\,\mathbf{t}]$：$\mathbf{X}_c=R\,\mathbf{X}_w+\mathbf{t}$。它的逆 $T_{wc}$ 才是相机在世界里的位姿。</p>
+  <p class="def"><b>外参</b>描述相机和世界（或机械臂底座）的相对摆放：内参只管相机眼前怎么成像，但机器人要知道物体在底座系哪儿，必须用外参 $T_{cw}=[R\,|\,\mathbf{t}]$ 在世界系和相机系之间换算：$\mathbf{X}_c=R\,\mathbf{X}_w+\mathbf{t}$。它的逆 $T_{wc}$ 才是相机自己在世界里的位姿。</p>
   <ol class="derive">
     <li><p>相机中心在相机系里是原点：</p>$$R\,\mathbf{C}_w+\mathbf{t}=\mathbf{0}\ \Rightarrow\ \mathbf{C}_w=-R^\top\mathbf{t}$$</li>
     <li><p>相机三根轴在世界系里的方向是 $R^\top$ 的三列（即 $R$ 的三行），所以：</p>$$T_{wc}=T_{cw}^{-1}=\begin{bmatrix}R^\top&-R^\top\mathbf{t}\\ \mathbf{0}^\top&1\end{bmatrix}$$</li>
@@ -918,49 +961,179 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
   V4U.seg($('seg-chainpt'), (v) => { sel = +v; draw(); });
 })();
 
-// ---------- 2. FOV and similar triangles ----------
+// ---------- 2. FOV, pinhole darkroom & similar triangles ----------
 (() => {
-  let W = 640, pt = [0.32, 1.25], geo = null;
+  let W = 640, pt = [0.36, 1.15], viewMode = 'both', geo = null;
   const fov = slider('fov', (v) => v + '°', () => draw());
   const cv = $('cv-fov');
-  const r = V4U.canvas(cv, (w) => Math.round(Math.min(400, Math.max(320, w * 0.5))), (ctx, w, h) => {
-    const A = fov() * deg, fx = W / (2 * Math.tan(A / 2));
-    const ox = w / 2, oy = h - 30, top = 14;
-    const Wd = Math.min(w * 0.46, 230), k = Wd / W, ys = oy - fx * k;
-    const S = (oy - top - 10) / 2.0;
+  const r = V4U.canvas(cv, (w) => Math.round(Math.min(430, Math.max(340, w * 0.56))), (ctx, w, h) => {
+    const A = fov() * deg, fx = W / (2 * Math.tan(A / 2)), cx = (W - 1) / 2;
+    const ox = w / 2, top = 16;
+    const both = viewMode === 'both';
+    const Wd = Math.min(w * 0.44, 220), k = Wd / W;
+    const fpx = Math.min(both ? h * 0.22 : h * 0.34, fx * k);
+    const kEff = fpx / fx; // visual scale for the image plane so the darkroom always fits cleanly
+    const WdEff = W * kEff;
+    const oy = both ? h - fpx - 42 : h - 32;
+    const ys = oy - fpx, yb = oy + fpx;
+    const S = (oy - top - 14) / 1.9;
     geo = { ox, oy, S };
     const t2 = Math.tan(A / 2), ext = oy - top;
-    ln(ctx, [ox, oy], [ox - ext * t2, top], C('--line-2'), 1); ln(ctx, [ox, oy], [ox + ext * t2, top], C('--line-2'), 1);
-    ln(ctx, [ox, oy], [ox, top], C('--line-2'), 1, [4, 4]);
+
+    // real camera darkroom behind pinhole O (when both)
+    if (both) {
+      ctx.fillStyle = C('--surface-2');
+      ctx.fillRect(ox - WdEff / 2 - 14, oy, WdEff + 28, fpx + 12);
+      ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 1.2;
+      ctx.strokeRect(ox - WdEff / 2 - 14, oy, WdEff + 28, fpx + 12);
+      // pinhole opening gap on the front wall
+      ctx.strokeStyle = C('--surface'); ctx.lineWidth = 3;
+      ln(ctx, [ox - 6, oy], [ox + 6, oy], C('--surface'), 3.5);
+      // real inverted sensor at -f
+      ln(ctx, [ox - WdEff / 2, yb], [ox + WdEff / 2, yb], C('--muted'), 3.2);
+      txt(ctx, '真实传感器 (−f，倒像)', [ox, yb + 24], C('--muted'), 11, 'center');
+    }
+
+    // FOV rays & optical axis
+    ln(ctx, [ox, oy], [ox - ext * t2, top], C('--line-2'), 1);
+    ln(ctx, [ox, oy], [ox + ext * t2, top], C('--line-2'), 1);
+    ln(ctx, [ox, both ? yb + 8 : oy], [ox, top], C('--line-2'), 1, [4, 4]);
+
     const X = pt[0], Z = pt[1], ps = [ox + X * S, oy - Z * S];
-    const xs = ox + fx * k * (X / Z);
-    fillPoly(ctx, [[ox, oy], [ox, oy - Z * S], ps], C('--c2s'), 0.75);
-    fillPoly(ctx, [[ox, oy], [ox, ys], [xs, ys]], C('--c1s'), 0.95);
-    ln(ctx, [ox, oy - Z * S], ps, C('--c2'), 1.2, [3, 3]);
-    // image plane with pixel ticks
-    ln(ctx, [ox - Wd / 2, ys], [ox + Wd / 2, ys], C('--c1'), 3);
-    [0, W / 2, W].forEach((u) => { const x = ox - Wd / 2 + u * k; ln(ctx, [x, ys - 5], [x, ys + 5], C('--c1'), 1.5); txt(ctx, String(u), [x, ys - 9], C('--c1'), 11, 'center'); });
-    // ray and points
-    ln(ctx, [ox, oy], ps, C('--c2'), 1.6);
-    dot(ctx, ps, 6, C('--c2')); txt(ctx, `(${F(X)}, ${F(Z)}) m`, [ps[0] + 10, ps[1] + 4], C('--c2'), 11);
+    const xs = ox + fpx * (X / Z);
+    // shaded similar triangles
+    fillPoly(ctx, [[ox, oy], [ox, oy - Z * S], ps], C('--c2s'), 0.72);
+    fillPoly(ctx, [[ox, oy], [ox, ys], [xs, ys]], C('--c1s'), 0.92);
+    // big triangle legs: X_c and Z_c
+    ln(ctx, [ox, oy - Z * S], ps, C('--c2'), 1.5, [4, 3]);
+    txt(ctx, 'X_c = ' + F(X) + ' m', [(ox + ps[0]) / 2, oy - Z * S - 12], C('--c2'), 11, 'center', 'alphabetic', 700);
+    const zSide = X >= 0 ? -8 : 8;
+    txt(ctx, 'Z_c = ' + F(Z) + ' m', [ox + zSide, (oy + ps[1]) / 2 - 14], C('--c2'), 11, X >= 0 ? 'right' : 'left', 'middle');
+
+    // virtual front image plane (+f, upright)
+    ln(ctx, [ox - WdEff / 2, ys], [ox + WdEff / 2, ys], C('--c1'), 3);
+    [0, W / 2, W].forEach((u) => {
+      const x = ox - WdEff / 2 + u * kEff;
+      ln(ctx, [x, ys - 4], [x, ys + 4], C('--c1'), 1.4);
+      txt(ctx, String(u), [x, ys - 8], C('--c1'), 10.5, 'center');
+    });
+    txt(ctx, w < 480 ? '虚像面 (+f)' : '虚像面 (+f，正像)', [ox + WdEff / 2 + 8, ys + 3], C('--c1'), 11);
+
+    // ray from scene point through pinhole O (and into darkroom to inverted sensor)
+    const farMul = 1.42;
+    const pFar = [ox + X * farMul * S, oy - Z * farMul * S];
+    if (pFar[1] > top + 4 && pFar[0] > 14 && pFar[0] < w - 14) {
+      ln(ctx, ps, pFar, C('--c5'), 1.3, [4, 3]);
+      ring(ctx, pFar, 5, C('--c5'), 2);
+      txt(ctx, '同射线远点', [pFar[0] + (X >= 0 ? 8 : -8), pFar[1] + 4], C('--c5'), 10.5, X >= 0 ? 'left' : 'right');
+    }
+    ln(ctx, [ox, oy], ps, C('--c2'), 1.8);
+    if (both) {
+      const xb = ox - fpx * (X / Z);
+      fillPoly(ctx, [[ox, oy], [ox, yb], [xb, yb]], C('--surface'), 0.35);
+      ln(ctx, [ox, oy], [xb, yb], C('--c2'), 1.5, [4, 3]);
+      dot(ctx, [xb, yb], 4.5, C('--muted'));
+    }
+
+    dot(ctx, ps, 6.5, C('--c2'));
+    txt(ctx, `(${F(X)}, ${F(Z)})`, [ps[0] + (X >= 0 ? 9 : -9), ps[1] + 4], C('--c2'), 11, X >= 0 ? 'left' : 'right');
     dot(ctx, [xs, ys], 5, C('--c1'));
-    // dimensions
-    const dx = ox - Wd / 2 - 18;
+
+    // small triangle leg labels: f_x and (u - c_x)
+    const dx = ox - WdEff / 2 - 16;
     ln(ctx, [dx, oy], [dx, ys], C('--muted'), 1); ln(ctx, [dx - 4, ys], [dx + 4, ys], C('--muted'), 1); ln(ctx, [dx - 4, oy], [dx + 4, oy], C('--muted'), 1);
-    txt(ctx, 'fₓ = ' + F(fx, 0), [dx - 6, (oy + ys) / 2], C('--muted'), 11, 'right', 'middle');
-    // camera glyph
-    fillPoly(ctx, [[ox, oy], [ox - 9, oy + 14], [ox + 9, oy + 14]], C('--ink-2'));
-    txt(ctx, 'O', [ox + 12, oy + 10], C('--ink-2'), 11);
+    txt(ctx, 'f_x=' + F(fx, 0), [dx - 6, (oy + ys) / 2], C('--muted'), 11, 'right', 'middle');
+    if (Math.abs(xs - ox) > 16) {
+      txt(ctx, 'u−c_x', [(ox + xs) / 2, ys + 14], C('--c1'), 10.5, 'center', 'alphabetic', 700);
+    }
+
+    // pinhole O marker
+    dot(ctx, [ox, oy], 4, C('--ink'));
+    txt(ctx, '光心 O', [ox + 8, oy + 12], C('--ink-2'), 11);
+    void cx;
   });
   const rd = $('rd-fov');
   const read = () => {
     const A = fov() * deg, fx = W / (2 * Math.tan(A / 2)), cx = (W - 1) / 2, x = pt[0] / pt[1], u = fx * x + cx;
-    rd.innerHTML = `<span>f<sub>x</sub> = W / (2 tan(FOV/2)) = <b>${F(fx, 1)}</b> px</span><span>x = X/Z = <b>${F(x, 3)}</b></span>` +
-      `<span>u = f<sub>x</sub>x + c<sub>x</sub> = <b>${F(u, 1)}</b> px${u < -0.5 || u > W - 0.5 ? '（出画）' : ''}</span>`;
+    rd.innerHTML = `<span>X<sub>c</sub>/Z<sub>c</sub> = <b>${F(x, 3)}</b></span>` +
+      `<span>(u−c<sub>x</sub>)/f<sub>x</sub> = <b>${F((u - cx) / fx, 3)}</b></span>` +
+      `<span>f<sub>x</sub> = <b>${F(fx, 1)}</b> px</span>` +
+      `<span>u = f<sub>x</sub>·(X<sub>c</sub>/Z<sub>c</sub>) + c<sub>x</sub> = <b>${F(u, 1)}</b> px${u < -0.5 || u > W - 0.5 ? '（出画）' : ''}</span>`;
   };
   function draw() { r(); read(); }
-  V4U.drag(cv, (x, y) => { if (!geo) return; pt = [V4U.clamp((x - geo.ox) / geo.S, -1.6, 1.6), V4U.clamp((geo.oy - y) / geo.S, 0.2, 2.0)]; draw(); });
+  V4U.drag(cv, (x, y) => { if (!geo) return; pt = [V4U.clamp((x - geo.ox) / geo.S, -1.5, 1.5), V4U.clamp((geo.oy - y) / geo.S, 0.35, 1.85)]; draw(); });
   V4U.seg($('seg-fovw'), (v) => { W = +v; draw(); });
+  V4U.seg($('seg-fovm'), (v) => { viewMode = v; draw(); });
+})();
+
+// ---------- 2b. Intrinsics K live numerical breakdown ----------
+(() => {
+  const W = 640, H = 480, Xc0 = 0.16, Yc0 = 0.08, boxHalf = 0.06;
+  const sfx = slider('kfx', (v) => v + ' px', () => draw());
+  const sfy = slider('kfy', (v) => v + ' px', () => draw());
+  const scx = slider('kcx', (v) => v + ' px', () => draw());
+  const scy = slider('kcy', (v) => v + ' px', () => draw());
+  const sz = slider('kz', (v) => F(v) + ' m', () => draw());
+  const Kdef = { fx: 500, fy: 500, cx: 320, cy: 240 };
+
+  const rImg = V4U.canvas($('cv-k-img'), (w) => Math.round(Math.min(340, Math.max(240, w * 0.74))), (ctx, w, h) => {
+    const fx = sfx(), fy = sfy(), cx = scx(), cy = scy(), Z = sz();
+    const K = { fx, fy, cx, cy };
+    const f = fit(w, h, W, H, 22);
+    imgFrame(ctx, f, W, H);
+    // subtle 80px grid
+    for (let u = 80; u < W; u += 80) ln(ctx, f.P(u, 0), f.P(u, H), C('--line'), 1);
+    for (let v = 80; v < H; v += 80) ln(ctx, f.P(0, v), f.P(W, v), C('--line'), 1);
+    clipRect(ctx, f.ox, f.oy, f.s * W, f.s * H);
+    // principal point crosshairs
+    ln(ctx, f.P(cx, 0), f.P(cx, H), C('--line-2'), 1, [4, 3]);
+    ln(ctx, f.P(0, cy), f.P(W, cy), C('--line-2'), 1, [4, 3]);
+    // reference 3D square at default K (0.12 m square centered at (Xc0, Yc0, 0.8))
+    const sqPts = (Kmat, zz) => [
+      [Xc0 - boxHalf, Yc0 - boxHalf, zz], [Xc0 + boxHalf, Yc0 - boxHalf, zz],
+      [Xc0 + boxHalf, Yc0 + boxHalf, zz], [Xc0 - boxHalf, Yc0 + boxHalf, zz],
+    ].map((p) => f.P(...M.proj(Kmat, p)));
+    pl(ctx, sqPts(Kdef, 0.8), C('--line-2'), 1.5, [4, 3], true);
+    const curSq = sqPts(K, Z);
+    fillPoly(ctx, curSq, C('--c2s'), 0.55);
+    pl(ctx, curSq, C('--c2'), 2, null, true);
+
+    const p0 = f.P(0, 0), pc = f.P(cx, cy), pu = f.P(...M.proj(K, [Xc0, Yc0, Z]));
+    // vector 1: origin (0,0) -> principal point (cx, cy)
+    arrow(ctx, p0, pc, C('--c4'), 2, 7);
+    txt(ctx, `(c_x, c_y)`, [(p0[0] + pc[0]) / 2 - 4, (p0[1] + pc[1]) / 2 - 6], C('--c4'), 11, 'right');
+    // vector 2: principal point (cx, cy) -> pixel (u, v)
+    arrow(ctx, pc, pu, C('--c1'), 2.2, 7);
+    txt(ctx, '(f_x·x, f_y·y)', [(pc[0] + pu[0]) / 2 + 6, (pc[1] + pu[1]) / 2 - 7], C('--c1'), 11);
+    pcross(ctx, pc, C('--c4'));
+    dot(ctx, pu, 5.5, C('--c2'));
+    txt(ctx, `(${F(M.proj(K, [Xc0, Yc0, Z])[0], 0)}, ${F(M.proj(K, [Xc0, Yc0, Z])[1], 0)})`, [pu[0] + 8, pu[1] + 13], C('--c2'), 11, 'left', 'alphabetic', 700);
+    ctx.restore();
+    pixAxes(ctx, f);
+  });
+
+  const pad = (s, n) => String(s).padStart(n, ' ');
+  const read = () => {
+    const fx = sfx(), fy = sfy(), cx = scx(), cy = scy(), Z = sz();
+    const x = Xc0 / Z, y = Yc0 / Z;
+    const du = fx * x, dv = fy * y, u = du + cx, v = dv + cy;
+    const h0 = fx * Xc0 + cx * Z, h1 = fy * Yc0 + cy * Z;
+    $('k-step1').innerHTML = `x = ${F(Xc0)} / ${F(Z)} = <b>${F(x, 3)}</b>， y = ${F(Yc0)} / ${F(Z)} = <b>${F(y, 3)}</b>`;
+    $('k-step2').innerHTML = `u = ${fx}×${F(x, 3)} + ${cx} = ${F(du, 1)} + ${cx} = <b>${F(u, 1)} px</b><br>` +
+      `v = ${fy}×${F(y, 3)} + ${cy} = ${F(dv, 1)} + ${cy} = <b>${F(v, 1)} px</b>`;
+    $('k-step3').textContent =
+      `[${pad(fx, 3)}   0 ${pad(cx, 3)}][${F(Xc0)}]   [${pad(F(h0, 1), 5)}]  /${F(Z)}  [${pad(F(u, 1), 5)}]\n` +
+      `[  0 ${pad(fy, 3)} ${pad(cy, 3)}][${F(Yc0)}] = [${pad(F(h1, 1), 5)}]  ---->  [${pad(F(v, 1), 5)}]\n` +
+      `[  0   0   1][${F(Z)}]   [${pad(F(Z, 2), 5)}]         [    1]`;
+  };
+  function draw() { rImg(); read(); }
+  $('bt-k-rst').addEventListener('click', () => {
+    [['kfx', 500], ['kfy', 500], ['kcx', 320], ['kcy', 240], ['kz', 0.8]].forEach(([id, val]) => {
+      $('sl-' + id).value = val;
+      $('sl-' + id).dispatchEvent(new Event('input'));
+    });
+  });
+  draw();
 })();
 
 // ---------- 3. crop / resize ----------
