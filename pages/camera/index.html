@@ -28,6 +28,7 @@
 .k-live p{margin:0;font:400 12.5px/1.65 var(--f-mono);color:var(--ink-2)}
 .k-live p b{color:var(--ink)}
 .ctrl-tag{font:700 11.5px/1 var(--f-mono);color:var(--muted);letter-spacing:.04em}
+h3[id]{scroll-margin-top:20px}
 </style>
 </head>
 <body>
@@ -38,13 +39,13 @@
 <header class="hero"><div class="wrap">
   <p class="kicker">(1) 机器人学 · (iii)</p>
   <h1>相机模型与标定</h1>
-  <p class="lede">做机器人视觉，核心是打通「照片里的二维像素」和「机械臂周围的三维世界」：外参负责把世界坐标换到相机眼里，内参负责把相机眼前的三维点拍成像素网格。这页从零讲清外参、内参、针孔模型与畸变，再到坐标系约定、深度反投影与标定。</p>
+  <p class="lede">做机器人视觉，核心是打通「照片里的二维像素」和「机械臂周围的三维世界」：外参负责把世界坐标换到相机眼里，内参负责把相机眼前的三维点拍成像素网格。这页按<b>正向投影 → 反向深度 → 参数标定</b>的顺序，讲清外参（方向与坐标系约定）、内参（针孔、裁剪缩放与畸变）、深度反投影与双目测距，以及张正友标定和手眼标定。</p>
   <p class="asks-h">读完能回答</p>
   <ul class="asks">
     <li>外参和内参各管什么？一个三维点怎样一步步算出像素 $(u,v)$，又怎样反向变回三维抓取点？</li>
+    <li><code>solvePnP</code> 返回的 <code>rvec, tvec</code> 是相机在世界里的位姿吗？OpenCV、OpenGL、ROS 相机坐标系怎么互转？</li>
     <li>图像从 640×480 中心裁成 480×480 再缩放到 224×224，$K$ 的四个数各变成多少？</li>
-    <li><code>solvePnP</code> 返回的 <code>rvec, tvec</code> 是相机在世界里的位姿吗？相机中心在哪？</li>
-    <li>OpenCV、OpenGL/Blender、ROS 的相机坐标系各朝哪，互转乘什么矩阵？</li>
+    <li>深度图里垂直深度 $Z_c$ 和射线距离 $\rho$ 差在哪？双目测距为什么越远误差按 $Z^2$ 放大？</li>
     <li>张正友标定为什么要多张不同朝向的板子？手眼标定的 $AX=XB$ 从哪来？</li>
   </ul>
 </div></header>
@@ -54,24 +55,24 @@
 <main>
 
 <section id="frames">
-  <h2 data-toc="外参、内参与坐标链">外参、内参各管什么：从世界到像素</h2>
-  <p class="def"><b>相机模型</b>解决一个双向换算问题：<b>正向（投影 3D → 2D）</b>把世界/机械臂底座系里的三维点 $\mathbf{X}_w$ 算成照片里的像素 $(u,v)$（用于渲染、验证标定、把末端位姿画到图上）；<b>反向（反投影 2D + 深度 → 3D）</b>把照片里检测到的物体像素配深度算回底座系三维坐标，让机械臂去抓。</p>
+  <h2 data-toc="总览与坐标链">总览：外参、内参与坐标链</h2>
+  <p class="def"><b>相机模型</b>解决一个双向换算问题：<b>正向（投影 3D → 2D）</b>把世界/机械臂底座系里的三维点 ${}^{w}\mathbf{X}$ 算成照片里的像素 $(u,v)$（用于渲染、验证标定、把末端位姿画到图上）；<b>反向（反投影 2D + 深度 → 3D）</b>把照片里检测到的物体像素配深度算回底座系三维坐标，让机械臂去抓。</p>
   <p>把「拍照」拆成两件彼此独立的事，就得到了<b>外参</b>和<b>内参</b>：</p>
   <div class="tbl"><table>
     <thead><tr><th>参数</th><th>回答的问题</th><th>完成哪一步换算</th><th>什么时候会变</th></tr></thead>
     <tbody>
-      <tr><td><b>外参</b> $T_{cw}=[R\,|\,\mathbf{t}]$</td><td>相机摆在世界哪里、朝哪边看？</td><td>换视角：把底座/世界系坐标 $\mathbf{X}_w$ 翻译成「在镜头右/下/前多少米」的相机系坐标 $\mathbf{X}_c$</td><td>挪动相机、转云台，或腕部相机随机械臂移动</td></tr>
-      <tr><td><b>内参</b> $K$</td><td>镜头和传感器怎么把眼前的 3D 拍成像素？</td><td>成像 + 换单位：按小孔成像和像素格子大小，把 $\mathbf{X}_c$ 算成图像第几列、第几行 $(u,v)$</td><td>只取决于相机本身（换镜头、调变焦，或对图像裁剪/缩放）；挪机位不变</td></tr>
+      <tr><td><b>外参</b> ${}^{c}T_{w}=[R\,|\,\mathbf{t}]$</td><td>相机摆在世界哪里、朝哪边看？</td><td>换视角：把底座/世界系坐标 ${}^{w}\mathbf{X}$ 翻译成「在镜头右/下/前多少米」的相机系坐标 ${}^{c}\mathbf{X}$</td><td>挪动相机、转云台，或腕部相机随机械臂移动</td></tr>
+      <tr><td><b>内参</b> $K$</td><td>镜头和传感器怎么把眼前的 3D 拍成像素？</td><td>成像 + 换单位：按小孔成像和像素格子大小，把 ${}^{c}\mathbf{X}$ 算成图像第几列、第几行 $(u,v)$</td><td>只取决于相机本身（换镜头、调变焦，或对图像裁剪/缩放）；挪机位不变</td></tr>
     </tbody>
   </table></div>
-  <p>如果镜头还有光学弯曲，再在透视除法和内参之间补一步畸变。完整的正向流水线就是四步（反向抓取把箭头倒过来走，先用深度和 $K^{-1}$ 算回 $\mathbf{X}_c$，再用外参的逆 $T_{wc}$ 变回机械臂底座系）：</p>
-  <div class="eq">$$\mathbf{X}_w\ \xrightarrow[\text{外参：换到相机视角}]{\ T_{cw}\ }\ \mathbf{X}_c\ \xrightarrow[\text{近大远小：只留光线方向}]{\ \div Z_c\ }\ (x,y)\ \xrightarrow{\ \text{畸变}\ }\ (x_d,y_d)\ \xrightarrow[\text{内参：换算成像素格}]{\ K\ }\ (u,v)$$</div>
+  <p>如果镜头还有光学弯曲，再在透视除法和内参之间补一步畸变。完整的正向流水线就是四步（反向抓取把箭头倒过来走，先用深度和 $K^{-1}$ 算回 ${}^{c}\mathbf{X}$，再用外参的逆 ${}^{w}T_{c}$ 变回机械臂底座系）：</p>
+  <div class="eq">$${}^{w}\mathbf{X}\ \xrightarrow[\text{外参：换到相机视角}]{\ {}^{c}T_{w}\ }\ {}^{c}\mathbf{X}\ \xrightarrow[\text{近大远小：只留光线方向}]{\ \div Z_c\ }\ (x,y)\ \xrightarrow{\ \text{畸变}\ }\ (x_d,y_d)\ \xrightarrow[\text{内参：换算成像素格}]{\ K\ }\ (u,v)$$</div>
 
   <div class="tbl"><table>
     <thead><tr><th>坐标系</th><th>原点与轴</th><th>单位</th><th>记号</th></tr></thead>
     <tbody>
-      <tr><td>世界 w</td><td>任选；机械臂常取底座（base b），z 朝上</td><td>m</td><td>$\mathbf{X}_w$</td></tr>
-      <tr><td>相机 c</td><td>镜头光心；OpenCV 约定 x 右、y 下、z 沿光轴朝前</td><td>m</td><td>$\mathbf{X}_c=(X_c,Y_c,Z_c)$</td></tr>
+      <tr><td>世界 w</td><td>任选；机械臂常取底座（base b），z 朝上</td><td>m</td><td>${}^{w}\mathbf{X}=(X_w,Y_w,Z_w)^\top$</td></tr>
+      <tr><td>相机 c</td><td>镜头光心；OpenCV 约定 x 右、y 下、z 沿光轴朝前</td><td>m</td><td>${}^{c}\mathbf{X}=(X_c,Y_c,Z_c)^\top$</td></tr>
       <tr><td>归一化像平面</td><td>相机前方 $Z_c=1\text{ m}$ 处的虚拟玻璃板，原点在光轴上</td><td>无量纲（光线斜率）</td><td>$(x,y)=(X_c/Z_c,\ Y_c/Z_c)$</td></tr>
       <tr><td>像素</td><td>图像左上角，u 向右、v 向下；OpenCV 里整数坐标是像素中心</td><td>px</td><td>$(u,v)$</td></tr>
     </tbody>
@@ -94,27 +95,102 @@
     </div>
     <div class="viz-read" id="rd-chain"></div>
     <ul class="chips"><li><i style="background:var(--bad)"></i>x 轴</li><li><i style="background:var(--ok)"></i>y 轴</li><li><i style="background:var(--c1)"></i>z 轴</li><li><i style="background:var(--c4)"></i>视锥，粗边是图像第一行（v = 0）</li><li><i style="background:var(--c2)"></i>A</li><li><i style="background:var(--c5)"></i>B</li><li><i style="background:var(--c6)"></i>C</li></ul>
-    <figcaption>试试两组滑块的差别：拖动<b>方位角 / 仰角 / 距离</b>（改外参），相机在世界里移动，$X_c$、$(x,y)$ 和 $(u,v)$ 全变；只拖 <b>$f_x$</b>（改内参），相机没动，下面读数里的 $X_c$ 和 $(x,y)$ 纹丝不动，只有照片里的像素 $(u,v)$ 跟着缩放。相机系里 $Z_c\le 0$ 的点在镜头后方，不成像。</figcaption>
+    <figcaption>试试两组滑块的差别：拖动<b>方位角 / 仰角 / 距离</b>（改外参），相机在世界里移动，${}^{c}\mathbf{X}$、$(x,y)$ 和 $(u,v)$ 全变；只拖 <b>$f_x$</b>（改内参），相机没动，下面读数里的 ${}^{c}\mathbf{X}$ 和 $(x,y)$ 纹丝不动，只有照片里的像素 $(u,v)$ 跟着缩放。相机系里 $Z_c\le 0$ 的点在镜头后方，不成像。</figcaption>
   </figure>
 
   <table class="notation">
-    <caption>全页记号</caption>
+    <caption>全页记号（与《旋转与位姿表示》《运动空间》统一）</caption>
     <thead><tr><th>符号</th><th>含义</th><th>形状</th></tr></thead>
     <tbody>
-      <tr><td>$T_{ab}$</td><td>$T_{ab}=\begin{bmatrix}R_{ab}&\mathbf{t}_{ab}\\ \mathbf{0}^\top&1\end{bmatrix}$，把 b 系坐标变成 a 系坐标：$\mathbf{X}_a=T_{ab}\mathbf{X}_b$（齐次）。它也是 b 系在 a 系里的位姿。OpenCV 文档写作 ${}^{a}T_{b}$</td><td>4×4</td></tr>
-      <tr><td>$T_{cw}$</td><td>外参 $[R\,|\,\mathbf{t}]$：世界 → 相机</td><td>3×4 或 4×4</td></tr>
-      <tr><td>$T_{wc}$</td><td>$T_{cw}^{-1}$，相机位姿：相机 → 世界（NeRF 等叫 c2w）</td><td>4×4</td></tr>
+      <tr><td>${}^{a}T_{b}$</td><td>${}^{a}T_{b}=\begin{bmatrix}{}^{a}R_{b}&{}^{a}\mathbf{t}_{b}\\ \mathbf{0}^\top&1\end{bmatrix}$，把 $b$ 系坐标变到 $a$ 系：${}^{a}\tilde{\mathbf{X}}={}^{a}T_{b}\,{}^{b}\tilde{\mathbf{X}}$，同时也是 $b$ 系在 $a$ 系下的位姿（代码里常写作 <code>T_a_b</code> 或 <code>b2a</code>）</td><td>4×4</td></tr>
+      <tr><td>${}^{c}T_{w}$</td><td>外参 $[R\,|\,\mathbf{t}]$：世界 → 相机（w2c，world2cam）</td><td>3×4 或 4×4</td></tr>
+      <tr><td>${}^{w}T_{c}$</td><td>$({}^{c}T_{w})^{-1}$，相机位姿：相机 → 世界（c2w，cam2world）</td><td>4×4</td></tr>
       <tr><td>$K$</td><td>内参矩阵</td><td>3×3</td></tr>
-      <tr><td>$\tilde{\mathbf{u}},\ \tilde{\mathbf{X}}$</td><td>齐次坐标 $[u,v,1]^\top$、$[X,Y,Z,1]^\top$</td><td>3 / 4</td></tr>
+      <tr><td>$\tilde{\mathbf{u}},\ {}^{a}\tilde{\mathbf{X}}$</td><td>齐次坐标 $[u,v,1]^\top$、$[X_a,Y_a,Z_a,1]^\top$</td><td>3 / 4</td></tr>
       <tr><td>$W,\ H$</td><td>图像宽、高</td><td>px</td></tr>
     </tbody>
   </table>
-  <p>下标规则：$T_{ac}=T_{ab}T_{bc}$，相邻下标抵消。旋转矩阵、轴角、四元数和齐次变换的细节见<a href="../rotations/">旋转与位姿表示</a>。</p>
+  <p>链式抵消规则：${}^{a}T_{c}={}^{a}T_{b}\,{}^{b}T_{c}$、${}^{a}\tilde{\mathbf{X}}={}^{a}T_{b}\,{}^{b}\tilde{\mathbf{X}}$，相邻的右下标与左上标直接抵消。旋转矩阵、轴角、四元数和齐次变换的细节见<a href="../rotations/#se3">旋转与位姿表示</a>。</p>
+</section>
+
+<section id="extrinsics">
+  <h2 data-toc="外参：方向与坐标系">外参：w2c / c2w 与相机坐标系约定</h2>
+  <p class="def">外参只干一件事——在<b>世界系</b>和<b>相机系</b>之间换坐标；但工程里 90% 的外参 Bug 都出在两件事没对齐：一是<b>变换方向</b>（w2c 还是 c2w），二是<b>相机系三根轴的朝向约定</b>（OpenCV、OpenGL 还是 ROS）。</p>
+
+  <h3>外参的两种方向：w2c（${}^{c}T_{w}$）还是 c2w（${}^{w}T_{c}$）</h3>
+  <p>不同库都把外参叫「extrinsics」或「pose」，却经常给你互为逆矩阵的两个东西：</p>
+  <div class="tbl"><table>
+    <thead><tr><th>写法</th><th>干什么用</th><th>平移那一列是谁</th><th>谁默认返回它</th></tr></thead>
+    <tbody>
+      <tr><td>${}^{c}T_{w}=[R\,|\,\mathbf{t}]$<br>（w2c，世界→相机）</td><td><b>正向投影</b>：把世界里的点 ${}^{w}\mathbf{X}$ 换到相机系 ${}^{c}\mathbf{X}=R\,{}^{w}\mathbf{X}+\mathbf{t}$，再乘 $K$ 算像素</td><td>$\mathbf{t}={}^{c}\mathbf{t}_{w}$ = 世界原点在相机系里的坐标（<b>不是</b>相机位置）</td><td>OpenCV（<code>solvePnP</code> / <code>calibrateCamera</code>）、COLMAP</td></tr>
+      <tr><td>${}^{w}T_{c}=({}^{c}T_{w})^{-1}$<br>（c2w，相机→世界）</td><td><b>画相机位姿 / 点云回世界系</b>：${}^{w}\mathbf{X}=R^\top\,{}^{c}\mathbf{X}+{}^{w}\mathbf{C}$，把深度反投影出的点云变回机械臂底座系</td><td>${}^{w}\mathbf{C}={}^{w}\mathbf{t}_{c}=-R^\top\mathbf{t}$ = 相机光心在世界里的真实位置</td><td>NeRF / nerfstudio、URDF 与多数机器人框架</td></tr>
+    </tbody>
+  </table></div>
+  <p>先用最简单的例子建立直觉：假设相机不旋转（$R=I$），放在世界坐标 $(2,0,0)$ 处。站在相机自己眼里看，世界原点反而在它后方 $(-2,0,0)$，所以 ${}^{c}T_{w}$ 的平移是 $\mathbf{t}=(-2,0,0)=-{}^{w}\mathbf{C}$。相机再转一个姿态 $R={}^{c}R_{w}$ 时，两者按下面三步互换：</p>
+  <ol class="derive">
+    <li><p>相机光心在世界系里是 ${}^{w}\mathbf{C}$，在相机自己坐标系里永远是原点 $\mathbf{0}$，代入 ${}^{c}\mathbf{X}=R\,{}^{w}\mathbf{X}+\mathbf{t}$：</p>$$R\,{}^{w}\mathbf{C}+\mathbf{t}=\mathbf{0}\ \Rightarrow\ {}^{w}\mathbf{C}=-R^\top\mathbf{t}$$</li>
+    <li><p>同理把旋转取转置，得到 ${}^{c}T_{w}$ 的逆矩阵，也就是相机在世界里的位姿 ${}^{w}T_{c}$（${}^{w}R_{c}=R^\top$ 的三列就是相机三根轴在世界系里的方向）：</p>$${}^{w}T_{c}=({}^{c}T_{w})^{-1}=\begin{bmatrix}R^\top&-R^\top\mathbf{t}\\ \mathbf{0}^\top&1\end{bmatrix}$$</li>
+    <li><p>反过来，已知相机在世界里的位置 ${}^{w}\mathbf{C}$ 时，$\mathbf{t}=-R\,{}^{w}\mathbf{C}\neq{}^{w}\mathbf{C}$。如果把 OpenCV 的 ${}^{c}T_{w}$ 直接当相机位姿画出来，相机会出现在一个无关的位置、朝一个无关的方向。</p></li>
+  </ol>
+
+  <figure class="viz" id="viz-ext">
+    <div class="viz-h"><b>拖动相机：正确的位姿（${}^{w}T_{c}$）和「方向用反」的后果</b><span>左：俯视桌面，单位 m · 右：相机图像</span></div>
+    <div class="viz-grid">
+      <div class="viz-stage"><canvas id="cv-ext" aria-label="俯视图：世界坐标轴、桌上五个点、正确的相机和误用外参得到的相机"></canvas></div>
+      <div class="viz-stage"><canvas id="cv-ext-img" aria-label="相机图像：正确投影和误用外参的投影"></canvas></div>
+    </div>
+    <div class="viz-ctrl">
+      <label for="sl-yaw">相机朝向 <input type="range" id="sl-yaw" min="-180" max="180" step="1" value="35"><output id="o-yaw"></output></label>
+    </div>
+    <div class="viz-read" id="rd-ext"></div>
+    <ul class="chips"><li><i style="background:var(--c4)"></i>正确的相机（${}^{w}T_{c}$）</li><li><i style="background:var(--bad)"></i>把 ${}^{c}T_{w}$ 当位姿 / 把 ${}^{w}T_{c}$ 当外参</li><li><i style="background:var(--ink-2)"></i>右图实心点：正确投影</li></ul>
+    <figcaption>相机高 0.45 m、俯视 35°，在左图里拖动它。紫色是真实机位 ${}^{w}T_{c}$，红色虚线是错把 ${}^{c}T_{w}$ 当位姿画出的“幽灵相机”；右图红色空心圈是错把 ${}^{w}T_{c}$ 当 w2c 算出的投影，多数点跑到相机后方或画外。</figcaption>
+  </figure>
+
+  <ul>
+    <li>OpenCV <code>solvePnP</code>、<code>calibrateCamera</code> 返回的 <code>rvec, tvec</code> 是 ${}^{c}T_{w}$（物体或标定板 → 相机），<code>rvec</code> 是轴角，用 <code>cv::Rodrigues</code> 转矩阵。</li>
+    <li>COLMAP <code>images.txt</code> 的 <code>QW QX QY QZ TX TY TZ</code> 是 ${}^{c}T_{w}$，文档写明相机中心是 $-R^\top\mathbf{t}$。</li>
+    <li>NeRF / nerfstudio <code>transforms.json</code> 的 <code>transform_matrix</code> 是 ${}^{w}T_{c}$（c2w），并且采用下面要讲的 OpenGL 约定。</li>
+    <li>OpenCV 的 <code>R_gripper2base</code> 读作「把 gripper 系坐标变到 base 系」，即 ${}^{b}R_{g}$。看到 <code>a2b</code> 就写成 ${}^{b}T_{a}$。</li>
+  </ul>
+
+  <h3 id="conventions">相机坐标系的几种约定（OpenCV / OpenGL / ROS / PyTorch3D）</h3>
+  <p>方向确认好了，还要确认「相机系的 $x,y,z$ 三根轴分别朝哪」。不同框架对光轴是 $+z$、$-z$ 还是 $+x$ 各有习惯——这不改变针孔投影公式本身，换约定只需要在外参 ${}^{c}T_{w}$ 或 ${}^{w}T_{c}$ 上乘一个元素为 $0,\pm 1$ 的换轴旋转矩阵。</p>
+
+  <figure class="viz" id="viz-conv">
+    <div class="viz-h"><b>同一台相机，四种轴的画法</b><span>拖动旋转视角</span></div>
+    <div class="viz-stage"><canvas id="cv-conv" aria-label="一台相机和它在所选约定下的三根坐标轴"></canvas></div>
+    <div class="viz-ctrl">
+      <div class="seg" id="seg-conv"><button type="button" data-v="cv" aria-pressed="true">OpenCV</button><button type="button" data-v="gl">OpenGL / Blender</button><button type="button" data-v="ros">ROS camera_link</button><button type="button" data-v="p3d">PyTorch3D</button></div>
+    </div>
+    <div class="viz-read" id="rd-conv"></div>
+    <ul class="chips"><li><i style="background:var(--bad)"></i>x</li><li><i style="background:var(--ok)"></i>y</li><li><i style="background:var(--c1)"></i>z</li><li><i style="background:var(--c4)"></i>视锥，粗边是图像上沿</li><li><i style="background:var(--c2)"></i>点 A</li></ul>
+    <figcaption>矩阵 ${}^{\text{cv}}R_{\text{sel}}$ 的三列是所选约定的 x、y、z 轴在 OpenCV 相机系里的方向，${}^{\text{cv}}\mathbf{X}={}^{\text{cv}}R_{\text{sel}}\,{}^{\text{sel}}\mathbf{X}$。</figcaption>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead><tr><th>约定</th><th>x</th><th>y</th><th>光轴</th><th>谁在用</th></tr></thead>
+    <tbody>
+      <tr><td>OpenCV</td><td>右</td><td>下</td><td>$+z$</td><td>OpenCV、COLMAP、ROS 的 <code>*_optical_frame</code>（REP 103）、RealSense SDK</td></tr>
+      <tr><td>OpenGL</td><td>右</td><td>上</td><td>$-z$</td><td>OpenGL、Blender、NeRF / nerfstudio、MuJoCo 相机、USD / Isaac Sim 相机 prim</td></tr>
+      <tr><td>ROS 机体系</td><td>前</td><td>左</td><td>$+x$</td><td>REP 103 机体系（<code>camera_link</code>）、SAPIEN 相机实体的位姿</td></tr>
+      <tr><td>PyTorch3D</td><td>左</td><td>上</td><td>$+z$</td><td>PyTorch3D（行向量：$X_{\text{cam}}=X_{\text{world}}R+T$）</td></tr>
+    </tbody>
+  </table></div>
+
+  <ul>
+    <li><b>OpenGL ↔ OpenCV</b>：${}^{\text{cv}}R_{\text{gl}}={}^{\text{gl}}R_{\text{cv}}=\mathrm{diag}(1,-1,-1)$，即绕 x 轴转 180°，逆就是它自己。按相邻上下标抵消规则，<b>相机位姿（c2w）右乘</b>，把旋转部分第 2、3 列取负；<b>外参（w2c）左乘</b>，把第 2、3 行取负：
+      $$\begin{aligned}{}^{w}T_{\text{cv}}&={}^{w}T_{\text{gl}}\,{}^{\text{gl}}T_{\text{cv}}={}^{w}T_{\text{gl}}\,\mathrm{diag}(1,-1,-1,1)\\[4pt]{}^{\text{cv}}T_{w}&={}^{\text{cv}}T_{\text{gl}}\,{}^{\text{gl}}T_{w}=\mathrm{diag}(1,-1,-1,1)\,{}^{\text{gl}}T_{w}\end{aligned}$$</li>
+    <li><b>一般换轴形式</b>：${}^{w}T_{\text{cv}}={}^{w}T_{\text{sel}}\begin{bmatrix}{}^{\text{sel}}R_{\text{cv}}&\mathbf{0}\\ \mathbf{0}^\top&1\end{bmatrix}$，其中 ${}^{\text{sel}}R_{\text{cv}}=({}^{\text{cv}}R_{\text{sel}})^\top$。相机光心不变，只换三根轴。</li>
+    <li><b>ROS</b>：<code>camera_link → camera_optical_frame</code> 的静态变换在 URDF 里写 <code>rpy="-1.5708 0 -1.5708"</code>，即 $R_z(-\tfrac{\pi}{2})R_x(-\tfrac{\pi}{2})$：$${}^{\text{link}}R_{\text{opt}}=\begin{bmatrix}0&0&1\\-1&0&0\\0&-1&0\end{bmatrix}$$ 三列依次是光学系的右、下、前在机体系里的方向：$-y,\ -z,\ +x$。</li>
+    <li><b>Isaac Sim</b>：相机 API 的 <code>camera_axes</code> 可选 <code>"world"</code>（+X 前、+Z 上）、<code>"ros"</code>（+Z 前、−Y 上）、<code>"usd"</code>（−Z 前、+Y 上）；USD 到 ROS 是绕 x 转 180°。</li>
+  </ul>
+  <div class="note pit"><b>拿到外参先查两件事</b><p>① <b>方向</b>：它是 w2c（${}^{c}T_{w}$）还是 c2w（${}^{w}T_{c}$）？② <b>约定</b>：相机系是 OpenCV、OpenGL 还是 ROS？实操验证：取一个肯定在相机前方的已知点（桌面中心、标定板）变到相机系——$Z_c>0$ 是 OpenCV 类，$Z_c<0$ 是 OpenGL 类，最大分量在 $x$ 上是机体系；再看画面上方物体的 $y$ 符号区分 $y$ 朝上还是朝下，并核对投影是否落在图里该落的位置。末端执行器和 base 系的定义见<a href="../action-space/">运动空间</a>。</p></div>
 </section>
 
 <section id="pinhole">
-  <h2 data-toc="针孔与内参">针孔模型与内参 K</h2>
-  <p class="def"><b>针孔模型</b>就是中学物理的小孔成像：物体发出的光线全部沿直线穿过同一个小孔（<b>光心 $O$</b>），打在传感器芯片上成像。这一节解决的问题是：已经通过外参知道点在相机眼里位于 $(X_c,Y_c,Z_c)$（右/下/前多少米），怎么算出它落在照片的第几列、第几行像素 $(u,v)$？</p>
+  <h2 data-toc="内参：针孔与 K">内参：针孔模型与 $K$</h2>
+  <p class="def"><b>针孔模型</b>就是中学物理的小孔成像：物体发出的光线全部沿直线穿过同一个小孔（<b>光心 $O$</b>），打在传感器芯片上成像。这一节解决的问题是：已经通过外参知道点在相机眼里位于 ${}^{c}\mathbf{X}=(X_c,Y_c,Z_c)^\top$（右/下/前多少米），怎么算出它落在照片的第几列、第几行像素 $(u,v)$？</p>
 
   <h3>先看物理图像：真实倒像 → 对称虚像面</h3>
   <p>真实相机里，感光芯片（CMOS）在光心 $O$ <b>后方</b>距离 $f$ 处，光线穿过小孔后会在芯片上成<b>上下左右都颠倒</b>的像（打在 $-x_{\text{img}}$ 处）。为了公式里不用到处带负号，几何推导时把芯片关于光心 $O$ 对称翻到前方距离 $+f$ 处——这个<b>虚像面</b>上的像和芯片上的像完全全等，只是变成正像，且直接构成一对共顶点的相似直角三角形。</p>
@@ -128,7 +204,7 @@
     </div>
     <div class="viz-stage"><canvas id="cv-fov" aria-label="小孔成像与相似三角形：光心、真实倒像传感器、虚像面和场景点"></canvas></div>
     <div class="viz-read" id="rd-fov"></div>
-    <ul class="chips"><li><i style="background:var(--c1)"></i>虚像面（+f，正像，0…W px）</li><li><i style="background:var(--muted)"></i>真实传感器（−f，倒像）</li><li><i style="background:var(--c2)"></i>场景点 (X_c, Z_c) 与光线</li><li><i style="background:var(--c5)"></i>同一条射线上的远点（落进同一个像素）</li></ul>
+    <ul class="chips"><li><i style="background:var(--c1)"></i>虚像面（+f，正像，0…W px）</li><li><i style="background:var(--muted)"></i>真实传感器（−f，倒像）</li><li><i style="background:var(--c2)"></i>场景点 $(X_c, Z_c)$ 与光线</li><li><i style="background:var(--c5)"></i>同一条射线上的远点（落进同一个像素）</li></ul>
     <figcaption>光线直线穿过小孔 $O$：下方暗箱里是芯片上的真实倒像，上方虚像面是它关于 $O$ 的正像对称版。两个阴影直角三角形相似，所以横向与纵向之比严格相等：$\dfrac{u-c_x}{f_x}=\dfrac{X_c}{Z_c}$。注意光线上的空心黄点（距离更远但同方向）：它穿过完全相同的像素，这就是单目投影会丢掉深度 $Z_c$ 的原因。</figcaption>
   </figure>
 
@@ -149,7 +225,7 @@
     <li><p><b>第二步：把毫米换成像素格数（除以每格宽度 $\rho_x,\rho_y$）</b>。芯片上每格宽 $\rho_x$ mm，所以物理距离 $x_{\text{img}}$ 对应 $x_{\text{img}}/\rho_x$ 格。把只和硬件有关的常数 $f/\rho_x$ 合并成一个数 $f_x$（$f/\rho_y$ 合并成 $f_y$），以后就不必分别知道物理焦距和像元大小：</p>$$\Delta u=\frac{x_{\text{img}}}{\rho_x}=\underbrace{\frac{f}{\rho_x}}_{f_x}\cdot\frac{X_c}{Z_c}=f_x\,x,\qquad \Delta v=\frac{y_{\text{img}}}{\rho_y}=\underbrace{\frac{f}{\rho_y}}_{f_y}\cdot\frac{Y_c}{Z_c}=f_y\,y$$</li>
     <li><p><b>第三步：把原点从光轴中心搬到照片左上角（加主点 $c_x,c_y$）</b>。上面算的 $\Delta u,\Delta v$ 是「偏离图像中心多少格」，而图像数组 <code>img[v, u]</code> 的 $(0,0)$ 在左上角。光轴中心本身位于第 $(c_x,c_y)$ 格，加上它就得到最终像素坐标（若像素网格有微斜，再加一项 $s\,y$，通常 $s=0$）：</p>$$u=f_x\,x+s\,y+c_x,\qquad v=f_y\,y+c_y$$</li>
     <li><p><b>第四步：为什么能写成 3×3 矩阵 $K$？（消掉分母 $Z_c$）</b>。上面公式里藏着除法 $/Z_c$，矩阵乘法只能做线性组合，直接写不进去。把 $x=X_c/Z_c,\ y=Y_c/Z_c$ 代回去，<b>等式两边同乘 $Z_c$</b>，再补一行恒等式 $Z_c\cdot 1=Z_c$：</p>$$\begin{cases}Z_c\,u=f_x\,X_c+s\,Y_c+c_x\,Z_c\\ Z_c\,v=\phantom{f_x\,X_c+s\,}f_y\,Y_c+c_y\,Z_c\\ Z_c\cdot 1=\phantom{f_x\,X_c+s\,Y_c+c_x\,}Z_c\end{cases}\;\Longleftrightarrow\; Z_c\begin{bmatrix}u\\v\\1\end{bmatrix}=\underbrace{\begin{bmatrix}f_x&s&c_x\\0&f_y&c_y\\0&0&1\end{bmatrix}}_{K}\begin{bmatrix}X_c\\Y_c\\Z_c\end{bmatrix}$$<p>用法很简单：先拿 $K$ 乘 $[X_c,Y_c,Z_c]^\top$ 得到三个数 $[Z_c u,\ Z_c v,\ Z_c]^\top$，<b>再把前两个数除以第三个数 $Z_c$</b>，就还原出像素 $(u,v)$。</p></li>
-    <li><p><b>第五步：把外参和内参接成一条式子</b>。现实中已知的是世界/底座系坐标 $\tilde{\mathbf{X}}_w=[X_w,Y_w,Z_w,1]^\top$，所以先右乘外参 $[R\,|\,\mathbf{t}]$ 算出 $\mathbf{X}_c=R\mathbf{X}_w+\mathbf{t}$，再左乘内参 $K$ 算出齐次像素（合起来就是 3×4 投影矩阵 $P$，11 个自由度 = 内参 5 + 外参 6）：</p>$$Z_c\begin{bmatrix}u\\v\\1\end{bmatrix}=\underbrace{K}_{\text{内参：相机3D→像素}}\,\underbrace{\begin{bmatrix}R&\mathbf{t}\end{bmatrix}}_{\text{外参：世界3D→相机3D}}\begin{bmatrix}X_w\\Y_w\\Z_w\\1\end{bmatrix}=P\,\tilde{\mathbf{X}}_w$$</li>
+    <li><p><b>第五步：把外参和内参接成一条式子</b>。现实中已知的是世界/底座系坐标 ${}^{w}\tilde{\mathbf{X}}=[X_w,Y_w,Z_w,1]^\top$，所以先右乘外参 ${}^{c}T_{w}=[R\,|\,\mathbf{t}]$ 算出 ${}^{c}\mathbf{X}=R\,{}^{w}\mathbf{X}+\mathbf{t}$，再左乘内参 $K$ 算出齐次像素（合起来就是 3×4 投影矩阵 $P$，11 个自由度 = 内参 5 + 外参 6）：</p>$$Z_c\begin{bmatrix}u\\v\\1\end{bmatrix}=\underbrace{K}_{\text{内参：相机3D→像素}}\,\underbrace{\begin{bmatrix}R&\mathbf{t}\end{bmatrix}}_{\text{外参 }{}^{c}T_{w}\text{：世界→相机}}\begin{bmatrix}X_w\\Y_w\\Z_w\\1\end{bmatrix}=P\,{}^{w}\tilde{\mathbf{X}}$$</li>
   </ol>
 
   <figure class="viz" id="viz-k">
@@ -170,7 +246,7 @@
       <label for="sl-kz">深度 $Z_c$ <input type="range" id="sl-kz" min="0.4" max="1.6" step="0.05" value="0.8"><output id="o-kz"></output></label>
       <button type="button" class="btn ghost" id="bt-k-rst">复位</button>
     </div>
-    <ul class="chips"><li><i style="background:var(--c4)"></i>主点偏移 (0,0) → (c_x, c_y)</li><li><i style="background:var(--c1)"></i>焦距缩放 (f_x·x, f_y·y)</li><li><i style="background:var(--c2)"></i>最终像素 (u, v) 与 3D 参照框</li><li><i style="background:var(--line-2)"></i>默认 K 时的参照框</li></ul>
+    <ul class="chips"><li><i style="background:var(--c4)"></i>主点偏移 $(0,0)\to(c_x,c_y)$</li><li><i style="background:var(--c1)"></i>焦距缩放 $(f_x x,\ f_y y)$</li><li><i style="background:var(--c2)"></i>最终像素 $(u,v)$ 与 3D 参照框</li><li><i style="background:var(--line-2)"></i>默认 $K$ 时的参照框</li></ul>
     <figcaption>试着逐个拖滑块：改 $f_x,f_y$ 就像拧变焦环（以主点为中心放大缩小，$f_x\neq f_y$ 时方块会被拉成长方形）；改 $c_x,c_y$ 只是把整幅画面平移、大小不变；拉大深度 $Z_c$，物体沿射线向主点收缩（近大远小）。右侧同步显示标量式和矩阵式给出完全相同的 $(u,v)$。</figcaption>
   </figure>
 
@@ -184,11 +260,9 @@
     <p><b>真机（RealSense 等）</b>：出厂已标好内参，SDK 的 <code>rs2_intrinsics</code> 直接返回 <code>fx, fy, ppx, ppy</code>（ppx/ppy 即 $c_x,c_y$）和 <code>coeffs[5]</code>。追求亚像素精度时自己用棋盘格标定（见下文<a href="#zhang">张正友标定</a>）。</p>
     <p><b>已知物理镜头规格</b>：$f_x=f\cdot W/\text{传感器宽度}$，$f$ 和传感器宽度同用 mm。</p>
   </div>
-</section>
 
-<section id="resize">
-  <h2 data-toc="裁剪与缩放">裁剪、缩放之后的 K</h2>
-  <p class="def"><b>图像预处理会改内参</b>：裁剪平移主点；缩放同时缩放焦距和主点；畸变系数作用在归一化坐标上，不变。</p>
+  <h3 id="resize">裁剪、缩放之后的 K</h3>
+  <p>送进神经网络前常要裁剪和缩放图像，这会直接改变内参 $K$：<b>裁剪平移主点</b>；<b>缩放同时缩放焦距和主点</b>；畸变系数作用在归一化坐标上，不变。</p>
   <ol class="derive">
     <li><p>从 $(x_0,y_0)$ 开始裁剪，新坐标 $u'=u-x_0$，焦距不变：</p>$$c_x'=c_x-x_0,\qquad c_y'=c_y-y_0$$</li>
     <li><p>宽从 $W$ 缩放到 $W'$，$s_x=W'/W$。整数坐标是像素中心，被等比缩放的是像素边缘坐标 $u+\tfrac12$：</p>$$u'+\tfrac12=s_x\,(u+\tfrac12)$$</li>
@@ -210,50 +284,15 @@
       <div class="seg" id="seg-cmp"><button type="button" data-v="nooff" aria-pressed="true">对照：忘了减裁剪偏移</button><button type="button" data-v="K">对照：K 不改</button><button type="button" data-v="none">无对照</button></div>
     </div>
     <div class="viz-read" id="rd-resize"></div>
-    <ul class="chips"><li><i style="background:var(--c1s)"></i>原图像素裁剪缩放后的位置（粗）</li><li><i style="background:var(--c1)"></i>用 K′ 重新投影（细）</li><li><i style="background:var(--bad)"></i>对照的错误投影</li><li><i style="background:var(--c4)"></i>裁剪框</li></ul>
+    <ul class="chips"><li><i style="background:var(--c1s)"></i>原图像素裁剪缩放后的位置（粗）</li><li><i style="background:var(--c1)"></i>用 $K'$ 重新投影（细）</li><li><i style="background:var(--bad)"></i>对照的错误投影</li><li><i style="background:var(--c4)"></i>裁剪框</li></ul>
     <figcaption>右图细线和粗线重合，说明 $K'$ 对了；红色虚线画到了图像框外面，「K 不改」时它常常整个落在画外。「不裁 + 缩放到 224×224」是非等比缩放，$f_x'\neq f_y'$，模型照样成立。</figcaption>
   </figure>
 
   <div class="note pit"><b>易错</b><p>水平翻转增强 $u'=W-1-u$ 等价于 $f_x'=-f_x,\ c_x'=W-1-c_x$：图像变成镜像世界，左右手性反了。用到相机几何（深度反投影、外参、末端投影）的模型不要做水平翻转，否则要同时镜像动作和位姿。</p></div>
 </section>
 
-<section id="conventions">
-  <h2 data-toc="坐标系约定">相机坐标系的几种约定</h2>
-  <p class="def"><b>相机坐标系约定</b>只规定三根轴的朝向：光轴是 $+z$、$-z$ 还是 $+x$，图像上方是哪根轴。投影公式不变，换约定只是乘一个元素为 0、±1 的旋转矩阵。</p>
-
-  <figure class="viz" id="viz-conv">
-    <div class="viz-h"><b>同一台相机，四种轴的画法</b><span>拖动旋转视角</span></div>
-    <div class="viz-stage"><canvas id="cv-conv" aria-label="一台相机和它在所选约定下的三根坐标轴"></canvas></div>
-    <div class="viz-ctrl">
-      <div class="seg" id="seg-conv"><button type="button" data-v="cv" aria-pressed="true">OpenCV</button><button type="button" data-v="gl">OpenGL / Blender</button><button type="button" data-v="ros">ROS camera_link</button><button type="button" data-v="p3d">PyTorch3D</button></div>
-    </div>
-    <div class="viz-read" id="rd-conv"></div>
-    <ul class="chips"><li><i style="background:var(--bad)"></i>x</li><li><i style="background:var(--ok)"></i>y</li><li><i style="background:var(--c1)"></i>z</li><li><i style="background:var(--c4)"></i>视锥，粗边是图像上沿</li><li><i style="background:var(--c2)"></i>点 A</li></ul>
-    <figcaption>矩阵 $R_{\text{cv}\leftarrow\text{sel}}$ 的三列是所选约定的 x、y、z 轴在 OpenCV 相机系里的方向，$\mathbf{X}_{\text{cv}}=R_{\text{cv}\leftarrow\text{sel}}\mathbf{X}_{\text{sel}}$。</figcaption>
-  </figure>
-
-  <div class="tbl"><table>
-    <thead><tr><th>约定</th><th>x</th><th>y</th><th>光轴</th><th>谁在用</th></tr></thead>
-    <tbody>
-      <tr><td>OpenCV</td><td>右</td><td>下</td><td>$+z$</td><td>OpenCV、COLMAP、ROS 的 <code>*_optical_frame</code>（REP 103）、RealSense SDK</td></tr>
-      <tr><td>OpenGL</td><td>右</td><td>上</td><td>$-z$</td><td>OpenGL、Blender、NeRF / nerfstudio、MuJoCo 相机、USD / Isaac Sim 相机 prim</td></tr>
-      <tr><td>ROS 机体系</td><td>前</td><td>左</td><td>$+x$</td><td>REP 103 机体系（<code>camera_link</code>）、SAPIEN 相机实体的位姿</td></tr>
-      <tr><td>PyTorch3D</td><td>左</td><td>上</td><td>$+z$</td><td>PyTorch3D（行向量：$X_{\text{cam}}=X_{\text{world}}R+T$）</td></tr>
-    </tbody>
-  </table></div>
-
-  <h3>互转</h3>
-  <ul>
-    <li><b>OpenGL ↔ OpenCV</b>：$R_{\text{cv}\leftarrow\text{gl}}=\mathrm{diag}(1,-1,-1)$，即绕 x 轴转 180°，逆就是它自己。相机位姿（c2w）右乘：$T_{wc}^{\text{cv}}=T_{wc}^{\text{gl}}\,\mathrm{diag}(1,-1,-1,1)$，把旋转部分第 2、3 列取负；外参（w2c）左乘：$T_{cw}^{\text{cv}}=\mathrm{diag}(1,-1,-1,1)\,T_{cw}^{\text{gl}}$。</li>
-    <li><b>一般形式</b>：$T_{wc}^{\text{cv}}=T_{wc}^{\text{sel}}\begin{bmatrix}R_{\text{sel}\leftarrow\text{cv}}&\mathbf{0}\\ \mathbf{0}^\top&1\end{bmatrix}$，$R_{\text{sel}\leftarrow\text{cv}}=R_{\text{cv}\leftarrow\text{sel}}^\top$。相机中心不变，只换轴。</li>
-    <li><b>ROS</b>：<code>camera_link → camera_optical_frame</code> 的静态变换在 URDF 里写 <code>rpy="-1.5708 0 -1.5708"</code>，即 $R_z(-\tfrac{\pi}{2})R_x(-\tfrac{\pi}{2})$：$$R_{\text{link}\leftarrow\text{opt}}=\begin{bmatrix}0&0&1\\-1&0&0\\0&-1&0\end{bmatrix}$$ 三列依次是光学系的右、下、前在机体系里的方向：$-y,\ -z,\ +x$。</li>
-    <li><b>Isaac Sim</b>：相机 API 的 <code>camera_axes</code> 可选 <code>"world"</code>（+X 前、+Z 上）、<code>"ros"</code>（+Z 前、−Y 上）、<code>"usd"</code>（−Z 前、+Y 上）；USD 到 ROS 是绕 x 转 180°。</li>
-  </ul>
-  <div class="note pit"><b>判断一份数据用哪种约定</b><p>取一个肯定在相机前方的点（桌面中心、标定板），变到相机系：$Z_c>0$ 是 OpenCV 类，$Z_c<0$ 是 OpenGL 类，最大分量在 x 上是机体系。再看画面上方物体的 y 坐标符号，区分 y 朝上还是朝下。</p></div>
-</section>
-
 <section id="distortion">
-  <h2 data-toc="畸变">镜头畸变与去畸变</h2>
+  <h2 data-toc="镜头畸变与去畸变">镜头畸变与去畸变</h2>
   <p class="def"><b>畸变</b>作用在归一化像平面上：$(x,y)\mapsto(x_d,y_d)$，再乘 $K$ 得像素。它把直线拍弯，离光轴越远越明显。</p>
   <table class="notation">
     <caption>记号</caption>
@@ -308,55 +347,15 @@
   </figure>
 </section>
 
-<section id="extrinsics">
-  <h2 data-toc="外参方向：w2c vs c2w">外参的两种方向：w2c（$T_{cw}$）还是 c2w（$T_{wc}$）</h2>
-  <p class="def">第一节讲了外参是连接世界系和相机系的刚体变换，但写代码时最常踩的坑是<b>把方向用反</b>：不同库都叫「外参」，却经常给你互为逆矩阵的两个东西——<b>世界→相机（$T_{cw}$，简称 w2c）</b>和<b>相机→世界（$T_{wc}$，简称 c2w）</b>。</p>
-  <div class="tbl"><table>
-    <thead><tr><th>写法</th><th>干什么用</th><th>平移那一列是谁</th><th>谁默认返回它</th></tr></thead>
-    <tbody>
-      <tr><td>$T_{cw}=[R\,|\,\mathbf{t}]$<br>（w2c，世界→相机）</td><td><b>正向投影</b>：把世界里的点 $\mathbf{X}_w$ 换到相机系 $\mathbf{X}_c=R\mathbf{X}_w+\mathbf{t}$，再乘 $K$ 算像素</td><td>$\mathbf{t}$ = 世界原点在相机系里的坐标（<b>不是</b>相机位置）</td><td>OpenCV（<code>solvePnP</code> / <code>calibrateCamera</code>）、COLMAP</td></tr>
-      <tr><td>$T_{wc}=T_{cw}^{-1}$<br>（c2w，相机→世界）</td><td><b>画相机位姿 / 点云回世界系</b>：$\mathbf{X}_w=R^\top\mathbf{X}_c+\mathbf{C}_w$，把深度反投影出的点云变回机械臂底座系</td><td>$\mathbf{C}_w=-R^\top\mathbf{t}$ = 相机光心在世界里的真实位置</td><td>NeRF / nerfstudio、URDF 与多数机器人框架</td></tr>
-    </tbody>
-  </table></div>
-  <p>先用最简单的例子建立直觉：假设相机不旋转（$R=I$），放在世界坐标 $(2,0,0)$ 处。站在相机自己眼里看，世界原点反而在它后方 $(-2,0,0)$，所以 $T_{cw}$ 的平移是 $\mathbf{t}=(-2,0,0)=-\mathbf{C}_w$。相机再转一个姿态 $R$ 时，两者按下面三步互换：</p>
-  <ol class="derive">
-    <li><p>相机光心在世界系里是 $\mathbf{C}_w$，在相机自己坐标系里永远是原点 $\mathbf{0}$，代入 $\mathbf{X}_c=R\mathbf{X}_w+\mathbf{t}$：</p>$$R\,\mathbf{C}_w+\mathbf{t}=\mathbf{0}\ \Rightarrow\ \mathbf{C}_w=-R^\top\mathbf{t}$$</li>
-    <li><p>同理把旋转取转置，得到 $T_{cw}$ 的逆矩阵，也就是相机在世界里的位姿 $T_{wc}$（$R^\top$ 的三列就是相机三根轴在世界系里的方向）：</p>$$T_{wc}=T_{cw}^{-1}=\begin{bmatrix}R^\top&-R^\top\mathbf{t}\\ \mathbf{0}^\top&1\end{bmatrix}$$</li>
-    <li><p>反过来，已知相机在世界里的位置 $\mathbf{C}_w$ 时，$\mathbf{t}=-R\,\mathbf{C}_w\neq\mathbf{C}_w$。如果把 OpenCV 的 $T_{cw}$ 直接当相机位姿画出来，相机会出现在一个无关的位置、朝一个无关的方向。</p></li>
-  </ol>
-
-  <figure class="viz" id="viz-ext">
-    <div class="viz-h"><b>拖动相机：正确的位姿（$T_{wc}$）和「方向用反」的后果</b><span>左：俯视桌面，单位 m · 右：相机图像</span></div>
-    <div class="viz-grid">
-      <div class="viz-stage"><canvas id="cv-ext" aria-label="俯视图：世界坐标轴、桌上五个点、正确的相机和误用外参得到的相机"></canvas></div>
-      <div class="viz-stage"><canvas id="cv-ext-img" aria-label="相机图像：正确投影和误用外参的投影"></canvas></div>
-    </div>
-    <div class="viz-ctrl">
-      <label for="sl-yaw">相机朝向 <input type="range" id="sl-yaw" min="-180" max="180" step="1" value="35"><output id="o-yaw"></output></label>
-    </div>
-    <div class="viz-read" id="rd-ext"></div>
-    <ul class="chips"><li><i style="background:var(--c4)"></i>正确的相机（$T_{wc}$）</li><li><i style="background:var(--bad)"></i>把 $T_{cw}$ 当位姿 / 把 $T_{wc}$ 当外参</li><li><i style="background:var(--ink-2)"></i>右图实心点：正确投影</li></ul>
-    <figcaption>相机高 0.45 m、俯视 35°，在左图里拖动它。紫色是真实机位 $T_{wc}$，红色虚线是错把 $T_{cw}$ 当位姿画出的“幽灵相机”；右图红色空心圈是错把 $T_{wc}$ 当 w2c 算出的投影，多数点跑到相机后方或画外。</figcaption>
-  </figure>
-
-  <ul>
-    <li>OpenCV <code>solvePnP</code>、<code>calibrateCamera</code> 返回的 <code>rvec, tvec</code> 是 $T_{cw}$（物体或标定板 → 相机），<code>rvec</code> 是轴角，用 <code>cv::Rodrigues</code> 转矩阵。</li>
-    <li>COLMAP <code>images.txt</code> 的 <code>QW QX QY QZ TX TY TZ</code> 是 $T_{cw}$，文档写明相机中心是 $-R^\top\mathbf{t}$。</li>
-    <li>NeRF / nerfstudio <code>transforms.json</code> 的 <code>transform_matrix</code> 是 $T_{wc}$（c2w），并且是 OpenGL 约定。</li>
-    <li>OpenCV 的 <code>R_gripper2base</code> 读作「把 gripper 系坐标变到 base 系」，即 $R_{bg}$。看到 <code>a2b</code> 就写成 $T_{ba}$。</li>
-  </ul>
-  <div class="note pit"><b>拿到外参先问两件事</b><p>它是 w2c 还是 c2w；相机系是哪种约定。验证：取相机前方一个已知点，变换后 $Z_c$ 必须为正（OpenCV 约定），投影要落在图里该落的位置。末端执行器和 base 系的定义见<a href="../action-space/">运动空间</a>。</p></div>
-</section>
-
 <section id="depth">
   <h2 data-toc="深度反投影">深度图反投影成点云</h2>
   <p class="def"><b>反投影</b>就是把针孔投影倒过来算：单张 RGB 图里每个像素 $(u,v)$ 只告诉你物体在「从光心射出的一条射线」上，不知道远近；<b>深度图</b>给每个像素补上距离后，就能把每个像素沿射线推回三维位置，整幅图所有像素合起来就是一团 3D <b>点云</b>。</p>
   <p>不需要死记公式，直接把<a href="#pinhole">针孔公式</a> $u=f_x\frac{X_c}{Z_c}+c_x,\ v=f_y\frac{Y_c}{Z_c}+c_y$ 移项反解即可：</p>
   <ol class="derive">
     <li><p><b>先算像素对应的光线方向</b>（归一化坐标）：减掉主点、除以像素焦距，等价于齐次像素左乘 $K^{-1}$；若镜头有畸变，先用 <code>undistortPoints</code> 把 $(u,v)$ 变回无畸变的 $(x,y)$：</p>$$\begin{aligned}x=\frac{u-c_x}{f_x},\qquad y=\frac{v-c_y}{f_y}\\[4pt]\begin{bmatrix}x\\y\\1\end{bmatrix}=K^{-1}\begin{bmatrix}u\\v\\1\end{bmatrix}\end{aligned}$$</li>
-    <li><p><b>沿这条射线推到深度 $Z_c$ 处</b>（把 $(x,y,1)$ 整体乘上深度 $Z_c$），立刻得到相机系下的三维坐标 $\mathbf{X}_c$：</p>$$\begin{aligned}X_c=Z_c\,\frac{u-c_x}{f_x},\qquad Y_c=Z_c\,\frac{v-c_y}{f_y}\\[4pt]\mathbf{X}_c=Z_c\,K^{-1}\tilde{\mathbf{u}}\end{aligned}$$<p>带回前文的数字验算：像素 $(420,290)$、$f_x=f_y=500,\ c_x=320,\ c_y=240$，深度图读出 $Z_c=0.80\text{ m}$，得 $X_c=0.80\times\frac{100}{500}=0.16\text{ m}$、$Y_c=0.80\times\frac{50}{500}=0.08\text{ m}$，正好还原出杯子位置 $(0.16,0.08,0.80)\text{ m}$。</p></li>
-    <li><p><b>留心两种「深度」定义：$Z_c$（垂直平面深度）vs $\rho$（斜边射线距离）</b>。光心 $O$ 到场景点 $(X_c,Y_c,Z_c)$ 的直线距离是直角三角形的斜边 $\rho=\sqrt{X_c^2+Y_c^2+Z_c^2}=Z_c\sqrt{1+x^2+y^2}$。正对一堵平墙时，整面墙的 $Z_c$ 处处相等，但边缘像素的斜边 $\rho$ 比中心更长。如果深度图存的是 $\rho$（如 Isaac Sim 的 <code>distance_to_camera</code>），必须先把射线方向归一化再乘 $\rho$：</p>$$\begin{aligned}\mathbf{X}_c&=\rho\,\frac{(x,\ y,\ 1)^\top}{\sqrt{1+x^2+y^2}}\\[4pt]Z_c&=\frac{\rho}{\sqrt{1+x^2+y^2}}\end{aligned}$$</li>
-    <li><p><b>变回机械臂底座 / 世界系</b>：用上一节的 c2w 外参 $T_{wc}$ 逐点变换，就能直接给运动规划或抓取算法用：</p>$$\mathbf{X}_w=T_{wc}\,\mathbf{X}_c$$</li>
+    <li><p><b>沿这条射线推到深度 $Z_c$ 处</b>（把 $(x,y,1)$ 整体乘上深度 $Z_c$），立刻得到相机系下的三维坐标 ${}^{c}\mathbf{X}$：</p>$$\begin{aligned}X_c=Z_c\,\frac{u-c_x}{f_x},\qquad Y_c=Z_c\,\frac{v-c_y}{f_y}\\[4pt]{}^{c}\mathbf{X}=Z_c\,K^{-1}\tilde{\mathbf{u}}\end{aligned}$$<p>带回前文的数字验算：像素 $(420,290)$、$f_x=f_y=500,\ c_x=320,\ c_y=240$，深度图读出 $Z_c=0.80\text{ m}$，得 $X_c=0.80\times\frac{100}{500}=0.16\text{ m}$、$Y_c=0.80\times\frac{50}{500}=0.08\text{ m}$，正好还原出杯子位置 $(0.16,0.08,0.80)\text{ m}$。</p></li>
+    <li><p><b>留心两种「深度」定义：$Z_c$（垂直平面深度）vs $\rho$（斜边射线距离）</b>。光心 $O$ 到场景点 $(X_c,Y_c,Z_c)$ 的直线距离是直角三角形的斜边 $\rho=\sqrt{X_c^2+Y_c^2+Z_c^2}=Z_c\sqrt{1+x^2+y^2}$。正对一堵平墙时，整面墙的 $Z_c$ 处处相等，但边缘像素的斜边 $\rho$ 比中心更长。如果深度图存的是 $\rho$（如 Isaac Sim 的 <code>distance_to_camera</code>），必须先把射线方向归一化再乘 $\rho$：</p>$$\begin{aligned}{}^{c}\mathbf{X}&=\rho\,\frac{(x,\ y,\ 1)^\top}{\sqrt{1+x^2+y^2}}\\[4pt]Z_c&=\frac{\rho}{\sqrt{1+x^2+y^2}}\end{aligned}$$</li>
+    <li><p><b>变回机械臂底座 / 世界系</b>：用前面<a href="#extrinsics">外参</a>一节的 c2w 变换 ${}^{w}T_{c}$ 逐点变换，就能直接给运动规划或抓取算法用：</p>$${}^{w}\tilde{\mathbf{X}}={}^{w}T_{c}\,{}^{c}\tilde{\mathbf{X}}$$</li>
   </ol>
 
   <figure class="viz" id="viz-depth">
@@ -437,7 +436,7 @@
 </section>
 
 <section id="zhang">
-  <h2 data-toc="张正友标定">张正友标定</h2>
+  <h2 data-toc="内参标定：张正友">内参标定：张正友标定</h2>
   <p class="def"><b>张正友标定</b>（Zhang 2000）：拍一块已知尺寸的平面标定板在若干不同朝向下的照片，先用闭式解求 $K$ 和每张图的外参，再连同畸变一起做非线性最小二乘。</p>
   <table class="notation">
     <caption>记号</caption>
@@ -445,7 +444,7 @@
     <tbody>
       <tr><td>$\mathbf{M}_j$</td><td>板上第 $j$ 个角点 $(X_j,Y_j,0)$，板坐标系里 $Z=0$</td><td>$m$ 个</td></tr>
       <tr><td>$\mathbf{m}_{ij}$</td><td>第 $i$ 张图里检测到的第 $j$ 个角点</td><td>px，$n\times m$ 个</td></tr>
-      <tr><td>$R_i,\ \mathbf{t}_i$</td><td>第 $i$ 张图的外参（板 → 相机），$R_i=[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{r}_3]$</td><td>3×3，3</td></tr>
+      <tr><td>$R_i,\ \mathbf{t}_i$</td><td>第 $i$ 张图的外参 ${}^{c}T_{t}^{(i)}$（板 → 相机），$R_i=[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{r}_3]$</td><td>3×3，3</td></tr>
       <tr><td>$H_i$</td><td>板平面到图像的单应，列为 $\mathbf{h}_1,\mathbf{h}_2,\mathbf{h}_3$，$h_{ik}$ 是 $\mathbf{h}_i$ 的第 $k$ 个元素</td><td>3×3</td></tr>
       <tr><td>$B$</td><td>$K^{-\top}K^{-1}$，对称矩阵，6 个独立元素 $\mathbf{b}$</td><td>3×3</td></tr>
       <tr><td>$\mathbf{k}$</td><td>畸变系数</td><td>2–5</td></tr>
@@ -493,28 +492,28 @@
 </section>
 
 <section id="handeye">
-  <h2 data-toc="手眼标定">手眼标定</h2>
-  <p class="def"><b>手眼标定</b>求相机和机械臂之间那个固定不变的变换 $X$。眼在手上（eye-in-hand，腕部相机）求 $X=T_{gc}$；眼在手外（eye-to-hand，固定相机）求 $X=T_{bc}$。</p>
+  <h2 data-toc="外参标定：手眼标定">外参标定：手眼标定</h2>
+  <p class="def"><b>手眼标定</b>求相机和机械臂之间那个固定不变的变换 $X$。眼在手上（eye-in-hand，腕部相机）求 $X={}^{g}T_{c}$；眼在手外（eye-to-hand，固定相机）求 $X={}^{b}T_{c}$。</p>
   <table class="notation">
     <caption>记号</caption>
     <thead><tr><th>符号</th><th>含义</th><th>从哪来</th></tr></thead>
     <tbody>
       <tr><td>b, g, c, t</td><td>机器人 base、末端（gripper/法兰）、相机、标定板</td><td>—</td></tr>
-      <tr><td>$T_{bg}^{(i)}$</td><td>第 $i$ 个位姿下末端在 base 里的位姿</td><td>正运动学（关节读数）</td></tr>
-      <tr><td>$T_{ct}^{(i)}$</td><td>第 $i$ 个位姿下标定板在相机里的位姿</td><td>PnP（<code>solvePnP</code>）</td></tr>
+      <tr><td>${}^{b}T_{g}^{(i)}$</td><td>第 $i$ 个位姿下末端在 base 里的位姿</td><td>正运动学（关节读数）</td></tr>
+      <tr><td>${}^{c}T_{t}^{(i)}$</td><td>第 $i$ 个位姿下标定板在相机里的位姿</td><td>PnP（<code>solvePnP</code>）</td></tr>
       <tr><td>$X$</td><td>待求的固定变换</td><td>—</td></tr>
       <tr><td>$A_{ij},\ B_{ij}$</td><td>两个位姿之间末端、相机的相对运动</td><td>由上面两组算出</td></tr>
     </tbody>
   </table>
   <h3>推导（眼在手上）</h3>
   <ol class="derive">
-    <li><p>标定板相对 base 不动，每个位姿沿 base → 末端 → 相机 → 板这条链都得到同一个 $T_{bt}$：</p>$$T_{bt}=T_{bg}^{(i)}\,X\,T_{ct}^{(i)}\qquad\text{对所有 } i$$</li>
-    <li><p>取两个位姿 $i,j$，令两式相等：</p>$$T_{bg}^{(i)}\,X\,T_{ct}^{(i)}=T_{bg}^{(j)}\,X\,T_{ct}^{(j)}$$</li>
-    <li><p>左乘 $(T_{bg}^{(j)})^{-1}$，右乘 $(T_{ct}^{(i)})^{-1}$：</p>$$\underbrace{(T_{bg}^{(j)})^{-1}T_{bg}^{(i)}}_{A_{ij}\ \text{末端的相对运动}}\ X=X\ \underbrace{T_{ct}^{(j)}(T_{ct}^{(i)})^{-1}}_{B_{ij}\ \text{相机看到的相对运动}}$$</li>
+    <li><p>标定板相对 base 不动，每个位姿沿 base ← 末端 ← 相机 ← 板这条链（相邻上下标抵消）都得到同一个 ${}^{b}T_{t}$：</p>$${}^{b}T_{t}={}^{b}T_{g}^{(i)}\,X\,{}^{c}T_{t}^{(i)}\qquad\text{对所有 } i$$</li>
+    <li><p>取两个位姿 $i,j$，令两式相等：</p>$${}^{b}T_{g}^{(i)}\,X\,{}^{c}T_{t}^{(i)}={}^{b}T_{g}^{(j)}\,X\,{}^{c}T_{t}^{(j)}$$</li>
+    <li><p>左乘 $({}^{b}T_{g}^{(j)})^{-1}$，右乘 $({}^{c}T_{t}^{(i)})^{-1}$：</p>$$\underbrace{({}^{b}T_{g}^{(j)})^{-1}\,{}^{b}T_{g}^{(i)}}_{A_{ij}\ \text{末端的相对运动}}\ X=X\ \underbrace{{}^{c}T_{t}^{(j)}\,({}^{c}T_{t}^{(i)})^{-1}}_{B_{ij}\ \text{相机看到的相对运动}}$$</li>
     <li><p>旋转部分 $R_AR_X=R_XR_B$，即 $R_A=R_XR_BR_X^\top$：$A$ 和 $B$ 是同一个旋转在两个坐标系里的写法，转角相等，转轴满足（$\boldsymbol\alpha=\log R_A,\ \boldsymbol\beta=\log R_B$ 是轴角向量）：</p>$$\boldsymbol\alpha=R_X\,\boldsymbol\beta$$</li>
     <li><p>Park–Martin：$\min_{R_X}\sum_k\|R_X\boldsymbol\beta_k-\boldsymbol\alpha_k\|^2$ 有闭式解。至少要两组转轴不平行的运动（三个位姿），否则 $M$ 秩不够：</p>$$R_X=(M^\top M)^{-1/2}M^\top,\qquad M=\sum_k\boldsymbol\beta_k\boldsymbol\alpha_k^\top$$</li>
     <li><p>平移部分 $R_A\mathbf{t}_X+\mathbf{t}_A=R_X\mathbf{t}_B+\mathbf{t}_X$，整理成线性最小二乘，每组运动 3 行：</p>$$(R_A-I)\,\mathbf{t}_X=R_X\mathbf{t}_B-\mathbf{t}_A$$</li>
-    <li><p>眼在手外：相机固定，板子装在末端上，$T_{gt}$ 不变。链变成末端 → base → 相机 → 板，形式和第 1 步相同，只是 $T_{bg}$ 换成 $T_{gb}=T_{bg}^{-1}$：</p>$$T_{gt}=(T_{bg}^{(i)})^{-1}\,X\,T_{ct}^{(i)},\qquad X=T_{bc}$$</li>
+    <li><p>眼在手外：相机固定，板子装在末端上，${}^{g}T_{t}$ 不变。链变成末端 ← base ← 相机 ← 板，形式和第 1 步相同，只是 ${}^{b}T_{g}$ 换成 ${}^{g}T_{b}=({}^{b}T_{g})^{-1}$：</p>$${}^{g}T_{t}=({}^{b}T_{g}^{(i)})^{-1}\,X\,{}^{c}T_{t}^{(i)},\qquad X={}^{b}T_{c}$$</li>
   </ol>
 
   <figure class="viz" id="viz-handeye">
@@ -538,7 +537,7 @@
   </figure>
 
   <h3>AX = ZB：同时求两个未知量</h3>
-  <p>不两两作差，直接对每个位姿写一条方程，同时求两个固定变换。OpenCV <code>calibrateRobotWorldHandEye</code> 解的是 $T_{cw}^{(i)}\,T_{wb}=T_{cg}\,T_{gb}^{(i)}$，即 $A=T_{cw}$（PnP，w 是标定板）、$X=T_{wb}$、$Z=T_{cg}$、$B=T_{gb}$（正运动学取逆），方法有 Shah 2013（Kronecker 积）和 Li 等 2010（对偶四元数）。这类形式最早见 Zhuang 等 1994 的 $AX=YB$。</p>
+  <p>不两两作差，直接对每个位姿写一条方程，同时求两个固定变换。OpenCV <code>calibrateRobotWorldHandEye</code> 解的是 ${}^{c}T_{w}^{(i)}\,{}^{w}T_{b}={}^{c}T_{g}\,{}^{g}T_{b}^{(i)}$，即 $A={}^{c}T_{w}$（PnP，$w$ 是标定板/世界系）、$X={}^{w}T_{b}$、$Z={}^{c}T_{g}$、$B={}^{g}T_{b}$（正运动学取逆），方法有 Shah 2013（Kronecker 积）和 Li 等 2010（对偶四元数）。这类形式最早见 Zhuang 等 1994 的 $AX=YB$。</p>
 
   <div class="tbl"><table>
     <thead><tr><th>方法</th><th>思路</th><th>出处</th><th>OpenCV 标志</th></tr></thead>
@@ -551,39 +550,38 @@
     </tbody>
   </table></div>
   <div class="note pit"><b>OpenCV 用法</b>
-    <p><code>calibrateHandEye(R_gripper2base, t_gripper2base, R_target2cam, t_target2cam)</code> 输入 $T_{bg}$ 和 $T_{ct}$，输出 <code>R_cam2gripper, t_cam2gripper</code> 即 $T_{gc}$。眼在手外时第一组改传 base2gripper（$T_{gb}$），输出就变成 cam2base（$T_{bc}$），文档里给了这两种写法。</p>
+    <p><code>calibrateHandEye(R_gripper2base, t_gripper2base, R_target2cam, t_target2cam)</code> 输入 ${}^{b}T_{g}$ 和 ${}^{c}T_{t}$，输出 <code>R_cam2gripper, t_cam2gripper</code> 即 ${}^{g}T_{c}$。眼在手外时第一组改传 base2gripper（${}^{g}T_{b}$），输出就变成 cam2base（${}^{b}T_{c}$），文档里给了这两种写法。</p>
     <p>至少 3 个位姿、两组转轴不平行，实际取 10–20 个。位姿之间转角要大、转轴方向要多样；只在一个平面里平移加绕竖直轴转，沿该轴的平移分量解不出来。</p>
   </div>
 </section>
 
-<section id="checks">
-  <h2 data-toc="实用检查">上线前的检查</h2>
+<section id="summary">
+  <h2 data-toc="检查与矩阵速查">上线检查与矩阵速查</h2>
+  <h3 id="checks">上线前的检查</h3>
   <ol>
-    <li><b>把末端投到图像上</b>。眼在手外：$\tilde{\mathbf{u}}\propto K\,[I\,|\,\mathbf{0}]\,T_{bc}^{-1}T_{bg}\,\tilde{\mathbf{p}}_{\text{tip}}$，各个姿态下都应落在指尖上。常值偏移多半是 TCP 偏移或平移错；随姿态变化的偏差是旋转错；落到完全不相干的地方，先查是不是 $T$ 用反了或约定错了。</li>
-    <li><b>点云看平面</b>。深度反投影后用 $T_{bc}$ 变到 base 系：桌面点的 $z$ 应该一致并等于桌面高度；夹爪的点云应该和按正运动学摆放的夹爪网格重合。</li>
+    <li><b>把末端投到图像上</b>。眼在手外：$\tilde{\mathbf{u}}\propto K\,[I\,|\,\mathbf{0}]\,({}^{b}T_{c})^{-1}\,{}^{b}T_{g}\,{}^{g}\tilde{\mathbf{p}}_{\text{tip}}$，各个姿态下都应落在指尖上。常值偏移多半是 TCP 偏移或平移错；随姿态变化的偏差是旋转错；落到完全不相干的地方，先查是不是 $T$ 用反了或约定错了。</li>
+    <li><b>点云看平面</b>。深度反投影后用 ${}^{b}T_{c}$ 变到 base 系：桌面点的 $z$ 应该一致并等于桌面高度；夹爪的点云应该和按正运动学摆放的夹爪网格重合。</li>
     <li><b>看残差的分布</b>。每张图的误差、残差在图像上的位置；集中在边角说明畸变模型阶数不够或边角没采到。</li>
     <li><b>时间同步</b>。采标定数据时机械臂静止；运动中采集要按时间戳把关节状态和图像曝光时刻对齐；卷帘快门相机运动时每一行的曝光时刻不同。</li>
     <li><b>分辨率</b>。训练和推理用的 resize / crop 与标定时的分辨率不同，按<a href="#resize">裁剪与缩放</a>一节改 $K$。</li>
     <li><b>动作坐标系</b>。VLA 输出末端位姿动作时，外参决定了「图像里看到的方向」和「动作坐标系」之间的关系，相机挪动后同一个画面对应的动作就变了。动作空间的定义见<a href="../action-space/">运动空间</a>。</li>
   </ol>
-</section>
 
-<section id="summary">
-  <h2 data-toc="矩阵速查">速查：哪个矩阵把哪个系映到哪个系</h2>
+  <h3>速查：哪个矩阵把哪个系映到哪个系</h3>
   <div class="tbl"><table>
     <thead><tr><th>矩阵</th><th>输入 → 输出</th><th>常见名字</th><th>从哪得到</th></tr></thead>
     <tbody>
       <tr><td>$K$</td><td>归一化坐标 $(x,y,1)$ → 像素 $(u,v,1)$</td><td><code>cameraMatrix</code>，<code>fx fy cx cy</code> / <code>ppx ppy</code></td><td>标定、厂商、FOV 公式</td></tr>
       <tr><td>$K^{-1}$</td><td>像素 → 归一化坐标（光线方向）</td><td>—</td><td>$K$ 求逆</td></tr>
-      <tr><td>$T_{cw}=[R\,|\,\mathbf{t}]$</td><td>世界 → 相机</td><td><code>rvec, tvec</code>，world2cam，w2c，COLMAP 的 qvec/tvec</td><td>PnP、<code>calibrateCamera</code></td></tr>
-      <tr><td>$T_{wc}$</td><td>相机 → 世界（相机位姿）</td><td>cam2world，c2w，NeRF <code>transform_matrix</code></td><td>$T_{cw}^{-1}$</td></tr>
-      <tr><td>$P=K[R\,|\,\mathbf{t}]$</td><td>世界齐次坐标 → 像素齐次坐标</td><td>projection matrix</td><td>$K$ 乘外参</td></tr>
-      <tr><td>$T_{bg}$</td><td>末端 → base</td><td><code>gripper2base</code>，EEF pose</td><td>正运动学</td></tr>
-      <tr><td>$T_{gc}$</td><td>相机 → 末端（眼在手上的 $X$）</td><td><code>cam2gripper</code></td><td><code>calibrateHandEye</code></td></tr>
-      <tr><td>$T_{bc}$</td><td>相机 → base（眼在手外的 $X$）</td><td><code>cam2base</code></td><td><code>calibrateHandEye</code>，第一组输入取逆</td></tr>
-      <tr><td>$T_{ct}$</td><td>标定板 → 相机</td><td><code>target2cam</code></td><td>PnP</td></tr>
-      <tr><td>$\mathrm{diag}(1,-1,-1)$</td><td>OpenGL 相机系 → OpenCV 相机系（反之亦然）</td><td>—</td><td>约定</td></tr>
-      <tr><td>$R_{\text{link}\leftarrow\text{opt}}$</td><td>ROS 光学系 → <code>camera_link</code></td><td>rpy (−π/2, 0, −π/2)</td><td>约定</td></tr>
+      <tr><td>${}^{c}T_{w}=[R\,|\,\mathbf{t}]$</td><td>世界 → 相机</td><td><code>rvec, tvec</code>，world2cam，w2c，COLMAP 的 qvec/tvec</td><td>PnP、<code>calibrateCamera</code></td></tr>
+      <tr><td>${}^{w}T_{c}$</td><td>相机 → 世界（相机位姿）</td><td>cam2world，c2w，NeRF <code>transform_matrix</code></td><td>$({}^{c}T_{w})^{-1}$</td></tr>
+      <tr><td>$P=K[R\,|\,\mathbf{t}]$</td><td>世界齐次坐标 → 像素齐次坐标</td><td>projection matrix</td><td>$K$ 乘外参 ${}^{c}T_{w}$</td></tr>
+      <tr><td>${}^{b}T_{g}$</td><td>末端 → base</td><td><code>gripper2base</code>，EEF pose</td><td>正运动学</td></tr>
+      <tr><td>${}^{g}T_{c}$</td><td>相机 → 末端（眼在手上的 $X$）</td><td><code>cam2gripper</code></td><td><code>calibrateHandEye</code></td></tr>
+      <tr><td>${}^{b}T_{c}$</td><td>相机 → base（眼在手外的 $X$）</td><td><code>cam2base</code></td><td><code>calibrateHandEye</code>，第一组输入取逆</td></tr>
+      <tr><td>${}^{c}T_{t}$</td><td>标定板 → 相机</td><td><code>target2cam</code></td><td>PnP</td></tr>
+      <tr><td>$\mathrm{diag}(1,-1,-1)$</td><td>OpenGL 相机系 → OpenCV 相机系（反之亦然）</td><td>${}^{\text{cv}}R_{\text{gl}}={}^{\text{gl}}R_{\text{cv}}$</td><td>约定</td></tr>
+      <tr><td>${}^{\text{link}}R_{\text{opt}}$</td><td>ROS 光学系 → <code>camera_link</code></td><td>rpy (−π/2, 0, −π/2)</td><td>约定</td></tr>
       <tr><td>$Q$</td><td>$(u,v,d,1)$ → 齐次三维点</td><td><code>Q</code></td><td><code>stereoRectify</code></td></tr>
     </tbody>
   </table></div>
@@ -592,10 +590,10 @@
 <section id="quiz">
   <h2>自测</h2>
   <details class="q"><summary>640×480、$f_x=f_y=600,\ c_x=319.5,\ c_y=239.5$ 的图中心裁成 480×480 再缩放到 224×224，新 $K$ 是多少？</summary><div><p>裁剪 $x_0=80,\ y_0=0$，$s=224/480$。$f'=600s=280$；$c_x'=s(319.5-80+0.5)-0.5=111.5$，$c_y'=s(239.5+0.5)-0.5=111.5$，正好是新图中心 $(224-1)/2$。</p></div></details>
-  <details class="q"><summary><code>solvePnP</code> 给出 $R,\ \mathbf{t}$，相机在世界（板子）坐标系里的位置是 $\mathbf{t}$ 吗？</summary><div><p>不是。返回的是 $T_{cw}$，$\mathbf{t}$ 是世界原点在相机系里的坐标。相机中心是 $-R^\top\mathbf{t}$，相机位姿是 $T_{cw}^{-1}$。</p></div></details>
-  <details class="q"><summary>nerfstudio 的 <code>transform_matrix</code> 怎么变成 OpenCV 外参？</summary><div><p>它是 OpenGL 约定的 c2w。先右乘 $\mathrm{diag}(1,-1,-1,1)$（旋转部分第 2、3 列取负）变成 OpenCV 约定的 c2w，再求逆得 $T_{cw}$。</p></div></details>
+  <details class="q"><summary><code>solvePnP</code> 给出 $R,\ \mathbf{t}$，相机在世界（板子）坐标系里的位置是 $\mathbf{t}$ 吗？</summary><div><p>不是。返回的是 ${}^{c}T_{w}$，$\mathbf{t}$ 是世界原点在相机系里的坐标。相机中心是 ${}^{w}\mathbf{C}=-R^\top\mathbf{t}$，相机位姿是 ${}^{w}T_{c}=({}^{c}T_{w})^{-1}$。</p></div></details>
+  <details class="q"><summary>nerfstudio 的 <code>transform_matrix</code> 怎么变成 OpenCV 外参？</summary><div><p>它是 OpenGL 约定的 c2w（${}^{w}T_{\text{gl}}$）。先右乘 ${}^{\text{gl}}T_{\text{cv}}=\mathrm{diag}(1,-1,-1,1)$（旋转部分第 2、3 列取负）变成 OpenCV 约定的 c2w（${}^{w}T_{\text{cv}}$），再求逆得 ${}^{\text{cv}}T_{w}$。</p></div></details>
   <details class="q"><summary>张正友标定时 6 张图的板子都正对相机，只是远近不同，会怎样？</summary><div><p>只平移的板子给出的约束线性相关，$V\mathbf{b}=\mathbf{0}$ 的解不唯一或噪声主导，$K$ 解不出或很不准。需要板子有不同的倾斜方向。</p></div></details>
-  <details class="q"><summary>仿真里取了 <code>distance_to_camera</code> 当深度，按 $\mathbf{X}_c=Z\,K^{-1}\tilde{\mathbf{u}}$ 反投影，平面会变成什么？</summary><div><p>射线距离 $\rho\ge Z_c$，边缘被放大 $\sqrt{1+x^2+y^2}$ 倍，平墙会向外鼓成一个曲面，越靠图像边缘越远。应该用 <code>distance_to_image_plane</code>，或先除以 $\|K^{-1}\tilde{\mathbf{u}}\|$。</p></div></details>
+  <details class="q"><summary>仿真里取了 <code>distance_to_camera</code> 当深度，按 ${}^{c}\mathbf{X}=Z_c\,K^{-1}\tilde{\mathbf{u}}$ 反投影，平面会变成什么？</summary><div><p>射线距离 $\rho\ge Z_c$，边缘被放大 $\sqrt{1+x^2+y^2}$ 倍，平墙会向外鼓成一个曲面，越靠图像边缘越远。应该用 <code>distance_to_image_plane</code>，或先除以 $\|K^{-1}\tilde{\mathbf{u}}\|$。</p></div></details>
   <details class="q"><summary>双目 $f=400$ px、$B=5$ cm、视差误差 0.25 px，2 m 处深度误差多大？</summary><div><p>$\delta Z=Z^2\delta d/(fB)=4\times0.25/(400\times0.05)=0.05$ m，即 5 cm。</p></div></details>
   <details class="q"><summary>手眼标定的样本全是「平移 + 绕竖直轴转」，会怎样？</summary><div><p>所有相对旋转的转轴都平行，$M$ 秩为 1，$R_X$ 绕该轴的分量不定，沿该轴的平移也解不出。必须让末端绕至少两个不平行的轴转。</p></div></details>
   <details class="q"><summary>标定 RMS 0.15 px，就可以放心用了吗？</summary><div><p>不一定。RMS 只反映有角点的区域；角点没覆盖边角时边缘的畸变可能很差，参数也可能没被约束住。看每张图的误差、残差分布和参数标准差，并用投影末端、点云看平面等方法独立检验。</p></div></details>
@@ -998,7 +996,7 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
     const { Tcw, K } = cam(), q = pts[sel], Xc = M.Tap(Tcw, q.p), front = Xc[2] > 1e-3;
     const uv = front ? M.proj(K, Xc) : null;
     const inside = front && uv[0] >= -0.5 && uv[0] <= W - 0.5 && uv[1] >= -0.5 && uv[1] <= H - 0.5;
-    rd.innerHTML = `<span>X<sub>w</sub> = <b>${vec(q.p)}</b></span><span>X<sub>c</sub> = T<sub>cw</sub>X<sub>w</sub> = <b>${vec(Xc, 3)}</b></span>` +
+    rd.innerHTML = `<span><sup>w</sup>X = <b>${vec(q.p)}</b></span><span><sup>c</sup>X = <sup>c</sup>T<sub>w</sub> <sup>w</sup>X = <b>${vec(Xc, 3)}</b></span>` +
       `<span>(x, y) = <b>${front ? vec([Xc[0] / Xc[2], Xc[1] / Xc[2]], 3) : 'Z<sub>c</sub> ≤ 0，在相机后方'}</b></span>` +
       `<span>(u, v) = <b>${front ? vec(uv, 1) : '—'}</b>${front && !inside ? '（出画）' : ''}</span>`;
   };
@@ -1267,9 +1265,9 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
   const rd = $('rd-conv');
   const read = () => {
     const c = conv[cur], R = M.cols(...c.ax), Xcv = M.Tap(Tcw, A), Xs = M.mv(M.tr(R), Xcv);
-    const tex = 'R_{\\text{cv}\\leftarrow\\text{sel}}=\\begin{bmatrix}' + R.map((r) => r.map((x) => (x === 0 ? '0' : String(x))).join('&')).join('\\\\') + '\\end{bmatrix}';
+    const tex = '{}^{\\text{cv}}R_{\\text{sel}}=\\begin{bmatrix}' + R.map((r) => r.map((x) => (x === 0 ? '0' : String(x))).join('&')).join('\\\\') + '\\end{bmatrix}';
     rd.innerHTML = `<span id="tx-conv"></span><span>光轴（看向）= <b>${c.look}</b></span><span>图像上方 = <b>${c.up}</b></span>` +
-      `<span>A 在 OpenCV 系 = <b>${vec(Xcv, 3)}</b></span><span>A 在所选系 = R<sup>⊤</sup>X<sub>cv</sub> = <b>${vec(Xs, 3)}</b></span>`;
+      `<span>OpenCV 系 <sup>cv</sup>X = <b>${vec(Xcv, 3)}</b></span><span>所选系 <sup>sel</sup>X = R<sup>⊤</sup> <sup>cv</sup>X = <b>${vec(Xs, 3)}</b></span>`;
     V4U.tex($('tx-conv'), tex, false);
   };
   V4U.seg($('seg-conv'), (v) => { cur = v; v3.redraw(); read(); });
@@ -1407,8 +1405,8 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
     const { Twc, Tcw } = pose();
     const inside = (Xc) => { if (Xc[2] <= 1e-3) return false; const q = M.proj(K, Xc); return q[0] >= 0 && q[0] <= W && q[1] >= 0 && q[1] <= H; };
     const ok = pts.filter((p) => inside(M.Tap(Tcw, p))).length, behind = pts.filter((p) => M.Tap(Twc, p)[2] <= 1e-3).length, inW = pts.filter((p) => inside(M.Tap(Twc, p))).length;
-    rd.innerHTML = `<span>T<sub>cw</sub> 的平移 t = <b>${vec(Tcw.t)}</b></span><span>相机中心 −R<sup>⊤</sup>t = <b>${vec(Twc.t)}</b></span>` +
-      `<span>正确投影：<b>${ok}/5</b> 个在图内</span><span>把 T<sub>wc</sub> 当外参：<b>${behind}</b> 个在相机后方，<b>${5 - behind - inW}</b> 个出画，<b>${inW}</b> 个在图内</span>`;
+    rd.innerHTML = `<span><sup>c</sup>T<sub>w</sub> 的平移 t = <b>${vec(Tcw.t)}</b></span><span>相机中心 <sup>w</sup>C = −R<sup>⊤</sup>t = <b>${vec(Twc.t)}</b></span>` +
+      `<span>正确投影：<b>${ok}/5</b> 个在图内</span><span>把 <sup>w</sup>T<sub>c</sub> 当外参：<b>${behind}</b> 个在相机后方，<b>${5 - behind - inW}</b> 个出画，<b>${inW}</b> 个在图内</span>`;
   };
   function draw() { r1(); r2(); read(); }
   V4U.drag(cv, (x, y) => { if (!map) return; Cw = [V4U.clamp((x - map.ox) / map.s, -0.95, 0.95), V4U.clamp((map.oy - y) / map.s, -0.75, 0.75)]; draw(); });
@@ -1764,6 +1762,13 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
     const g = G[idx];
     drawArm(P, g); P.frame(g.t, g.R, 0.08, 2);
     const fr = (T, lab) => { P.text(T.t, lab, C('--muted'), MONO(12, 700)); };
+    const tLab = (p3, a, b, col) => {
+      const q = P.project(p3); if (!q) return;
+      ctx.fillStyle = col;
+      ctx.font = MONO(9, 700); ctx.fillText(a, q.x + 2, q.y - 9);
+      ctx.font = MONO(12, 700); ctx.fillText('T', q.x + 8, q.y - 4);
+      ctx.font = MONO(9, 700); ctx.fillText(b, q.x + 16, q.y - 1);
+    };
     if (mode === 'in') {
       const Cm = M.Tmul(g, Xin);
       drawBoard(P, ctx, Tbt); fr(Tbt, 't');
@@ -1771,7 +1776,7 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
       dash3(ctx, P, [0, 0, 0], g.t, C('--c1'), 2); P.text(mid([0, 0, 0], g.t), 'A', C('--c1'), MONO(13, 700));
       dash3(ctx, P, g.t, Cm.t, C('--c2'), 2.5); P.text(Cm.t, 'X', C('--c2'), MONO(13, 700));
       dash3(ctx, P, Cm.t, Tbt.t, C('--c3'), 2); P.text(mid(Cm.t, Tbt.t), 'B', C('--c3'), MONO(13, 700));
-      dash3(ctx, P, [0, 0, 0], Tbt.t, C('--c4'), 2); P.text(M.add(mid([0, 0, 0], Tbt.t), [0, -0.04, 0]), 'T_bt', C('--c4'), MONO(12, 700));
+      dash3(ctx, P, [0, 0, 0], Tbt.t, C('--c4'), 2); tLab(M.add(mid([0, 0, 0], Tbt.t), [0, -0.04, 0]), 'b', 't', C('--c4'));
       D.loops.forEach((L) => P.point(L.t, 2.8, C('--c5')));
     } else {
       const Tb = M.Tmul(g, Tgt);
@@ -1780,7 +1785,7 @@ const BOXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0
       dash3(ctx, P, [0, 0, 0], g.t, C('--c1'), 2); P.text(mid([0, 0, 0], g.t), 'A⁻¹', C('--c1'), MONO(13, 700));
       dash3(ctx, P, [0, 0, 0], camFix.t, C('--c2'), 2.5); P.text(mid([0, 0, 0], camFix.t), 'X', C('--c2'), MONO(13, 700));
       dash3(ctx, P, camFix.t, Tb.t, C('--c3'), 2); P.text(mid(camFix.t, Tb.t), 'B', C('--c3'), MONO(13, 700));
-      dash3(ctx, P, g.t, Tb.t, C('--c4'), 2); P.text(M.add(Tb.t, [0, 0, 0.04]), 'T_gt', C('--c4'), MONO(12, 700));
+      dash3(ctx, P, g.t, Tb.t, C('--c4'), 2); tLab(M.add(Tb.t, [0, 0, 0.04]), 'g', 't', C('--c4'));
       D.loops.forEach((L) => P.point(M.Tap(g, L.t), 2.8, C('--c5')));
     }
   });
