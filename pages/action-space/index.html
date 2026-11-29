@@ -23,6 +23,7 @@
 .dh td:first-child{font-family:var(--f-body)}
 #spatial .tbl table{min-width:640px}
 #datasets .tbl table{min-width:860px}
+#rd-dh>span:first-child{white-space:normal}
 </style>
 </head>
 <body>
@@ -195,20 +196,66 @@
 <section id="fk">
   <h2 data-toc="正运动学与 DH">正运动学与 DH 参数</h2>
   <p class="def"><b>正运动学</b>把每个关节的变换按顺序右乘：${}^{0}T_{n}(\mathbf q)={}^{0}T_{1}(q_1)\,{}^{1}T_{2}(q_2)\cdots{}^{n-1}T_{n}(q_n)$。链式记号的读法见 <a href="../rotations/#se3">位姿与 SE(3)</a>。</p>
-  <p><b>DH 参数</b>（Denavit–Hartenberg）给每个关节坐标系定好规则：z 轴沿关节轴，x 轴沿相邻两根关节轴的公垂线，于是每个关节只要 4 个数。</p>
+
+  <h3>DH 的 z 轴、x 轴到底指什么</h3>
+  <p>一根连杆两端各有一根关节轴（电机的旋转轴，或滑轨的平移轴），在三维空间里它们通常是两条既不平行也不相交的<b>异面直线</b>。三维空间里任意两根异面直线有且仅有一条<b>公垂线</b>——同时垂直于两根轴、连接两轴最近点的那条线段。<b>DH 参数</b>（Denavit–Hartenberg）把每个坐标系的轴直接钉在这两类几何线上：</p>
+  <ul>
+    <li><b>$z$ 轴</b>：就是<b>关节的运动轴本身</b>。转动关节转一下，就是绕这根 $z$ 轴转 $\theta$；沿这根轴的偏移是 $d$。</li>
+    <li><b>$x$ 轴</b>：沿着相邻两根 $z$ 轴的<b>公垂线</b>，从前一根轴指向后一根轴（两轴相交时取 $z_{\text{前}}\times z_{\text{后}}$；两轴平行时任选一条垂线）。沿公垂线跨到下一根轴的距离是 $a$，绕公垂线把前一根 $z$ 轴扭成后一根 $z$ 轴的夹角是 $\alpha$。</li>
+    <li><b>原点与 $y$ 轴不用额外定</b>：原点放在 $z$ 轴与 $x$ 轴的交点，$y=z\times x$ 由右手定则补齐。因为 $x$ 轴强制垂直于相邻两根 $z$ 轴，原本需要 6 个数的一般位姿被砍掉沿 $y$ 的平移和绕 $y$ 的旋转，只剩 4 个数。</li>
+  </ul>
   <table class="notation">
-    <caption>DH 参数</caption>
-    <thead><tr><th>符号</th><th>含义</th><th>单位</th></tr></thead>
+    <caption>DH 参数（两组轴上各 1 个旋转 + 1 个平移）</caption>
+    <thead><tr><th>符号</th><th>含义</th><th>轴 / 单位</th></tr></thead>
     <tbody>
-      <tr><td>$a$</td><td>连杆长度：沿 x 轴，两根关节轴之间的公垂线长度</td><td>m</td></tr>
-      <tr><td>$\alpha$</td><td>连杆扭角：绕 x 轴，相邻两根关节轴的夹角</td><td>rad</td></tr>
-      <tr><td>$d$</td><td>连杆偏距：沿 z 轴的距离</td><td>m</td></tr>
-      <tr><td>$\theta$</td><td>关节角：绕 z 轴的转角；转动关节 $\theta_i=q_i+\text{offset}$</td><td>rad</td></tr>
+      <tr><td>$\theta$</td><td>关节角：把上一根公垂线转到下一根公垂线的夹角（转动关节 $\theta_i=q_i+\text{offset}$）</td><td>绕 $z$ 轴，rad</td></tr>
+      <tr><td>$d$</td><td>连杆偏距：相邻两根公垂线在关节轴上的距离</td><td>沿 $z$ 轴，m</td></tr>
+      <tr><td>$a$</td><td>连杆长度：相邻两根关节轴之间的公垂线长度</td><td>沿 $x$ 轴，m</td></tr>
+      <tr><td>$\alpha$</td><td>连杆扭角：相邻两根关节轴的夹角</td><td>绕 $x$ 轴，rad</td></tr>
     </tbody>
   </table>
+  <p>两种常见约定的唯一差别在于<b>坐标系 $\{i\}$ 钉在连杆的哪一端</b>，这直接决定了走四步时「先动 $z$ 还是先动 $x$」：</p>
   <ul>
-    <li><b>标准 DH</b>：坐标系 $i$ 固定在连杆 $i$ 的末端，即关节 $i+1$ 的轴上。$${}^{i-1}T_{i}=\mathrm{Rot}_z(\theta_i)\,\mathrm{Trans}_z(d_i)\,\mathrm{Trans}_x(a_i)\,\mathrm{Rot}_x(\alpha_i)=\begin{bmatrix}c\theta_i&-s\theta_i c\alpha_i&s\theta_i s\alpha_i&a_ic\theta_i\\s\theta_i&c\theta_i c\alpha_i&-c\theta_i s\alpha_i&a_is\theta_i\\0&s\alpha_i&c\alpha_i&d_i\\0&0&0&1\end{bmatrix}$$</li>
-    <li><b>改进 DH</b>（modified，Craig 约定）：坐标系 $i$ 固定在关节 $i$ 自己的轴上，$a_{i-1},\alpha_{i-1}$ 描述的是前一根连杆。$${}^{i-1}T_{i}=\mathrm{Rot}_x(\alpha_{i-1})\,\mathrm{Trans}_x(a_{i-1})\,\mathrm{Rot}_z(\theta_i)\,\mathrm{Trans}_z(d_i)=\begin{bmatrix}c\theta_i&-s\theta_i&0&a_{i-1}\\s\theta_i c\alpha_{i-1}&c\theta_i c\alpha_{i-1}&-s\alpha_{i-1}&-d_is\alpha_{i-1}\\s\theta_i s\alpha_{i-1}&c\theta_i s\alpha_{i-1}&c\alpha_{i-1}&d_ic\alpha_{i-1}\\0&0&0&1\end{bmatrix}$$</li>
+    <li><b>标准 DH</b>：坐标系 $\{i\}$ 钉在连杆 $i$ 的<b>末端</b>（$z_i$ 是关节 $i+1$ 的轴，$x_i$ 是 $z_{i-1}$ 到 $z_i$ 的公垂线）。从 $\{i-1\}$ 出发时 $x_{i-1}$ 还不是通往 $z_i$ 的公垂线，所以必须<b>先在 $z_{i-1}$ 上转 $\theta_i$、滑 $d_i$ 找到公垂线入口，再沿公垂线 $x_i$ 跨 $a_i$、扭 $\alpha_i$ 对齐 $z_i$</b>（先 $z$ 后 $x$）。</li>
+    <li><b>改进 DH</b>（modified，Craig 约定）：坐标系 $\{i\}$ 钉在<b>关节 $i$ 自己</b>的轴上（$z_i$ 是关节 $i$ 的轴，$x_{i-1}$ 已经是 $z_{i-1}$ 到 $z_i$ 的公垂线）。从 $\{i-1\}$ 出发已经踩在公垂线 $x_{i-1}$ 上，所以<b>先绕/沿 $x_{i-1}$ 扭 $\alpha_{i-1}$、跨 $a_{i-1}$ 到达 $z_i$，再绕/沿 $z_i$ 转 $\theta_i$、滑 $d_i$ 对齐下一根公垂线 $x_i$</b>（先 $x$ 后 $z$）。</li>
+  </ul>
+
+  <figure class="viz" id="viz-dh">
+    <div class="viz-h"><b>三维分步：坐标系 {i−1} 怎样经过 4 步变成 {i}</b><span>拖动旋转视角；粗紫杆 = 两根关节轴，黄线 = 公垂线</span></div>
+    <div class="viz-ctrl" style="border-top:0">
+      <div class="seg" id="sg-dh-c" role="group" aria-label="DH 约定">
+        <button type="button" data-v="std" aria-pressed="true">标准 DH（先 z 后 x）</button>
+        <button type="button" data-v="mod">改进 DH / Craig（先 x 后 z）</button>
+      </div>
+      <div class="seg" id="sg-dh-s" role="group" aria-label="步数">
+        <button type="button" data-v="0">0 起点</button>
+        <button type="button" data-v="1" id="dh-b1">1 Rot_z(θ)</button>
+        <button type="button" data-v="2" id="dh-b2">2 Trans_z(d)</button>
+        <button type="button" data-v="3" id="dh-b3">3 Trans_x(a)</button>
+        <button type="button" data-v="4" id="dh-b4" aria-pressed="true">4 Rot_x(α)</button>
+      </div>
+      <button type="button" class="btn ghost" id="bt-dh-play">播放 4 步</button>
+    </div>
+    <div class="viz-stage"><canvas id="cv-dh" aria-label="两根异面关节轴、公垂线与四步坐标系变换的三维演示"></canvas></div>
+    <div class="viz-ctrl">
+      <label for="sl-dh-th">θ <input type="range" id="sl-dh-th" min="-120" max="120" step="1" value="40"><output id="o-dh-th">40°</output></label>
+      <label for="sl-dh-d">d <input type="range" id="sl-dh-d" min="0" max="1.2" step="0.05" value="0.65"><output id="o-dh-d">0.65 m</output></label>
+      <label for="sl-dh-a">a <input type="range" id="sl-dh-a" min="0.3" max="1.5" step="0.05" value="1.0"><output id="o-dh-a">1.00 m</output></label>
+      <label for="sl-dh-al">α <input type="range" id="sl-dh-al" min="-90" max="90" step="1" value="55"><output id="o-dh-al">55°</output></label>
+    </div>
+    <div class="viz-read" id="rd-dh"></div>
+    <ul class="chips"><li><i style="background:var(--c4)"></i>相邻两根关节转轴 zᵢ₋₁, zᵢ</li><li><i style="background:var(--c5)"></i>公垂线（沿 x 轴，长 a）</li><li><i style="background:var(--bad)"></i>当前 x 轴</li><li><i style="background:var(--ok)"></i>当前 y 轴</li><li><i style="background:var(--c1)"></i>当前 z 轴</li></ul>
+    <figcaption id="dh-cap">浅色坐标系是起点 {i−1}，粗色坐标系从 {i−1} 出发逐次绕/沿<b>当前自己的轴</b>移动，第 4 步结束时正好与 {i} 重合。公垂线两端的小直角标示它同时垂直于两根关节轴。点「播放 4 步」或依次点 0→4，看每个参数分别动了哪一步。</figcaption>
+  </figure>
+
+  <h3>矩阵公式怎么推出来</h3>
+  <p>每一步都是相对<b>当前新坐标系</b>的轴动，按 <a href="../rotations/#se3">SE(3) 右乘规则</a>把 4 个初等变换从左往右右乘。推具体元素时，把同一根轴上的旋转和平移先并成一块，4 个矩阵立刻化成 2 个极简块：</p>
+  <ol class="derive">
+    <li><p><b>同轴合并</b>：绕 $z$ 转 $\theta$ 与沿 $z$ 滑 $d$ 在同一根轴上，顺序可交换（$\mathrm{Rot}_z(\theta)\,\mathrm{Trans}_z(d)=\mathrm{Trans}_z(d)\,\mathrm{Rot}_z(\theta)$），直接合为一个 $z$ 螺旋块；沿 $x$ 跨 $a$ 与绕 $x$ 扭 $\alpha$ 同理可交换，合为一个 $x$ 螺旋块：</p>$$Z(\theta,d)=\begin{bmatrix}c\theta&-s\theta&0&0\\s\theta&c\theta&0&0\\0&0&1&d\\0&0&0&1\end{bmatrix},\qquad X(a,\alpha)=\begin{bmatrix}1&0&0&a\\0&c\alpha&-s\alpha&0\\0&s\alpha&c\alpha&0\\0&0&0&1\end{bmatrix}$$</li>
+    <li><p><b>标准 DH = $Z(\theta_i,d_i)\,X(a_i,\alpha_i)$</b>（先 $z$ 后 $x$）：左乘 $Z$ 只把 $X$ 的第 1、2 行用 $(c\theta_i,s\theta_i)$ 在水平面里转一下，第 3 行保持不变并在平移列加上 $d_i$：</p>$${}^{i-1}T_{i}=\begin{bmatrix}c\theta_i&-s\theta_i&0&0\\s\theta_i&c\theta_i&0&0\\0&0&1&d_i\\0&0&0&1\end{bmatrix}\begin{bmatrix}1&0&0&a_i\\0&c\alpha_i&-s\alpha_i&0\\0&s\alpha_i&c\alpha_i&0\\0&0&0&1\end{bmatrix}=\begin{bmatrix}c\theta_i&-s\theta_i c\alpha_i&s\theta_i s\alpha_i&a_ic\theta_i\\s\theta_i&c\theta_i c\alpha_i&-c\theta_i s\alpha_i&a_is\theta_i\\0&s\alpha_i&c\alpha_i&d_i\\0&0&0&1\end{bmatrix}$$<p>核对最后一列（$\{i\}$ 原点在 $\{i-1\}$ 里的坐标）：沿 $z_{i-1}$ 走 $d_i$，再朝转过 $\theta_i$ 的公垂线方向走 $a_i$，正好是 $(a_ic\theta_i,\ a_is\theta_i,\ d_i)$。</p></li>
+    <li><p><b>改进 DH（Craig）= $X(a_{i-1},\alpha_{i-1})\,Z(\theta_i,d_i)$</b>（先 $x$ 后 $z$）：把两块反过来乘，左乘 $X$ 保持 $Z$ 的第 1 行不动并加平移 $a_{i-1}$，把第 2、3 行绕 $x_{i-1}$ 扭 $\alpha_{i-1}$：</p>$${}^{i-1}T_{i}=\begin{bmatrix}1&0&0&a_{i-1}\\0&c\alpha_{i-1}&-s\alpha_{i-1}&0\\0&s\alpha_{i-1}&c\alpha_{i-1}&0\\0&0&0&1\end{bmatrix}\begin{bmatrix}c\theta_i&-s\theta_i&0&0\\s\theta_i&c\theta_i&0&0\\0&0&1&d_i\\0&0&0&1\end{bmatrix}=\begin{bmatrix}c\theta_i&-s\theta_i&0&a_{i-1}\\s\theta_i c\alpha_{i-1}&c\theta_i c\alpha_{i-1}&-s\alpha_{i-1}&-d_is\alpha_{i-1}\\s\theta_i s\alpha_{i-1}&c\theta_i s\alpha_{i-1}&c\alpha_{i-1}&d_ic\alpha_{i-1}\\0&0&0&1\end{bmatrix}$$<p>核对最后一列：先沿 $x_{i-1}$ 走 $a_{i-1}$ 且把 $z$ 轴绕 $x_{i-1}$ 扭了 $\alpha_{i-1}$（新 $z_i$ 变成 $(0,-s\alpha_{i-1},c\alpha_{i-1})$），再沿新 $z_i$ 滑 $d_i$，平移就是 $(a_{i-1},\ -d_is\alpha_{i-1},\ d_ic\alpha_{i-1})$。</p></li>
+  </ol>
+  <ul>
     <li>同一台机器人，两种约定给出的参数表不同，套错公式算出的末端位姿就错。读别人的 DH 表先看约定。</li>
     <li>URDF 和 MJCF 不用 DH：每个关节直接给出父→子坐标系的固定位姿（URDF 的 <code>&lt;origin xyz rpy&gt;</code>）和转轴 <code>axis</code>，${}^{\text{parent}}T_{\text{child}}(q)=T_{\text{origin}}\,\mathrm{Rot}(\text{axis},q)$。Pinocchio、MuJoCo、PyBullet 都按这种树结构算 FK。</li>
   </ul>
@@ -709,6 +756,222 @@ V4U.ready(() => {
       rd.innerHTML = `<span>基座解耦 <b>${fin(R[0])}</b></span><span>工具系 <b>${fin(R[1])}</b></span><span>整体左乘 <b>${fin(R[2])}</b></span>`;
     });
     [sx, sy, sp, s0, sn].forEach((s) => s.addEventListener('input', redraw));
+  }
+
+  // ================= 3b. 3D DH 4-step geometric explainer =================
+  {
+    const sTh = $('sl-dh-th'), sD = $('sl-dh-d'), sA = $('sl-dh-a'), sAl = $('sl-dh-al');
+    const rd = $('rd-dh'), cap = $('dh-cap');
+    const btns = [1, 2, 3, 4].map((i) => $('dh-b' + i));
+    let conv = 'std', targetU = 4, curU = 4, anim = null;
+
+    const I4 = () => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    const mm = (A, B) => A.map((r) => [0, 1, 2, 3].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j] + r[3] * B[3][j]));
+    const Rz = (t) => { const c = cos(t), s = sin(t); return [[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; };
+    const Rx = (t) => { const c = cos(t), s = sin(t); return [[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]]; };
+    const Tz = (d) => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, d], [0, 0, 0, 1]];
+    const Tx = (a) => [[1, 0, 0, a], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    const pos = (T) => [T[0][3], T[1][3], T[2][3]];
+    const col = (T, j) => [T[0][j], T[1][j], T[2][j]];
+    const rot = (T) => T.slice(0, 3).map((r) => r.slice(0, 3));
+    const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    const mul3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+
+    const evalAt = (u, th, d, a, al) => {
+      const f = (k) => V4U.clamp(u - k, 0, 1);
+      if (conv === 'std') {
+        let T = I4();
+        T = mm(T, Rz(th * f(0)));
+        T = mm(T, Tz(d * f(1)));
+        T = mm(T, Tx(a * f(2)));
+        T = mm(T, Rx(al * f(3)));
+        return T;
+      }
+      let T = I4();
+      T = mm(T, Rx(al * f(0)));
+      T = mm(T, Tx(a * f(1)));
+      T = mm(T, Rz(th * f(2)));
+      T = mm(T, Tz(d * f(3)));
+      return T;
+    };
+
+    const drawArc = (ctx, P, ctr, uDir, vDir, rad, ang, fillCol, strokeCol, lbl) => {
+      if (abs(ang) < 0.03) return;
+      const N = 24, pts = [ctr];
+      for (let k = 0; k <= N; k++) {
+        const phi = (ang * k) / N;
+        pts.push(add3(ctr, add3(mul3(uDir, rad * cos(phi)), mul3(vDir, rad * sin(phi)))));
+      }
+      ctx.globalAlpha = 0.45;
+      P.poly(pts, fillCol, null);
+      ctx.globalAlpha = 1;
+      for (let k = 1; k < pts.length - 1; k++) P.line(pts[k], pts[k + 1], strokeCol, 2.2);
+      const mid = add3(ctr, add3(mul3(uDir, (rad + 0.14) * cos(ang / 2)), mul3(vDir, (rad + 0.14) * sin(ang / 2))));
+      P.text(mid, lbl, strokeCol, '700 ' + mono(12));
+    };
+
+    const drawRightAngle = (P, p, d1, d2, sz = 0.11) => {
+      const a = add3(p, mul3(d1, sz)), b = add3(a, mul3(d2, sz)), c = add3(p, mul3(d2, sz));
+      P.line(a, b, C('--c5'), 1.5); P.line(b, c, C('--c5'), 1.5);
+    };
+
+    const drawShaft = (ctx, P, base, dir, lo, hi, lbl) => {
+      const a = add3(base, mul3(dir, lo)), b = add3(base, mul3(dir, hi));
+      ctx.lineCap = 'round';
+      P.line(a, b, C('--c4'), 6);
+      ctx.lineCap = 'butt';
+      P.point(a, 3.2, C('--c4')); P.point(b, 3.2, C('--c4'));
+      P.text(add3(b, mul3(dir, 0.08)), lbl, C('--c4'), '700 ' + mono(12));
+    };
+
+    const V = V4U.orbit3d($('cv-dh'), {
+      height: (w) => (w < 560 ? 340 : 390),
+      yaw: -1.02, pitch: 0.35, dist: 3.75, target: [0.44, 0.28, 0.34], fov: 38,
+    }, (ctx, P) => {
+      const th = +sTh.value * D, d = +sD.value, a = +sA.value, al = +sAl.value * D;
+      $('o-dh-th').textContent = sTh.value + '°';
+      $('o-dh-d').textContent = f2(d) + ' m';
+      $('o-dh-a').textContent = f2(a) + ' m';
+      $('o-dh-al').textContent = sAl.value + '°';
+
+      // subtle ground grid at z = -0.55 for 3D depth reference
+      for (let g = -0.8; g <= 1.81; g += 0.4) {
+        P.line([g, -0.9, -0.55], [g, 1.3, -0.55], C('--line'), 1);
+      }
+      for (let g = -0.8; g <= 1.21; g += 0.4) {
+        P.line([-0.8, g, -0.55], [1.8, g, -0.55], C('--line'), 1);
+      }
+
+      const T0 = I4();
+      const T4 = evalAt(4, th, d, a, al);
+      const Tcur = evalAt(curU, th, d, a, al);
+
+      // Draw physical geometry: two skew joint shafts + their unique common normal
+      if (conv === 'std') {
+        const T2 = evalAt(2, th, d, a, al);
+        const T3 = evalAt(3, th, d, a, al);
+        const p2 = pos(T2), p3 = pos(T3);
+        const x1 = col(T2, 0), y3 = col(T3, 1), z1 = col(T4, 2);
+        // Shaft z_{i-1} (joint i) & Shaft z_i (joint i+1)
+        drawShaft(ctx, P, [0, 0, 0], [0, 0, 1], -0.42, max(d + 0.52, 0.9), 'zᵢ₋₁');
+        drawShaft(ctx, P, p3, z1, -0.5, 0.68, 'zᵢ');
+        // Dashed vertical reference parallel to z_{i-1} at p3 to visualize twist angle α_i
+        dashed(ctx, () => P.line(p3, add3(p3, [0, 0, 0.58]), C('--muted'), 1.5), [4, 3]);
+        // Common normal along x_i from p2 to p3
+        P.line(p2, p3, C('--c5'), 3.4);
+        drawRightAngle(P, p2, x1, [0, 0, 1]);
+        drawRightAngle(P, p3, mul3(x1, -1), z1);
+        P.text(add3(mul3(add3(p2, p3), 0.5), [0, 0, -0.14]), 'aᵢ', C('--c5'), '700 ' + mono(12));
+        // Step highlights
+        if (curU > 0.01) drawArc(ctx, P, [0, 0, 0], [1, 0, 0], [0, 1, 0], 0.36, th * min(1, curU), C('--c4s'), C('--c4'), 'θᵢ');
+        if (curU > 1.01 && abs(d) > 0.02) {
+          const pD = [0, 0, d * V4U.clamp(curU - 1, 0, 1)];
+          P.line([0, 0, 0], pD, C('--c1'), 3.6);
+          P.text([-0.15, 0, pD[2] * 0.5], 'dᵢ', C('--c1'), '700 ' + mono(12));
+        }
+        if (curU > 3.01) drawArc(ctx, P, p3, [0, 0, 1], mul3(y3, -1), 0.36, al * V4U.clamp(curU - 3, 0, 1), C('--c5s'), C('--c5'), 'αᵢ');
+      } else {
+        const T2 = evalAt(2, th, d, a, al);
+        const p2 = pos(T2), p4 = pos(T4);
+        const x2 = col(T2, 0), y2 = col(T2, 1), z1 = col(T2, 2);
+        // Shaft z_{i-1} (joint i-1) & Shaft z_i (joint i)
+        drawShaft(ctx, P, [0, 0, 0], [0, 0, 1], -0.42, 0.68, 'zᵢ₋₁');
+        drawShaft(ctx, P, p2, z1, -0.42, max(d + 0.5, 0.85), 'zᵢ');
+        // Dashed reference parallel to z_i at origin to visualize twist angle α_{i-1}
+        dashed(ctx, () => P.line([0, 0, 0], mul3(z1, 0.58), C('--muted'), 1.5), [4, 3]);
+        // Common normal along x_{i-1} from (0,0,0) to (a,0,0)
+        P.line([0, 0, 0], p2, C('--c5'), 3.4);
+        drawRightAngle(P, [0, 0, 0], [1, 0, 0], [0, 0, 1]);
+        drawRightAngle(P, p2, [-1, 0, 0], z1);
+        P.text([a * 0.5, 0, -0.14], 'aᵢ₋₁', C('--c5'), '700 ' + mono(12));
+        // Step highlights
+        if (curU > 0.01) drawArc(ctx, P, [0, 0, 0], [0, 0, 1], [0, -1, 0], 0.36, al * min(1, curU), C('--c5s'), C('--c5'), 'αᵢ₋₁');
+        if (curU > 2.01) drawArc(ctx, P, p2, x2, y2, 0.36, th * V4U.clamp(curU - 2, 0, 1), C('--c4s'), C('--c4'), 'θᵢ');
+        if (curU > 3.01 && abs(d) > 0.02) {
+          const pD = add3(p2, mul3(z1, d * V4U.clamp(curU - 3, 0, 1)));
+          P.line(p2, pD, C('--c1'), 3.6);
+          P.text(add3(mul3(add3(p2, pD), 0.5), [0.1, 0, 0]), 'dᵢ', C('--c1'), '700 ' + mono(12));
+        }
+        void p4;
+      }
+
+      // Faint reference frames {i-1} (origin) and {i} (target)
+      ctx.globalAlpha = 0.35;
+      P.frame(pos(T0), rot(T0), 0.42, 1.8);
+      if (curU < 3.98) P.frame(pos(T4), rot(T4), 0.42, 1.6);
+      ctx.globalAlpha = 1;
+      P.text([-0.14, -0.1, -0.1], '{i−1}', C('--muted'), mono(11.5));
+      P.text(add3(pos(T4), [0.06, 0.06, -0.1]), '{i}', C('--ink'), '700 ' + mono(12));
+
+      // Active moving frame
+      const oc = pos(Tcur), Rc = rot(Tcur);
+      P.frame(oc, Rc, 0.46, 3.2);
+      P.point(oc, 4.5, C('--ink'));
+      const ex = col(Tcur, 0), ey = col(Tcur, 1), ez = col(Tcur, 2);
+      P.text(add3(oc, mul3(ex, 0.5)), 'x', C('--bad'), '700 ' + mono(12));
+      P.text(add3(oc, mul3(ey, 0.5)), 'y', C('--ok'), '700 ' + mono(12));
+      P.text(add3(oc, mul3(ez, 0.5)), 'z', C('--c1'), '700 ' + mono(12));
+
+      // Readout
+      const names = conv === 'std'
+        ? ['I（起点 {i−1}）', 'Rot_z(θᵢ)', 'Rot_z(θᵢ)·Trans_z(dᵢ)', 'Rot_z(θᵢ)·Trans_z(dᵢ)·Trans_x(aᵢ)', 'Rot_z(θᵢ)·Trans_z(dᵢ)·Trans_x(aᵢ)·Rot_x(αᵢ)']
+        : ['I（起点 {i−1}）', 'Rot_x(αᵢ₋₁)', 'Rot_x(αᵢ₋₁)·Trans_x(aᵢ₋₁)', 'Rot_x(αᵢ₋₁)·Trans_x(aᵢ₋₁)·Rot_z(θᵢ)', 'Rot_x(αᵢ₋₁)·Trans_x(aᵢ₋₁)·Rot_z(θᵢ)·Trans_z(dᵢ)'];
+      const stIdx = Math.round(curU);
+      rd.innerHTML = `<span>当前变换 <b>${names[stIdx]}</b></span><span>原点 p = <b>${fv(oc)}</b> m</span><span>当前 x = <b>${fv(ex)}</b></span><span>当前 z = <b>${fv(ez)}</b></span>`;
+    });
+
+    const syncButtons = () => {
+      const labs = conv === 'std'
+        ? ['1 Rot_z(θ)', '2 Trans_z(d)', '3 Trans_x(a)', '4 Rot_x(α)']
+        : ['1 Rot_x(α)', '2 Trans_x(a)', '3 Rot_z(θ)', '4 Trans_z(d)'];
+      btns.forEach((b, i) => { b.textContent = labs[i]; });
+      cap.innerHTML = conv === 'std'
+        ? '标准 DH：起点 {i−1} 在关节 i 轴上，先绕 zᵢ₋₁ 转 θᵢ、沿 zᵢ₋₁ 滑 dᵢ 到公垂线入口，再沿公垂线 xᵢ 跨 aᵢ、绕 xᵢ 扭 αᵢ 对齐关节 i+1 的轴 zᵢ。公垂线两端小直角标示它同时垂直于两根关节轴。'
+        : '改进 DH（Craig）：起点 {i−1} 的 xᵢ₋₁ 已经是 zᵢ₋₁ 到 zᵢ 的公垂线，所以先绕 xᵢ₋₁ 扭 αᵢ₋₁、沿 xᵢ₋₁ 跨 aᵢ₋₁ 到关节 i 的轴 zᵢ，再绕 zᵢ 转 θᵢ、沿 zᵢ 滑 dᵢ 对齐下一根公垂线 xᵢ。';
+    };
+
+    const stopAnim = () => { if (anim) { anim.stop(); anim = null; $('bt-dh-play').textContent = '播放 4 步'; } };
+    const goTo = (u) => {
+      stopAnim();
+      targetU = u;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || abs(curU - u) < 1e-3) { curU = u; V.redraw(); return; }
+      const u0 = curU, dur = 0.45 * max(0.6, abs(u - u0));
+      let elapsed = 0;
+      anim = V4U.loop($('cv-dh'), (t, dt) => {
+        elapsed += dt;
+        const p = min(1, elapsed / dur), e = p * p * (3 - 2 * p);
+        curU = V4U.lerp(u0, u, e);
+        V.redraw();
+        if (p >= 1) { curU = u; stopAnim(); V.redraw(); }
+      });
+    };
+
+    const setStep = V4U.seg($('sg-dh-s'), (v) => goTo(+v));
+    V4U.seg($('sg-dh-c'), (v) => { conv = v; syncButtons(); V.redraw(); });
+    [sTh, sD, sA, sAl].forEach((s) => s.addEventListener('input', () => V.redraw()));
+    $('bt-dh-play').addEventListener('click', (e) => {
+      if (anim) { stopAnim(); return; }
+      e.target.textContent = '停止';
+      curU = 0;
+      let tAcc = 0;
+      const stepDur = 1.25; // 0.85s move + 0.40s pause per step
+      anim = V4U.loop($('cv-dh'), (t, dt) => {
+        tAcc += dt;
+        const k = Math.floor(tAcc / stepDur), rem = (tAcc - k * stepDur) / 0.85;
+        if (k >= 4) {
+          curU = 4;
+          $('sg-dh-s').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === '4' ? 'true' : 'false'));
+          stopAnim(); V.redraw(); return;
+        }
+        const p = min(1, rem), e = p * p * (3 - 2 * p);
+        curU = k + e;
+        const curStep = String(k + (p > 0.5 ? 1 : 0));
+        $('sg-dh-s').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === curStep ? 'true' : 'false'));
+        V.redraw();
+      });
+    });
+    void setStep;
+    syncButtons();
   }
 
   // ================= 4. planar FK chain (standard DH) =================
