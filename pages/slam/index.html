@@ -15,7 +15,7 @@
 <script src="../../assets/v4u.js?v=d6640e00"></script>
 <!-- /v4u:head -->
 <title>SLAM · Vis4Und</title>
-<meta name="description" content="边走边定位边建图：概率建模到非线性最小二乘、前端（特征、对极几何、PnP、三角化、直接法）、后端（因子图、BA、Schur 补）、回环与位姿图优化，以及到 2026-11 的进展。">
+<meta name="description" content="从零讲起的 SLAM：一段动画讲解视频，数轮子、看路标、弹簧、认出老地方四招，可以动手拖的图；公式、系统对照和最新进展收在进阶部分。">
 <style>
 /* KaTeX's absolutely positioned MathML escapes the scroll box unless the box is positioned */
 .tbl{position:relative}
@@ -24,6 +24,17 @@
 .sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;border:1px solid var(--line-2);margin:0 2px}
 .viz-ctrl .seg button{padding:7px 10px}
 .yr{font-family:var(--f-mono);white-space:nowrap}
+.vid video{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:10px;background:#F6F7F9}
+.chap{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.chap button{font:400 13.5px/1 var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:8px 12px;cursor:pointer}
+.chap button:hover{border-color:var(--accent);color:var(--accent)}
+.chap span{font-family:var(--f-mono);color:var(--muted);margin-right:6px}
+details.deep{border:1px solid var(--line);border-radius:10px;margin:14px 0;background:var(--bg);scroll-margin-top:16px}
+details.deep>summary{cursor:pointer;padding:13px 16px;font-family:var(--f-disp);font-size:16px;line-height:1.5}
+details.deep>summary>span{color:var(--muted);font:400 14px/1.5 var(--f-body);margin-left:10px}
+details.deep>summary:hover b{color:var(--accent)}
+details.deep[open]>summary{border-bottom:1px solid var(--line)}
+details.deep>div{padding:4px 18px 16px}
 </style>
 </head>
 <body>
@@ -34,14 +45,15 @@
 <header class="hero"><div class="wrap">
   <p class="kicker">(2) 视觉基础模型与 3D 视觉 · (ii)</p>
   <h1>SLAM</h1>
-  <p class="lede">SLAM（Simultaneous Localization and Mapping）让一个在未知环境里移动的传感器，同时估计自己走过的轨迹和环境的地图。经典做法是把它写成一个大的非线性最小二乘问题；近两年的趋势是用 3D 基础模型替换前端，后端仍是因子图。</p>
+  <p class="lede">机器人到了一个没去过的地方，没有地图，也不知道自己在哪。SLAM 让它边走边看，把这两件事一起弄清楚。这一页从零讲起，不需要基础；公式都收在折叠块里，第一遍可以跳过。</p>
   <p class="asks-h">读完能回答</p>
   <ul class="asks">
-    <li>为什么定位和建图必须一起做？只用里程计为什么会漂？</li>
-    <li>从「最大后验」怎么一步步推到 Gauss–Newton 的正规方程 $H\delta=-\mathbf{b}$？</li>
-    <li>BA 为什么能解几千个点？Schur 补消掉了什么？</li>
-    <li>回环检测之后，位姿图优化怎样把整条轨迹拉回来？</li>
-    <li>做机器人操作时什么情况下需要 SLAM？MASt3R-SLAM、VGGT-SLAM 这一类新在哪？</li>
+    <li>SLAM 在解决什么问题，为什么难？</li>
+    <li>机器人走着走着，为什么会越来越偏？</li>
+    <li>它怎么靠看到的东西，知道自己在哪？</li>
+    <li>几条线索互相矛盾，听谁的？</li>
+    <li>回到老地方时，为什么整张地图一下子就准了？</li>
+    <li>做机器人操作，什么时候会用到它？</li>
   </ul>
 </div></header>
 
@@ -49,33 +61,205 @@
 <nav class="toc" id="toc" aria-label="本页目录"></nav>
 <main>
 
-<section id="problem">
-  <h2 data-toc="问题与用途">SLAM 要解决什么</h2>
-  <p class="def"><b>SLAM</b>：给定传感器读数 $\mathbf{z}_{1:K}$（图像、深度、激光、IMU）和可能有的控制量 $\mathbf{u}_{1:T}$，同时估计传感器轨迹 $\mathbf{x}_{0:T}$ 和地图 $\mathbf{m}$。</p>
-  <p>鸡生蛋问题：知道每一帧的位姿，把观测拼起来就是地图（见 <a href="../3d-representations/#voxel">TSDF 融合</a>）；知道地图，每一帧和地图配准就得到位姿（PnP、ICP）。两者都不知道时只能一起估计。</p>
-  <ul>
-    <li><b>里程计</b>（odometry，VO / VIO / LIO）：只用相邻帧或一个滑动窗口估计相对运动。每一步的小误差会累积，轨迹<b>漂移</b>，误差随路程增长。</li>
-    <li><b>SLAM</b> = 里程计 + 全局一致的地图 + <b>回环</b>：认出「这里来过」，加一条约束把累积误差消掉。</li>
-    <li><b>重定位 / 地图上定位</b>：地图已经建好，只估计当前位姿（如扫地机、AMR 开机后在已有地图里找自己）。</li>
-  </ul>
-  <div class="tbl"><table>
-    <thead><tr><th>应用</th><th>常用配置</th><th>要的输出</th></tr></thead>
-    <tbody>
-      <tr><td>室内移动机器人 / AMR</td><td>2D 激光 + 轮速计；或 RGB-D</td><td>2D 占据栅格地图 + 实时位姿，供导航规划</td></tr>
-      <tr><td>AR / VR 头显、手机</td><td>多相机 + IMU（VIO）</td><td>低延迟 6-DoF 位姿</td></tr>
-      <tr><td>无人机</td><td>双目 / 单目 + IMU</td><td>高频位姿 + 局部障碍地图</td></tr>
-      <tr><td>自动驾驶</td><td>激光雷达 + IMU + GNSS + 相机</td><td>离线建高精地图，在线在地图上定位</td></tr>
-      <tr><td>三维重建、数字孪生</td><td>RGB-D、激光、多视角照片</td><td>稠密网格 / 点云 / 3DGS</td></tr>
-    </tbody>
-  </table></div>
-  <div class="note"><b>机器人操作什么时候需要 SLAM</b>
-    <p>固定在桌边的第三人称相机：外参做一次<a href="../camera/">手眼标定</a>就够了，不需要 SLAM。腕部相机：相机位姿 = 正运动学 × 手眼外参，也已知；要把多帧拼成地图时做的是<a href="../3d-representations/#voxel">融合</a>，不是 SLAM。</p>
-    <p>需要的场合：(1) 移动操作，底盘在房间里移动，要建图和重定位；(2) 采集设备没有运动学，比如手持夹爪 UMI（Chi et al., RSS 2024）用 GoPro 的鱼眼图像 + 内置 IMU 跑基于 ORB-SLAM3 的惯性单目 SLAM，恢复夹爪的 6-DoF 轨迹作为动作标签；(3) 从人类第一视角视频里恢复相机轨迹；(4) 机械臂运动学或外参不可靠，需要视觉闭环校正。</p>
+<section id="video">
+  <h2>先看视频</h2>
+  <p>从零开始讲，有配音和字幕。下面的正文按同样的顺序，把每一步讲细一点。</p>
+  <div class="vid"><video id="slam-video" controls preload="metadata" playsinline poster="slam-intro.jpg" src="slam-intro.mp4" aria-label="SLAM 入门讲解视频"></video></div>
+  <div class="chap" id="slam-chap" aria-label="视频章节">
+    <button type="button" data-t="0.0"><span>0:00</span>开场</button>
+    <button type="button" data-t="20.4"><span>0:20</span>两个绕在一起的问题</button>
+    <button type="button" data-t="64.1"><span>1:04</span>第一招：数轮子</button>
+    <button type="button" data-t="112.5"><span>1:52</span>第二招：看路标</button>
+    <button type="button" data-t="172.6"><span>2:52</span>第三招：弹簧</button>
+    <button type="button" data-t="228.2"><span>3:48</span>第四招：认出老地方</button>
+    <button type="button" data-t="269.4"><span>4:29</span>拼起来</button>
   </div>
 </section>
 
-<section id="sensors">
-  <h2>传感器与可观测性</h2>
+<section id="problem">
+  <h2 data-toc="要解决什么问题">SLAM 在解决什么问题</h2>
+  <p class="def"><b>SLAM</b>（Simultaneous Localization and Mapping，同时定位与建图）：机器人在没去过的地方边走边看，同时算出两样东西：<b>自己走过的路线</b>，和<b>周围的地图</b>。</p>
+  <p>举个具体的例子，让它拿着相机走 30 秒：</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>是什么</th><th>具体有多少</th></tr></thead>
+    <tbody>
+      <tr><td>输入</td><td>一段视频</td><td>每秒 30 张，共 900 张图</td></tr>
+      <tr><td>输出 1：路线</td><td>拍每张图的时候，相机在哪、朝哪</td><td>900 个<b>位姿</b>，每个 6 个数：位置 3 个，朝向 3 个</td></tr>
+      <tr><td>输出 2：地图</td><td>周围有哪些东西、在哪</td><td>最简单的地图就是一堆三维点，几千个</td></tr>
+    </tbody>
+  </table></div>
+  <p>难在两样东西互相依赖：</p>
+  <ul>
+    <li><b>有了地图，才能知道自己在哪。</b>看见右前方是沙发、左前方是电视，对照地图，就知道自己站在哪。</li>
+    <li><b>知道自己在哪，才能画地图。</b>看见左前方 2 米有张桌子，得先知道自己站在哪，才知道该画在图上的什么地方。</li>
+  </ul>
+  <p>刚开机时两样都没有。所以只能把出发点当作原点，两件事交替着做，一点点往外扩。下面四招就是具体的做法。</p>
+</section>
+
+<section id="drift">
+  <h2 data-toc="第一招：数轮子">第一招：数轮子</h2>
+  <p class="def"><b>里程计</b>（odometry）：估计每一小步走了多远、拐了多少，一步步加起来，就是走过的路线。</p>
+  <p>毛病是每一步都差一点点，而下一步又从已经差了的地方接着走，误差越积越多，这叫<b>漂移</b>（drift）。方向只歪 1°，直走 10 米就偏出 $10\times\sin 1^\circ\approx0.17$ 米。</p>
+  <figure class="viz" id="viz-drift">
+    <div class="viz-h"><b>绕屋子走一圈，它以为自己走到了哪</b><span>俯视图 · 10 × 7 m</span></div>
+    <div class="viz-stage"><canvas id="cv-drift" aria-label="俯视图：真实路线、机器人以为的路线，以及按错误路线画出的墙"></canvas></div>
+    <div class="viz-ctrl">
+      <button type="button" class="btn" id="bt-drift-go">走一圈</button>
+      <button type="button" class="btn ghost" id="bt-drift-seed">换一次运气</button>
+      <label for="sl-drift">每步歪多少 <input type="range" id="sl-drift" min="0" max="0.3" step="0.02" value="0.16"><output id="o-drift"></output></label>
+    </div>
+    <div class="viz-read" id="rd-drift"></div>
+    <ul class="chips"><li><i style="background:var(--line-2)"></i>真实的家和真实路线</li><li><i style="background:var(--c2)"></i>它以为的路线</li><li><i style="background:var(--c1)"></i>出发时看到的墙和家具</li><li><i style="background:var(--c3)"></i>回来时看到的同一片墙和家具</li></ul>
+    <figcaption>它其实回到了出发点，自己却不知道。照着这条路线画地图，同一面墙画出了两层（蓝色和绿色）。</figcaption>
+  </figure>
+  <p>不只是轮子。比较前后两张照片来估计走了多远，叫<b>视觉里程计</b>（VO）；用手机里那种测加速度和转速的芯片（IMU），叫<b>惯性里程计</b>。办法不同，都会漂。</p>
+</section>
+
+<section id="landmark">
+  <h2 data-toc="第二招：看路标">第二招：看路标</h2>
+  <p class="def"><b>路标</b>（landmark）：画面里容易认出来的点，比如桌角、画框的角。图像里的这种点也叫<b>特征点</b>。</p>
+
+  <h3>先认出同一个点：匹配</h3>
+  <p>往前走几步再拍一张，桌角还在，只是在画面里换了位置。程序把每个点周围的一小块图案变成一串数字（叫<b>描述子</b>），两张图里数字最像的两个点，就当成同一个点。</p>
+
+  <h3>知道自己在哪 → 算出路标在哪：三角化</h3>
+  <p>一张照片只能告诉你灯在<b>哪个方向</b>，不知道多远。换个地方再看一眼，两条视线的交点就是灯的位置。人用两只眼睛判断远近，也是这个道理。</p>
+  <figure class="viz" id="viz-ray">
+    <div class="viz-h"><b>同一盏灯，站在两个地方各看一眼</b><span>俯视图 · 灯在 5 m 外</span></div>
+    <div class="viz-stage"><canvas id="cv-ray" aria-label="两条视线相交，交点附近的紫色区域是灯可能在的范围"></canvas></div>
+    <div class="viz-ctrl"><label for="sl-ray">两次站的地方相隔 <input type="range" id="sl-ray" min="0.1" max="2" step="0.05" value="0.5"><output id="o-ray"></output></label></div>
+    <div class="viz-read" id="rd-ray"></div>
+    <ul class="chips"><li><i style="background:var(--c1)"></i>第一眼</li><li><i style="background:var(--c2)"></i>第二眼</li><li><i style="background:var(--c4)"></i>灯可能在的范围</li></ul>
+    <figcaption>眼睛总会看偏一点（这里假设 1°），所以视线有宽度，交出来的是一块区域。两次站得越近，视线越平行，这块区域拉得越长，灯的远近就越说不准。</figcaption>
+  </figure>
+
+  <h3>知道路标在哪 → 算出自己在哪：PnP</h3>
+  <p>先猜一个位置，算一算：站在这儿，路标该出现在画面的什么地方？和真正看到的一比，差几个像素，这个差叫<b>重投影误差</b>。挪一挪、转一转，让它越来越小，位置就找到了。</p>
+  <figure class="viz" id="viz-pnp">
+    <div class="viz-h"><b>猜一个位置，挪到全都对上</b><span>拖动蓝点改变位置，拖它前方的圆圈改变朝向</span></div>
+    <div class="viz-stage"><canvas id="cv-pnp" aria-label="俯视图中的路标、真实相机和估计相机，下方是一维图像上的观测和重投影"></canvas></div>
+    <div class="viz-ctrl">
+      <button type="button" class="btn ghost" id="bt-pnp-step">挪一小步</button>
+      <button type="button" class="btn" id="bt-pnp-run">自动对齐</button>
+      <button type="button" class="btn ghost" id="bt-pnp-reset">换个起点</button>
+    </div>
+    <div class="viz-read" id="rd-pnp"></div>
+    <ul class="chips"><li><i style="background:var(--c3)"></i>已知的路标</li><li><i style="background:var(--muted)"></i>它真正站的地方</li><li><i style="background:var(--c1)"></i>猜的位置，和按它推算的画面</li><li><i style="background:var(--c2)"></i>真正看到的画面</li><li><i style="background:var(--bad)"></i>两者的差</li></ul>
+    <figcaption>上面是俯视图，下面那条是相机拍到的画面（只画了一行像素）。橙点是路标真正出现的地方，蓝线是「如果站在蓝点，路标该出现在哪」。点「自动对齐」，程序一小步一小步地挪，红线越来越短。</figcaption>
+  </figure>
+
+  <h3>两件事轮流做</h3>
+  <p>用老路标算出自己在哪（PnP），再用自己的位置算出新路标在哪（三角化），新路标又变成下一步的老路标。地图就这样滚雪球似地长大。</p>
+  <div class="note"><b>一个相机看不出大小</b><p>房子、家具、走的距离统统放大一倍，拍出来的照片一模一样。所以只用一个普通相机，得到的地图形状是对的，但不知道一格是几米，这叫<b>尺度</b>（scale）未知。加上双目、深度相机或 IMU 才能知道。</p></div>
+</section>
+
+<section id="spring">
+  <h2 data-toc="第三招：弹簧">第三招：弹簧</h2>
+  <p>线索多了会互相矛盾。轮子说：走了 1 米，又走了 1 米，一共 2 米；回头看一眼起点，算出来只有 1.8 米。听谁的？</p>
+  <p>SLAM 的答案是都听一点：每条线索当成一根弹簧，<b>测到的长度就是弹簧放松时的长度</b>。全部连起来，松手，弹簧互相拉扯，停下来的位置就是答案。越可靠的线索，弹簧越硬。</p>
+  <figure class="viz" id="viz-spring">
+    <div class="viz-h"><b>三根弹簧，两个未知位置</b><span>单位：m</span></div>
+    <div class="viz-stage"><canvas id="cv-spring" aria-label="三根弹簧连着起点、第一步和第二步"></canvas></div>
+    <div class="viz-ctrl">
+      <button type="button" class="btn" id="bt-spring">松手</button>
+      <label for="sl-spr-m">眼睛测到的 <input type="range" id="sl-spr-m" min="1.5" max="2.3" step="0.05" value="1.8"><output id="o-spr-m"></output></label>
+      <label for="sl-spr-w">眼睛这根的硬度 <input type="range" id="sl-spr-w" min="-2" max="3" step="0.1" value="0"><output id="o-spr-w"></output></label>
+    </div>
+    <div class="viz-read" id="rd-spring"></div>
+    <ul class="chips"><li><i style="background:var(--c2)"></i>轮子的两条线索（硬度 1）</li><li><i style="background:var(--c3)"></i>眼睛的一条线索</li></ul>
+    <figcaption>松手后每一步变成 0.93 米：20 厘米的矛盾，三根弹簧各让了 6.7 厘米。把眼睛那根调硬，结果就更靠近它说的 1.8 米。</figcaption>
+  </figure>
+  <p>「停下来的位置」可以算出来：每根弹簧被拉长或压短了多少，平方，乘上硬度，全加起来，取总和最小的那组位置。这叫<b>最小二乘</b>：</p>
+  <div class="eq">$$\min_{x_1,\,x_2}\ \underbrace{(x_1-1)^2}_{\text{轮子，第 1 步}}+\underbrace{(x_2-x_1-1)^2}_{\text{轮子，第 2 步}}+w\,\underbrace{(x_2-1.8)^2}_{\text{眼睛}}$$</div>
+  <p>真实的系统里，要求的是几百个位姿和几千个路标，弹簧有上万根，做法一模一样。这张弹簧网在论文里叫<b>因子图</b>，松手这一步叫<b>图优化</b>。</p>
+  <details class="deep"><summary><b>用这个例子看懂 $H\boldsymbol\delta=-\mathbf{b}$</b><span>论文里最常见的那个公式</span></summary><div>
+    <ol class="derive">
+      <li><p>每条线索写成「现在的 − 测到的」，叫<b>残差</b>，也就是弹簧的变形量：</p>$$e_1=x_1-1,\qquad e_2=x_2-x_1-1,\qquad e_3=x_2-1.8$$</li>
+      <li><p>先猜一个答案，比如全听轮子的 $x=(1,2)$。前两根弹簧放松，第三根被拉长了 0.2 米：</p>$$\mathbf{e}=(0,\ 0,\ 0.2)$$</li>
+      <li><p>位置挪一点 $\boldsymbol\delta=(\delta_1,\delta_2)$，每个残差跟着变多少？写成一张表，叫<b>雅可比</b> $J$。第 $k$ 行第 $i$ 列：$x_i$ 加 1，$e_k$ 加多少：</p>$$J=\begin{bmatrix}1&0\\-1&1\\0&1\end{bmatrix}$$</li>
+      <li><p>挪完之后的残差是 $\mathbf{e}+J\boldsymbol\delta$。要让它的平方和最小，求导等于零：</p>$$\underbrace{J^\top J}_{H}\,\boldsymbol\delta=-\underbrace{J^\top\mathbf{e}}_{\mathbf{b}}\quad\Rightarrow\quad\begin{bmatrix}2&-1\\-1&2\end{bmatrix}\boldsymbol\delta=-\begin{bmatrix}0\\0.2\end{bmatrix}$$</li>
+      <li><p>解出来，挪过去：</p>$$\boldsymbol\delta=(-0.067,\ -0.133),\qquad x=(1,2)+\boldsymbol\delta=(0.933,\ 1.867)$$</li>
+      <li><p>真实问题里有旋转，残差和位置不是直线关系，一次挪不到位，就在新位置上重算 $\mathbf{e}$ 和 $J$，再解一次，重复几次。这就是 <b>Gauss–Newton</b>。完整推导在<a href="#map">进阶</a>里。</p></li>
+    </ol>
+  </div></details>
+</section>
+
+<section id="loop">
+  <h2 data-toc="第四招：认出老地方">第四招：认出老地方</h2>
+  <p class="def"><b>回环</b>（loop closure）：认出「这里我来过」，于是多了一条线索：现在的位置和当时的位置几乎一样。</p>
+  <p>前三招只能让误差长得慢一点。这一招不同：它是一根连着<b>现在</b>和<b>很久以前</b>的弹簧，一松手，中间整条路线都会被拉正。</p>
+  <figure class="viz" id="viz-loop">
+    <div class="viz-h"><b>加一根弹簧，整张地图合上</b><span>俯视图 · 10 × 7 m</span></div>
+    <div class="viz-stage"><canvas id="cv-loop" aria-label="回环前后的路线和地图"></canvas></div>
+    <div class="viz-ctrl">
+      <button type="button" class="btn" id="bt-loop-ok">认出起点，松手</button>
+      <button type="button" class="btn ghost" id="bt-loop-bad">认错一个地方</button>
+      <button type="button" class="btn ghost" id="bt-loop-reset">回到松手前</button>
+    </div>
+    <div class="viz-read" id="rd-loop"></div>
+    <ul class="chips"><li><i style="background:var(--line-2)"></i>真实的家</li><li><i style="background:var(--c2)"></i>它以为的路线</li><li><i style="background:var(--c1)"></i>出发时看到的墙和家具</li><li><i style="background:var(--c3)"></i>回来时看到的</li><li><i style="background:var(--c4)"></i>回环弹簧</li></ul>
+    <figcaption>松手后，两层墙重新合成一层。「认错一个地方」是把走到半路的位置错当成起点：只多了一根错的弹簧，整张地图就扭了。</figcaption>
+  </figure>
+  <p>怎么认？每张图存一份简短的「摘要」，新图来了先比摘要，挑出最像的几张，再逐个点仔细核对。核对不上就放弃：漏认一次只是少拉正一次，认错一次会毁掉整张地图。</p>
+</section>
+
+<section id="whole">
+  <h2 data-toc="拼起来">拼起来：一个完整的 SLAM</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>部件</th><th>做什么</th><th>多久一次</th><th>用到</th></tr></thead>
+    <tbody>
+      <tr><td>前端</td><td>找路标、匹配、算出当前在哪</td><td>每张图都做，每秒约 30 次</td><td>第二招</td></tr>
+      <tr><td>建图</td><td>挑出有代表性的图（<b>关键帧</b>），添新路标，松一次附近的弹簧</td><td>每秒几次</td><td>第二、三招</td></tr>
+      <tr><td>回环</td><td>看看是不是来过</td><td>每个关键帧查一次，很少查到</td><td>第四招</td></tr>
+      <tr><td>后端</td><td>认出老地方之后，所有弹簧一起松手</td><td>偶尔</td><td>第三招</td></tr>
+    </tbody>
+  </table></div>
+  <h3>论文里的词，翻译成人话</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>论文里写</th><th>意思</th></tr></thead>
+    <tbody>
+      <tr><td>位姿 pose</td><td>在哪 + 朝哪，6 个数（见<a href="../rotations/">旋转与位姿</a>）</td></tr>
+      <tr><td>轨迹 trajectory</td><td>一串位姿，就是走过的路线</td></tr>
+      <tr><td>里程计 odometry，VO / VIO / LIO</td><td>一步步累加走了多远。用相机 / 相机加 IMU / 激光加 IMU</td></tr>
+      <tr><td>漂移 drift</td><td>越走越偏</td></tr>
+      <tr><td>特征点 keypoint、描述子 descriptor</td><td>好认的点，和它的「指纹」</td></tr>
+      <tr><td>数据关联 data association</td><td>匹配：哪两个点其实是同一个点</td></tr>
+      <tr><td>三角化 triangulation</td><td>两条视线求交点，得到路标位置</td></tr>
+      <tr><td>PnP</td><td>由已知路标反推自己在哪</td></tr>
+      <tr><td>重投影误差 reprojection error</td><td>「该看到的位置」和「真看到的位置」差几个像素</td></tr>
+      <tr><td>关键帧 keyframe</td><td>留下来长期保存的那些图，其余的用完就扔</td></tr>
+      <tr><td>因子图 factor graph</td><td>弹簧网。因子 = 弹簧，变量 = 要求的位置</td></tr>
+      <tr><td>光束法平差 BA</td><td>松手，路线和路标一起动</td></tr>
+      <tr><td>位姿图优化 PGO</td><td>松手，只动路线，路标先不管，所以快</td></tr>
+      <tr><td>回环 loop closure</td><td>认出老地方</td></tr>
+      <tr><td>重定位 relocalization</td><td>地图已经有了，只问「我在哪」</td></tr>
+      <tr><td>稀疏 / 稠密地图</td><td>只存几千个路标点 / 把所有表面都存下来</td></tr>
+      <tr><td>ATE</td><td>算出来的路线和真实路线平均差多少米，论文里比的就是它</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="robot">
+  <h2 data-toc="什么时候用得到">你什么时候会用到它</h2>
+  <p>判断只看一条：<b>相机现在在哪，有没有别的办法知道？</b>有，就不需要 SLAM。</p>
+  <div class="tbl"><table>
+    <thead><tr><th>场景</th><th>要不要</th><th>为什么</th></tr></thead>
+    <tbody>
+      <tr><td>桌面机械臂 + 固定相机</td><td>不要</td><td>相机不动，<a href="../camera/">标定</a>一次就知道它在哪</td></tr>
+      <tr><td>腕部相机</td><td>不要</td><td>关节角能算出手在哪，也就知道相机在哪</td></tr>
+      <tr><td>手持夹爪采数据（UMI）</td><td>要</td><td>没有关节可读。UMI 用夹爪上的 GoPro 视频加 IMU 跑 SLAM，把夹爪轨迹恢复出来当<b>动作标签</b></td></tr>
+      <tr><td>从人的第一视角视频学动作</td><td>要</td><td>要先知道头戴相机怎么动的，才能把手的运动换算到房间里</td></tr>
+      <tr><td>移动底盘、人形机器人</td><td>要</td><td>要在房间里走，得有地图，还得知道自己在哪</td></tr>
+      <tr><td>扫地机、无人机、AR 眼镜、自动驾驶</td><td>要</td><td>同上</td></tr>
+    </tbody>
+  </table></div>
+  <p>想直接用现成的，看<a href="#systems">开源系统对照</a>。</p>
+</section>
+
+<section id="deep">
+  <h2 data-toc="进阶：公式与系统">进阶：公式、系统和最新进展</h2>
+  <p>前面的内容够你读懂论文里讲 SLAM 的段落了。要看公式、选系统或者跟进展，再展开下面的。</p>
+  <details class="deep" id="sensors"><summary><b>传感器</b><span>各测到什么、测不到什么</span></summary><div>
   <div class="tbl"><table>
     <thead><tr><th>传感器</th><th>直接测到</th><th>测不到 / 难点</th><th>典型系统</th></tr></thead>
     <tbody>
@@ -91,10 +275,8 @@
     <li><b>加 IMU 后</b>：加速度计测的是含重力的比力，重力方向使 roll、pitch 可观；加速度的米制单位使尺度可观（需要足够的加速度激励）。剩下全局位置 3 维和绕重力的 yaw 1 维不可观，所以 VINS-Mono 的回环位姿图只优化 4 个自由度（$x,y,z,\text{yaw}$）。</li>
     <li><b>IMU 预积分</b>（Forster et al., T-RO 2017）：两个关键帧之间几百个 IMU 读数先积分成一个相对运动量和它的协方差，作为一个因子；线性化点变了只做一阶修正，不用重新积分。</li>
   </ul>
-</section>
-
-<section id="map">
-  <h2 data-toc="MAP → 最小二乘">从概率到非线性最小二乘</h2>
+  </div></details>
+  <details class="deep" id="map"><summary><b>从概率到最小二乘</b><span>弹簧为什么是对的：最大后验 → Gauss–Newton</span></summary><div>
   <p class="def"><b>最大后验估计</b>（MAP）：在所有观测下，找后验概率最大的轨迹和地图。高斯噪声假设下，它等价于一个加权非线性最小二乘问题。</p>
   <table class="notation">
     <caption>记号</caption>
@@ -124,10 +306,8 @@
   </ol>
   <p>$H$ 的稀疏结构由因子图决定：$H$ 的块 $(a,b)$ 非零当且仅当变量 $a$、$b$ 出现在同一个因子里。SLAM 的每个因子只连两三个变量，所以 $H$ 极其稀疏，用稀疏 Cholesky 解（g2o、GTSAM、Ceres）。</p>
   <div class="note pit"><b>易错</b><p>一条错误的数据关联（误匹配、错误回环）的残差是几十个标准差，平方之后会主导整个代价。实际系统都给残差套<b>鲁棒核</b> $\rho(s)$（Huber、Cauchy），$s=\mathbf{e}^\top\Omega\mathbf{e}$；求解时等价于给每个因子乘一个权重 $w=\rho'(s)$，大残差的权重很小。Cauchy 核 $\rho(s)=c^2\log(1+s/c^2)$，$w=1/(1+s/c^2)$。<a href="#viz-pg">位姿图的图</a>里可以对比。</p></div>
-</section>
-
-<section id="frontend">
-  <h2 data-toc="前端：特征与几何">前端：特征、对极几何、三角化、PnP</h2>
+  </div></details>
+  <details class="deep" id="frontend"><summary><b>前端的几何</b><span>ORB、RANSAC、对极约束、三角化、PnP</span></summary><div>
   <p>前端把原始图像变成后端能用的约束：哪些像素是同一个 3D 点（数据关联），以及位姿和点的初值。</p>
   <h3>特征提取与匹配</h3>
   <ul>
@@ -167,25 +347,9 @@
   <h3>PnP：已知地图点求当前位姿</h3>
   <p class="def"><b>PnP</b>（Perspective-n-Point）：已知 $n$ 个 3D 点 $\mathbf{m}_j$ 和它们在当前图像里的像素 $\mathbf{u}_j$，求相机位姿 $T=(R,\mathbf{t})$。这是跟踪阶段每一帧要做的事。</p>
   <div class="eq">$$T^\star=\arg\min_{T}\sum_j\big\|\mathbf{u}_j-\pi\big(K(R\,\mathbf{m}_j+\mathbf{t})\big)\big\|^2,\qquad \pi([x,y,z]^\top)=[x/z,\ y/z]^\top$$</div>
-  <p>括号里的差叫<b>重投影误差</b>，单位是像素。流程：P3P（3 个点，最多 4 个解）或 EPnP 放进 RANSAC 得到初值和内点，再对所有内点用 Gauss–Newton / LM 最小化重投影误差。下图是一个平面版：相机在平面上有 $(x,y,\theta)$ 三个自由度，图像是一维的。</p>
-
-  <figure class="viz" id="viz-pnp">
-    <div class="viz-h"><b>重投影误差与 LM 迭代：平面上的 PnP</b><span>拖动蓝色相机或它前方的手柄 · 单位：m，像素</span></div>
-    <div class="viz-stage"><canvas id="cv-pnp" aria-label="俯视图中的路标、真实相机和估计相机，下方是一维图像上的观测和重投影"></canvas></div>
-    <div class="viz-ctrl">
-      <button type="button" class="btn" id="bt-pnp-step">LM 一步</button>
-      <button type="button" class="btn ghost" id="bt-pnp-run">迭代到收敛</button>
-      <button type="button" class="btn ghost" id="bt-pnp-reset">换一个初值</button>
-      <label for="sl-pnp-n">观测噪声 σ <input type="range" id="sl-pnp-n" min="0" max="6" step="0.5" value="1.5"><output id="o-pnp-n">1.5</output></label>
-    </div>
-    <div class="viz-read" id="rd-pnp"></div>
-    <ul class="chips"><li><i style="background:var(--muted)"></i>真实相机</li><li><i style="background:var(--c1)"></i>估计相机与它的重投影</li><li><i style="background:var(--c2)"></i>实测像素</li><li><i style="background:var(--bad)"></i>重投影误差</li><li><i style="background:var(--c3)"></i>地图点</li></ul>
-    <figcaption>下方的条是一维图像（0–600 px）。橙点是真实相机测到的像素（带噪声），蓝色竖线是按当前估计位姿把地图点投过去的位置，红线是两者之差。每按一次，用数值雅可比 $J$ 解 $(J^\top J+\lambda\,\mathrm{diag}(J^\top J))\boldsymbol\delta=J^\top\mathbf{r}$；代价没下降就拒绝并增大 $\lambda$。这里四个初值都能收敛到同一个位姿，残差 RMS 和观测噪声同量级。把相机拖到地图点中间，跑到它背后的点不能用（「可用观测」变少），初值差到一定程度 LM 就可能停在局部极小，所以实际系统先用 RANSAC + P3P 给初值。</figcaption>
-  </figure>
-</section>
-
-<section id="direct">
-  <h2 data-toc="直接法">直接法与特征点法</h2>
+  <p>括号里的差叫<b>重投影误差</b>，单位是像素。流程：P3P（3 个点，最多 4 个解）或 EPnP 放进 RANSAC 得到初值和内点，再对所有内点用 Gauss–Newton / LM 最小化重投影误差。<a href="#viz-pnp">第二招里的图</a>是它的平面版：相机在平面上有 $(x,y,\theta)$ 三个自由度，图像是一维的；每按一次，用数值雅可比 $J$ 解 $(J^\top J+\lambda\,\mathrm{diag}(J^\top J))\boldsymbol\delta=J^\top\mathbf{r}$，代价没下降就拒绝并增大 $\lambda$。初值差得太远会停在局部极小，所以实际系统先用 RANSAC + P3P 给初值。</p>
+  </div></details>
+  <details class="deep" id="direct"><summary><b>直接法</b><span>不找路标，直接比亮度</span></summary><div>
   <p class="def"><b>直接法</b>（LSD-SLAM、DSO、SVO 的跟踪部分）不提特征、不做匹配，直接最小化<b>光度误差</b>：把参考帧像素 $\mathbf{p}$ 按它的逆深度 $\rho_{\mathbf{p}}$ 和待估位姿 $T$ 投到当前帧，要求亮度相同。</p>
   <div class="eq">$$E_{\text{photo}}(T)=\sum_{\mathbf{p}}\rho_{\text{Huber}}\Big(I_2\big(\pi(T\,\pi^{-1}(\mathbf{p},\rho_{\mathbf{p}}))\big)-\big(a\,I_1(\mathbf{p})+b\big)\Big)$$</div>
   <p>$a,b$ 是两帧之间的仿射亮度变化（曝光），DSO 把它们和位姿、逆深度一起估计。雅可比里出现图像梯度 $\nabla I_2$，所以只有在梯度大的像素（边缘、纹理）上才有信息；这些像素可以远多于角点，弱纹理场景也能用。</p>
@@ -215,10 +379,8 @@
     <figcaption>原图上光度误差有很多局部极小：这条纹理的特征宽度 1–3 px，从 $t_0$ 出发的 Gauss–Newton 只有在 $|t_0-t^*|$ 小于约 6 px 时才收敛到真值，默认的 $t_0=-2$ 停在了别的坑里。模糊后的那层曲线变宽变平滑，收敛域变大但最小值不尖；「由粗到细」先在 σ=12 上迭代，再逐层用上一层的结果做初值。把曝光变化调大：只估 $t$ 时最小值不再为 0，估计也会偏；同时估 $a,b$ 才对得上。</figcaption>
   </figure>
   <p>学习式前端（DROID-SLAM、DPVO）介于两者之间：网络预测稠密或成块的光流作为「对应关系」，再交给一个可微的 BA 层，把光流换成位姿和深度。</p>
-</section>
-
-<section id="backend">
-  <h2 data-toc="后端：因子图与 BA">后端：滤波、因子图与 BA</h2>
+  </div></details>
+  <details class="deep" id="backend"><summary><b>后端与 BA</b><span>几千个点为什么能实时解：Schur 补</span></summary><div>
   <h3>滤波还是优化</h3>
   <ul>
     <li><b>EKF-SLAM</b>（MonoSLAM 2007）：状态 = 当前位姿 + 全部路标，维护均值和一个满的协方差矩阵。$n$ 个路标时存储和每次更新都是 $O(n^2)$；每个观测只在当时的估计处线性化一次，误差被「冻」进协方差，不能再纠正。</li>
@@ -263,10 +425,8 @@
     <ul class="chips"><li><i style="background:var(--c1)"></i>相机相关块（$A_{ij}$、$B$）</li><li><i style="background:var(--c3)"></i>点相关块（$P_{ij}$、$C$）</li><li><i style="background:var(--c2)"></i>相机–点耦合 $E$</li><li><i style="background:var(--c4)"></i>Schur 补 $S$</li><li><i style="background:var(--ink)"></i>选中的观测</li></ul>
     <figcaption>点沿一条走廊排开，相邻的几个相机能看到同一个点。$J$ 每两行一个观测，只有两个非零块；$H$ 的右下角 $C$ 永远是块对角，所以能便宜地消掉；$S$ 只在「共视」的相机之间非零。把「每个点被几个相机看到」调到最大，$S$ 变成满的，但仍只有 $6n_c$ 维。选中的观测在 $H$ 里贡献了 $B_{ii}$、$C_{jj}$ 和 $E_{ij}$ 三块。</figcaption>
   </figure>
-</section>
-
-<section id="loop">
-  <h2 data-toc="回环与位姿图">回环检测与位姿图优化</h2>
+  </div></details>
+  <details class="deep" id="posegraph"><summary><b>回环与位姿图</b><span>词袋检索、位姿图优化、稀疏结构</span></summary><div>
   <h3>回环检测（place recognition）</h3>
   <ul>
     <li><b>词袋</b>（Bag of Words）：离线把大量描述子分层 k-means 聚类成一棵词汇树；一张图的每个描述子沿树走到一个叶子（视觉单词），图像表示成 tf-idf 加权的单词直方图。倒排索引只比较共享单词的历史关键帧。DBoW2（Gálvez-López &amp; Tardós, T-RO 2012）针对二进制描述子，ORB-SLAM 和 VINS-Mono 都用它。</li>
@@ -307,10 +467,8 @@
     <ul class="chips"><li><i style="background:var(--ink-2)"></i>位姿变量</li><li><i style="background:var(--c2)"></i>里程计因子</li><li><i style="background:var(--c5)"></i>回环因子</li><li><i style="background:var(--c6)"></i>先验因子（固定第一帧）</li><li><i style="background:var(--c4)"></i>消元产生的填充</li></ul>
     <figcaption>矩阵里每格是一个 $3\times3$ 块。里程计因子只连相邻两帧，在 $H$ 上是三对角带；每条回环因子在远离对角线的位置加一对对称块。按时间顺序做 Cholesky 时，回环会在 $L$ 里产生一整片填充；实际求解器（g2o、GTSAM）先用 COLAMD 一类的排序减少填充，iSAM2 用 Bayes 树做增量更新。</figcaption>
   </figure>
-</section>
-
-<section id="history">
-  <h2 data-toc="里程碑">里程碑</h2>
+  </div></details>
+  <details class="deep" id="history"><summary><b>里程碑</b><span>2007–2025</span></summary><div>
   <div class="tbl wide"><table>
     <thead><tr><th>年份</th><th>系统</th><th>发表</th><th>传感器</th><th>带来了什么</th></tr></thead>
     <tbody>
@@ -342,10 +500,8 @@
       <tr><td class="yr">2025</td><td>VGGT-SLAM</td><td>NeurIPS 2025</td><td>单目（未标定）</td><td>VGGT 子图在 SL(4) 上对齐</td></tr>
     </tbody>
   </table></div>
-</section>
-
-<section id="recent">
-  <h2 data-toc="近年进展">近年进展（截至 2026-11）</h2>
+  </div></details>
+  <details class="deep" id="recent"><summary><b>近年进展</b><span>用 3D 基础模型做前端，截至 2026-11</span></summary><div>
   <p>2025 年以后视觉 SLAM 的主线：前端不再自己学特征或光流，而是直接调用一个预训练的前馈 3D 重建模型（DUSt3R / MASt3R / VGGT 一系，见 <a href="../3d-foundation-models/">3D 基础模型</a>），它一次输出几帧的点图和相对位姿；论文的贡献集中在后端：用什么变换群对齐子图、怎样做回环检索和验证、怎样接 IMU 拿到度量尺度。</p>
   <div class="tbl wide"><table>
     <thead><tr><th>工作</th><th>发表</th><th>做法</th></tr></thead>
@@ -364,10 +520,8 @@
   </table></div>
   <p>2026 年下半年 arXiv 上还有一批预印本，比如把 IMU 因子图接到基础模型 SLAM 上恢复度量尺度的 FoundationVIO（arXiv:2610.14951），以及声称能在单张消费级显卡上跑上万帧、公里级序列的 AMB3R-SLAM（arXiv:2609.19518），截至 2026-11 还没有正式发表。</p>
   <div class="note"><b>对机器人学习的意义</b><p>这一类系统只要 RGB 视频、不要求标定，就能给出相机轨迹和稠密几何，适合从手持采集或第一视角视频里恢复轨迹和场景。但它们给的尺度通常不是米制（除非接 IMU、深度或度量尺度头），速度在高端 GPU 上约每秒几帧到十几帧，部署前要确认尺度和延迟是否满足需求。</p></div>
-</section>
-
-<section id="systems">
-  <h2 data-toc="开源系统对照">开源系统对照</h2>
+  </div></details>
+  <details class="deep" id="systems"><summary><b>开源系统对照</b><span>传感器、速度、许可证</span></summary><div>
   <div class="tbl wide"><table>
     <thead><tr><th>系统</th><th>传感器</th><th>地图</th><th>实时性（论文声称）</th><th>回环</th><th>许可证</th></tr></thead>
     <tbody>
@@ -386,10 +540,8 @@
     </tbody>
   </table></div>
   <p>表中速度来自各自论文、各自硬件，不能直接横比：同一个 MASt3R-SLAM，在原文的 4090 上约 15 FPS，在 VGGT-SLAM 2.0 论文的 3090 上测得 7.2 FPS。</p>
-</section>
-
-<section id="quiz">
-  <h2>自测</h2>
+  </div></details>
+  <details class="deep" id="quiz-deep"><summary><b>进阶自测</b><span>7 题</span></summary><div>
   <details class="q"><summary>只用单目相机跑了一圈回到起点，回环时为什么要在 Sim(3) 而不是 SE(3) 上优化？</summary><div><p>单目的尺度不可观，一圈下来不仅位置和朝向漂了，尺度也漂了。SE(3) 位姿图只能修正 6 个自由度，Sim(3) 多一个尺度，才能把首尾的尺度差也摊开。</p></div></details>
   <details class="q"><summary>BA 有 10 个关键帧、2000 个点，正规方程多少维？Schur 补之后多少维？</summary><div><p>$6\times10+3\times2000=6060$ 维；消掉点之后只剩相机，60 维。点的块 $C$ 是块对角，求逆是线性代价。</p></div></details>
   <details class="q"><summary>为什么一条错误回环比漏掉一条正确回环更危险？鲁棒核怎样缓解？</summary><div><p>漏掉回环只是少消一点漂移；错误回环是一个几十个标准差的约束，平方损失下它会把整张地图拉歪。鲁棒核让大残差的权重变成 $w=\rho'(s)$，Cauchy 核下约为 $c^2/s$，错误边的影响随残差增大而减小。但它不能代替几何验证。</p></div></details>
@@ -397,11 +549,29 @@
   <details class="q"><summary>EKF-SLAM 地图里有 $n$ 个路标，每次观测更新的代价是多少？为什么后来主流转向了优化？</summary><div><p>协方差是 $(3+3n)$ 维的满矩阵，存储和更新都是 $O(n^2)$；而且每个观测只在当时的估计处线性化一次。关键帧 BA 能反复重新线性化，并能用更多特征，同样算力下精度更高（Strasdat et al., 2010）。</p></div></details>
   <details class="q"><summary>VIO 里哪些自由度不可观？</summary><div><p>全局位置 3 个和绕重力轴的 yaw 1 个。重力让 roll、pitch 可观，加速度计让尺度可观（要有足够激励）。所以 VINS-Mono 的回环位姿图是 4 自由度的。</p></div></details>
   <details class="q"><summary>直接法为什么要用图像金字塔？</summary><div><p>光度误差的线性化只在一两个像素范围内有效，原图上代价函数有很多局部极小。模糊、降采样后代价变平滑、收敛域变大，先在粗层得到近似解，再逐层细化。</p></div></details>
-  <details class="q"><summary>桌面操作，一个固定相机 + 一个腕部相机，需要跑 SLAM 吗？</summary><div><p>一般不需要：固定相机的外参由手眼标定给出，腕部相机的位姿由正运动学和手眼外参给出。需要 SLAM 的是位姿未知的情况：移动底盘、手持采集设备（如 UMI）、第一视角视频，或运动学 / 标定不可靠时。</p></div></details>
+  </div></details>
+</section>
+
+<section id="quiz">
+  <h2>自测</h2>
+  <details class="q"><summary>SLAM 的输入和输出各是什么？</summary><div><p>输入是边走边拍的一段视频（也可以是深度、激光等）。输出是两样：每一刻相机在哪、朝哪（路线），和周围东西的位置（地图）。</p></div></details>
+  <details class="q"><summary>一台只会数轮子的机器人绕一圈回到起点，它知道自己回来了吗？</summary><div><p>不知道。每一步的误差都攒着，它会以为自己在离起点一段距离的地方。要靠认出「这里来过」才能发现。</p></div></details>
+  <details class="q"><summary>地图上已经有桌角的位置，画面里也看到了桌角，能算出什么？反过来，知道自己两次站在哪、两次都看到同一个桌角，又能算出什么？</summary><div><p>前者算出自己在哪，叫 PnP（一个点不够，通常要好几个）。后者算出桌角在哪，叫三角化。</p></div></details>
+  <details class="q"><summary>轮子说走了 1 米，眼睛说走了 0.9 米，眼睛那根弹簧的硬度是轮子的 4 倍。松手后停在哪？</summary><div><p>0.92 米。两根弹簧按硬度加权平均：$(1\times1+4\times0.9)/5=0.92$，更靠近更可靠的那个。</p></div></details>
+  <details class="q"><summary>为什么认错一个地方，比漏认一个地方更糟？</summary><div><p>漏认只是少拉正一次，地图还是原来的样子。认错等于加了一根把两个不相干的地方拽到一起的弹簧，整张地图都会被扯歪。</p></div></details>
+  <details class="q"><summary>用普通手机拍一段视频跑 SLAM，能直接从地图上量出桌子有几米宽吗？</summary><div><p>只用画面不能：房间放大一倍、走的距离也放大一倍，拍出来一模一样，所以只知道形状，不知道尺度。把手机的 IMU 也用上，或者照片里有已知大小的东西，才行。</p></div></details>
+  <details class="q"><summary>桌面机械臂，一个固定相机加一个腕部相机，要跑 SLAM 吗？</summary><div><p>一般不要。固定相机标定一次就知道在哪，腕部相机的位置由关节角算出来。需要 SLAM 的是没有别的办法知道相机在哪的情况：移动底盘、手持采集设备、第一视角视频。</p></div></details>
 </section>
 
 <section id="refs">
   <h2>延伸阅读</h2>
+  <p>想系统学，从这三样里挑一样：</p>
+  <ol class="refs">
+    <li><b>高翔、张涛，《视觉 SLAM 十四讲：从理论到实践》（第 2 版）</b>：中文入门首选，每章都有能跑的代码。<a href="https://github.com/gaoxiang12/slambook2">代码</a></li>
+    <li><b>Cyrill Stachniss，Graph-based SLAM using Pose Graphs</b>：一节课讲清楚第三、四招。<a href="https://www.youtube.com/watch?v=uHbRKvD8TWg">YouTube</a></li>
+    <li><b>SLAM Handbook</b>：领域里的研究者合写的新教材，免费，适合当工具书查。<a href="https://github.com/SLAM-Handbook-contributors/slam-handbook-public-release">GitHub</a></li>
+  </ol>
+  <details class="deep"><summary><b>论文清单</b><span>31 篇</span></summary><div>
   <ol class="refs">
     <li><b>Cadena et al., Past, Present, and Future of Simultaneous Localization and Mapping: Toward the Robust-Perception Age</b>, T-RO 2016. <a href="https://arxiv.org/abs/1606.05830">arXiv:1606.05830</a></li>
     <li><b>Grisetti, Kümmerle, Stachniss, Burgard, A Tutorial on Graph-Based SLAM</b>, IEEE ITS Magazine 2010.</li>
@@ -435,6 +605,7 @@
     <li><b>Yuan et al., SLAM-Former: Putting SLAM into One Transformer</b>, ECCV 2026. <a href="https://arxiv.org/abs/2509.16909">arXiv:2509.16909</a></li>
     <li><b>Chi et al., Universal Manipulation Interface: In-The-Wild Robot Teaching Without In-The-Wild Robots</b>, RSS 2024. <a href="https://arxiv.org/abs/2402.10329">arXiv:2402.10329</a></li>
   </ol>
+  </div></details>
 </section>
 
 </main>
@@ -556,6 +727,139 @@ V4U.ready(() => {
     return { wrap, rng, gauss, rel, compose, groundTruth, makeProblem, errJ, sOf, cost, gnStep, ate };
   })();
   const rng = PG.rng, gauss = PG.gauss;
+
+  /* =====================================================================
+     A small apartment shared by the beginner figures: one lap, noisy odometry, range scans.
+     Same simulation as the video. Least squares reuses PG.gnStep.
+     ===================================================================== */
+  const APT = (() => {
+    const { rng, gauss, rel, compose, wrap, cost, gnStep } = PG;
+    const box = (x0, x1, y0, y1) => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+    const CORE = [3.7, 6.3, 2.7, 4.3], PARTS = [[0, 3.5, 1.1, 3.5], [8.9, 3.5, 10, 3.5], [5, 6.2, 5, 7]];
+    const FURN = [[3.3, 5.3, 0.12, 0.92], [6.3, 6.6, 0.25, 0.55], [0.35, 0.85, 0.35, 0.85], [0.35, 1.15, 1.6, 2.5], [8.75, 9.7, 1.9, 3.1], [8.2, 9.9, 4.5, 6.6], [5.5, 7.3, 6.65, 6.95], [2.5, 4.3, 6.35, 6.95], [0.08, 0.7, 4.3, 5.9], [4.1, 5.9, 2.4, 2.7]];
+    const SEGS = [...box(0, 10, 0, 7), ...box(...CORE), ...PARTS, ...FURN.flatMap((f) => box(...f))];
+    const cast = (x, y, a, max) => {
+      const dx = Math.cos(a), dy = Math.sin(a); let best = max;
+      for (const [x0, y0, x1, y1] of SEGS) {
+        const ex = x1 - x0, ey = y1 - y0, den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue;
+        const t = ((x0 - x) * ey - (y0 - y) * ex) / den, u = ((x0 - x) * dy - (y0 - y) * dx) / den;
+        if (t > 1e-6 && u >= 0 && u <= 1 && t < best) best = t;
+      }
+      return best;
+    };
+    const R = 0.9, q = Math.PI * R / 2, path = [[0, 3.9, 3, 1.4, 0], [1, q, 6.9, 2.3, -Math.PI / 2], [0, 2.4, 7.8, 2.3, Math.PI / 2], [1, q, 6.9, 4.7, 0], [0, 3.8, 6.9, 5.6, Math.PI], [1, q, 3.1, 4.7, Math.PI / 2], [0, 2.4, 2.2, 4.7, -Math.PI / 2], [1, q, 3.1, 2.3, Math.PI], [0, 9, 3.1, 1.4, 0]];
+    const at = (s) => { for (const [arc, len, a, b, th] of path) { if (s <= len || len === 9) { if (!arc) return [a + s * Math.cos(th), b + s * Math.sin(th), th]; const g = th + s / R; return [a + R * Math.cos(g), b + R * Math.sin(g), wrap(g + Math.PI / 2)]; } s -= len; } };
+    const DS = 0.15, N = 123, GT = [...Array(N)].map((_, i) => at(i * DS)), SCANS = [];
+    for (let i = 0; i < N; i += 2) { const p = GT[i], pts = []; for (let k = 0; k < 51; k++) { const a = (-50 + 2 * k) * Math.PI / 180, d = cast(p[0], p[1], p[2] + a, 5); if (d < 5) pts.push([d * Math.cos(a), d * Math.sin(a)]); } SCANS.push({ i, pts }); }
+    const drive = (seed, biasDeg) => {
+      const r = rng(seed), b = biasDeg * Math.PI / 180, st = 0.006, sth = Math.max(1e-4, 2.5 * b), odo = [GT[0].slice()], edges = [];
+      for (let i = 0; i + 1 < N; i++) {
+        const d = rel(GT[i], GT[i + 1]), g = [gauss(r), gauss(r), gauss(r)], z = biasDeg ? [d[0] * 1.01 + st * g[0], d[1] + st * g[1], wrap(d[2] + b + sth * g[2])] : d.slice();
+        edges.push({ i, j: i + 1, z, info: [1 / (4 * st * st), 1 / (4 * st * st), 1 / (sth * sth + b * b + 1e-7)] }); odo.push(compose(odo[i], z));
+      }
+      return { odo, edges };
+    };
+    const info = [2500, 2500, 1 / (0.4 * Math.PI / 180) ** 2];
+    const loops = []; for (let j = N - 4; j < N; j++) { let bi = 0, bd = 9; for (let i = 0; i < 12; i++) { const d = Math.hypot(GT[i][0] - GT[j][0], GT[i][1] - GT[j][1]); if (d < bd) { bd = d; bi = i; } } loops.push({ i: bi, j, z: rel(GT[bi], GT[j]), info }); }
+    const bad = { i: 8, j: 69, z: [0.2, 0, 0.3], info };
+    const solve = (x, edges) => { let c = cost(x, edges); for (let k = 0; k < 20; k++) { const y = gnStep(x, edges); let a = 1, z = y, cz = cost(z, edges); while (cz > c && a > 1e-3) { a /= 2; z = mix(x, y, a); cz = cost(z, edges); } if (cz > c) break; x = z; const done = c - cz < 1e-7 * c; c = cz; if (done) break; } return x; };
+    const mix = (a, b, t) => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * t, p[1] + (b[i][1] - p[1]) * t, wrap(p[2] + wrap(b[i][2] - p[2]) * t)]);
+    const poseAt = (x, f) => { const i = V4U.clamp(Math.floor(f), 0, N - 2), t = Math.min(1, f - i); return mix([x[i]], [x[i + 1]], t)[0]; };
+    const height = (w) => Math.round(Math.min(560, Math.max(250, w * 0.74)));
+    // draw the true home faintly, then the robot's map built from poses x, up to pose index f
+    const draw = (ctx, w, h, x, f, o = {}) => {
+      const B = { x0: -0.9, x1: 11.1, y0: -1.9, y1: 7.9 }, S = Math.min(w / (B.x1 - B.x0), h / (B.y1 - B.y0)), ox = (w - S * (B.x1 - B.x0)) / 2, oy = (h - S * (B.y1 - B.y0)) / 2, X = (p) => [ox + (p[0] - B.x0) * S, oy + (B.y1 - p[1]) * S];
+      const rect = (r, fill, stroke) => { const a = X([r[0], r[3]]), rw = (r[1] - r[0]) * S, rh = (r[3] - r[2]) * S; if (fill) { ctx.fillStyle = fill; ctx.fillRect(a[0], a[1], rw, rh); } if (stroke) ctx.strokeRect(a[0], a[1], rw, rh); };
+      ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 2; ctx.setLineDash([]); FURN.forEach((r) => rect(r, C('--surface-2'))); rect(CORE, C('--surface-2'), true); rect([0, 10, 0, 7], null, true); PARTS.forEach((s) => { ctx.beginPath(); ctx.moveTo(...X([s[0], s[1]])); ctx.lineTo(...X([s[2], s[3]])); ctx.stroke(); });
+      const line = (pts, n, last, col, lw, dash) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(...X(pts[0])); for (let i = 1; i <= n; i++) ctx.lineTo(...X(pts[i])); ctx.lineTo(...X(last)); ctx.stroke(); ctx.setLineDash([]); };
+      const n = Math.min(N - 1, Math.floor(f)), sz = Math.max(2, S * 0.065);
+      for (const s of SCANS) { if (s.i > f) break; const late = s.i >= N - 14; ctx.fillStyle = s.i < 24 ? C('--c1') : late ? C('--c3') : C('--muted'); ctx.globalAlpha = s.i < 24 || late ? 0.85 : 0.45; const p = x[s.i], c = Math.cos(p[2]), sn = Math.sin(p[2]); for (const k of s.pts) { const [a, b] = X([p[0] + c * k[0] - sn * k[1], p[1] + sn * k[0] + c * k[1]]); ctx.fillRect(a - sz / 2, b - sz / 2, sz, sz); } }
+      ctx.globalAlpha = 1; line(GT, N - 1, GT[N - 1], C('--line-2'), 1.5, [5, 5]);
+      const pe = poseAt(x, f); line(x, n, pe, C('--c2'), 2.6);
+      (o.springs || []).forEach(([i, j, col]) => { const a = X(x[i]), b = X(x[j]), L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 6) return; coil(ctx, a[0], a[1], b[0], b[1], col, 3, 5, Math.max(4, Math.round(L / 14))); });
+      const st = X(x[0]), e = X(pe); ctx.strokeStyle = C('--ink'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(st[0], st[1], 8, 0, 7); ctx.stroke();
+      ctx.fillStyle = C('--ink'); ctx.font = '13px ' + C('--f-body'); ctx.textAlign = 'right'; ctx.fillText('起点', st[0] - 12, st[1] - 8); ctx.textAlign = 'left';
+      ctx.fillStyle = C('--c2'); ctx.beginPath(); ctx.arc(e[0], e[1], 8, 0, 7); ctx.fill(); ctx.strokeStyle = C('--surface'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] + 8 * Math.cos(pe[2]), e[1] - 8 * Math.sin(pe[2])); ctx.stroke();
+    };
+    const gap = (x, f) => { const a = poseAt(x, f), b = poseAt(GT, f); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    return { N, DS, GT, drive, loops, bad, solve, mix, draw, height, gap };
+  })();
+  function coil(ctx, x0, y0, x1, y1, col, lw, amp, n) {
+    const L = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / L, uy = (y1 - y0) / L, ld = Math.min(12, L * 0.2);
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + ux * ld, y0 + uy * ld);
+    for (let k = 0; k < 2 * n; k++) { const s = ld + (L - 2 * ld) * (k + 0.5) / (2 * n), a = k % 2 ? -amp : amp; ctx.lineTo(x0 + ux * s - uy * a, y0 + uy * s + ux * a); }
+    ctx.lineTo(x1 - ux * ld, y1 - uy * ld); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  const release = (t) => (t <= 0 ? 0 : 1 - Math.exp(-2.6 * t) * Math.cos(6.5 * t)); // damped spring, 0 -> 1
+  // run fn(elapsed seconds) until it returns true; a new run cancels the old one
+  const runner = () => { let id = 0; return { go(fn) { cancelAnimationFrame(id); if (reduced) { fn(1e3); return; } const t0 = performance.now(), step = (now) => { if (!fn((now - t0) / 1000)) id = requestAnimationFrame(step); }; id = requestAnimationFrame(step); }, stop() { cancelAnimationFrame(id); } }; };
+
+  /* ---- drift ---- */
+  (function () {
+    const cv = $('cv-drift'), rd = $('rd-drift'), sl = $('sl-drift'), run = runner(); let seed = 1, d, f = APT.N - 1;
+    const paint = V4U.canvas(cv, APT.height, (ctx, w, h) => { if (!d) d = APT.drive(seed, +sl.value); $('o-drift').textContent = (+sl.value).toFixed(2) + '°'; APT.draw(ctx, w, h, d.odo, f); rd.innerHTML = `<span>走了 <b>${fmt(f * APT.DS, 1)}</b> 米</span><span>它以为的位置和真实位置差 <b>${fmt(APT.gap(d.odo, f))}</b> 米</span>`; });
+    const make = () => { run.stop(); d = APT.drive(seed, +sl.value); f = APT.N - 1; paint(); };
+    sl.addEventListener('input', make); $('bt-drift-seed').addEventListener('click', () => { seed++; make(); });
+    $('bt-drift-go').addEventListener('click', () => run.go((t) => { f = Math.min(APT.N - 1, t * 20); paint(); return f >= APT.N - 1; }));
+  })();
+
+  /* ---- two sight lines ---- */
+  (function () {
+    const cv = $('cv-ray'), rd = $('rd-ray'), sl = $('sl-ray'), Z = 5, E = Math.PI / 180;
+    const paint = V4U.canvas(cv, (w) => Math.round(Math.min(230, Math.max(150, w * 0.27))), (ctx, w, h) => {
+      const b = +sl.value, S = Math.min(w / 10.4, h / 2.7), x0 = 0.5 * S, yc = h / 2, X = (p) => [x0 + p[0] * S, yc - p[1] * S]; $('o-ray').textContent = fmt(b) + ' m';
+      const cams = [[0, b / 2], [0, -b / 2]], cols = ['--c1', '--c2'], far = 14;
+      const wedge = (c) => { const a = Math.atan2(-c[1], Z); ctx.beginPath(); ctx.moveTo(...X(c)); for (const s of [-1, 1]) ctx.lineTo(...X([far, c[1] + far * Math.tan(a + s * E)])); ctx.closePath(); };
+      cams.forEach((c, k) => { wedge(c); ctx.fillStyle = C(cols[k]); ctx.globalAlpha = 0.14; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = C(cols[k]); ctx.lineWidth = 2; const a = Math.atan2(-c[1], Z); ctx.beginPath(); ctx.moveTo(...X(c)); ctx.lineTo(...X([far, c[1] + far * Math.tan(a)])); ctx.stroke(); });
+      ctx.save(); wedge(cams[0]); ctx.clip(); wedge(cams[1]); ctx.fillStyle = C('--c4'); ctx.globalAlpha = 0.75; ctx.fill(); ctx.restore();
+      cams.forEach((c, k) => { const [a, y] = X(c); ctx.fillStyle = C(cols[k]); ctx.beginPath(); ctx.arc(a, y, 9, 0, 7); ctx.fill(); });
+      const L = X([Z, 0]); ctx.fillStyle = C('--c5'); ctx.strokeStyle = C('--surface'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(L[0], L[1], 8, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = C('--ink'); ctx.font = '14px ' + C('--f-body'); ctx.textAlign = 'center'; ctx.fillText('灯', L[0], L[1] - 18); ctx.textAlign = 'left';
+      const a = Math.atan2(b / 2, Z), near = b / 2 / Math.tan(a + E), fr = a > E + 1e-4 ? b / 2 / Math.tan(a - E) : Infinity;
+      rd.innerHTML = `<span>算出来灯在 <b>${fmt(near, 1)}</b> 到 <b>${fr > 99 ? '无穷远' : fmt(fr, 1)}</b>${fr > 99 ? '' : ' 米'}之间（真实 5 米）</span>`;
+    });
+    sl.addEventListener('input', paint);
+  })();
+
+  /* ---- three springs ---- */
+  (function () {
+    const cv = $('cv-spring'), rd = $('rd-spring'), sm = $('sl-spr-m'), sw = $('sl-spr-w'), bt = $('bt-spring'), run = runner(); let z = 0, on = false;
+    const paint = V4U.canvas(cv, (w) => (w < 480 ? 230 : 260), (ctx, w, h) => {
+      const m = +sm.value, k = 2 ** +sw.value, a = (1 + k * m) / (1 + 2 * k), x1 = 1 + (a - 1) * z, x2 = 2 + (2 * a - 2) * z, pad = 34, PX = (w - 2 * pad) / 2.35, X = (v) => pad + v * PX, y1 = 78, y2 = 158, o = C('--c2'), gcol = C('--c3'), ink = C('--ink'), amp = 9;
+      $('o-spr-m').textContent = fmt(m) + ' m'; $('o-spr-w').textContent = fmt(k, k < 1 ? 2 : 1);
+      ctx.font = '14px ' + C('--f-body'); ctx.textAlign = 'center';
+      ctx.strokeStyle = C('--line-2'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(0), h - 34); ctx.lineTo(X(2.3), h - 34); for (let v = 0; v <= 2; v += 0.5) { ctx.moveTo(X(v), h - 39); ctx.lineTo(X(v), h - 29); } ctx.stroke(); ctx.fillStyle = C('--muted'); for (let v = 0; v <= 2; v += 1) ctx.fillText(v + ' m', X(v), h - 10);
+      const gEnd = on ? x2 : m;
+      if (on) { ctx.strokeStyle = C('--ink-2'); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(0), y1); ctx.lineTo(X(0), y2); ctx.moveTo(X(x2), y1); ctx.lineTo(X(x2), y2); ctx.stroke(); }
+      coil(ctx, X(0), y1, X(x1), y1, o, 3, amp, 8); coil(ctx, X(x1), y1, X(x2), y1, o, 3, amp, 8); coil(ctx, X(0), y2, X(gEnd), y2, gcol, 1.6 + 1.4 * Math.max(0, Math.min(3, Math.log2(k) + 1.2)), amp, 14);
+      if (!on) { ctx.strokeStyle = C('--bad'); ctx.lineWidth = 2; ctx.setLineDash([5, 5]); for (const v of [m, 2]) { ctx.beginPath(); ctx.moveTo(X(v), y1 + 16); ctx.lineTo(X(v), y2 - 16); ctx.stroke(); } ctx.setLineDash([]); ctx.fillStyle = C('--bad'); ctx.textAlign = 'right'; ctx.fillText(`差 ${Math.round(Math.abs(2 - m) * 100)} 厘米`, X(Math.min(m, 2)) - 8, (y1 + y2) / 2 + 5); ctx.textAlign = 'center'; }
+      ctx.fillStyle = o; ctx.fillText(on ? fmt(x1) + ' m' : '轮子：1 m', X(x1 / 2), y1 - 24); ctx.fillText(on ? fmt(x2 - x1) + ' m' : '轮子：1 m', X((x1 + x2) / 2), y1 - 24); ctx.fillStyle = gcol; ctx.fillText(on ? fmt(x2) + ' m' : `眼睛：${fmt(m)} m`, X(gEnd / 2), y2 + 30);
+      [[0, '起点'], [x1, '第 1 步'], [x2, '第 2 步']].forEach(([v, s]) => { ctx.fillStyle = C('--ink-2'); ctx.beginPath(); ctx.arc(X(v), y1, 10, 0, 7); ctx.fill(); ctx.fillStyle = ink; ctx.fillText(s, X(v), y1 - 24); }); ctx.textAlign = 'left';
+      const e = [x1 - 1, x2 - x1 - 1, x2 - m], tot = e[0] ** 2 + e[1] ** 2 + k * e[2] ** 2, cm = (v) => (v > 0.0005 ? '拉长 ' : v < -0.0005 ? '压短 ' : '') + fmt(Math.abs(v) * 100, 1) + ' 厘米';
+      rd.innerHTML = on ? `<span>第 1 步 <b>${fmt(x1, 3)}</b> m</span><span>第 2 步 <b>${fmt(x2, 3)}</b> m</span><span>轮子两根：各<b>${cm(e[0])}</b></span><span>眼睛那根：<b>${cm(e[2])}</b></span>` : `<span>还没松手：轮子说一共 2 m，眼睛说 ${fmt(m)} m</span>`;
+    });
+    bt.addEventListener('click', () => { if (on) { run.stop(); on = false; z = 0; bt.textContent = '松手'; paint(); return; } on = true; bt.textContent = '回到松手前'; run.go((t) => { z = t > 3 ? 1 : release(t); paint(); return t > 3; }); });
+    [sm, sw].forEach((q) => q.addEventListener('input', () => { if (on) { run.stop(); z = 1; } paint(); }));
+  })();
+
+  /* ---- loop closure ---- */
+  (function () {
+    const cv = $('cv-loop'), rd = $('rd-loop'), run = runner(), d = APT.drive(1, 0.16); let x = d.odo, mode = 'before', opt = null, wrong = null;
+    const ate = (p) => Math.sqrt(p.reduce((s, q, i) => s + (q[0] - APT.GT[i][0]) ** 2 + (q[1] - APT.GT[i][1]) ** 2, 0) / APT.N);
+    const paint = V4U.canvas(cv, APT.height, (ctx, w, h) => { APT.draw(ctx, w, h, x, APT.N - 1, { springs: [[APT.loops[3].i, APT.N - 1, C('--c4')]].concat(mode === 'bad' ? [[APT.bad.i, APT.bad.j, C('--bad')]] : []) }); rd.innerHTML = `<span>${{ before: '松手前', ok: '认出起点之后', bad: '认错之后' }[mode]}</span><span>整条路线平均偏差 <b>${fmt(ate(x))}</b> 米</span>`; });
+    const to = (target, m) => { const from = x; mode = m; run.go((t) => { const s = t > 3 ? 1 : release(t * 0.9); x = APT.mix(from, target, s); paint(); return t > 3; }); };
+    $('bt-loop-ok').addEventListener('click', () => { opt = opt || APT.solve(d.odo, d.edges.concat(APT.loops)); to(opt, 'ok'); });
+    $('bt-loop-bad').addEventListener('click', () => { opt = opt || APT.solve(d.odo, d.edges.concat(APT.loops)); wrong = wrong || APT.solve(opt, d.edges.concat(APT.loops, [APT.bad])); to(wrong, 'bad'); });
+    $('bt-loop-reset').addEventListener('click', () => { run.stop(); x = d.odo; mode = 'before'; paint(); });
+  })();
+
+  /* ---- video chapters; open a folded block when something inside it is linked ---- */
+  (function () {
+    const v = $('slam-video'); if (v) $('slam-chap').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { v.currentTime = +b.dataset.t; v.play(); } });
+    const reveal = () => { const el = location.hash.length > 1 && $(decodeURIComponent(location.hash.slice(1))); if (!el) return; let d = el.closest('details'), any = false; while (d) { if (!d.open) { d.open = true; any = true; } d = d.parentElement.closest('details'); } if (any) requestAnimationFrame(() => el.scrollIntoView()); };
+    addEventListener('hashchange', reveal); reveal();
+    document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) reveal(); });
+  })();
+
 
   /* =====================================================================
      V1 + V2: pose-graph SLAM and its factor graph / H sparsity (shared state)
@@ -785,7 +1089,7 @@ V4U.ready(() => {
      V4: planar PnP — reprojection error and LM
      ===================================================================== */
   (function () {
-    const cv = $('cv-pnp'), rd = $('rd-pnp'), slN = $('sl-pnp-n');
+    const cv = $('cv-pnp'), rd = $('rd-pnp'), slN = { value: 1.5, addEventListener() {} };
     const f = 300, IW = 600, cx = 300;
     const LM = [[-2.1, 5.2], [-1.2, 6.8], [0.2, 4.1], [1.4, 6.2], [2.5, 4.7], [-0.7, 3.0], [0.9, 7.6]];
     const TRUE = [0.1, 0.2, Math.PI / 2 + 0.06];
@@ -821,7 +1125,6 @@ V4U.ready(() => {
       return false;
     };
     const draw = V4U.canvas(cv, (w) => Math.round(Math.min(480, Math.max(380, w * 0.62))), (ctx, w, h) => {
-      $('o-pnp-n').textContent = (+slN.value).toFixed(1);
       const stripH = 64, wh = h - stripH, B = { x0: -3.6, x1: 3.6, y0: -1.6, y1: 8.3 }, pad = 8;
       const S = Math.min((w - 2 * pad) / (B.x1 - B.x0), (wh - 2 * pad) / (B.y1 - B.y0)), ox = (w - S * (B.x1 - B.x0)) / 2;
       const X = (p) => [ox + (p[0] - B.x0) * S, wh - pad - (p[1] - B.y0) * S];
@@ -856,7 +1159,7 @@ V4U.ready(() => {
       });
       const vis = r.filter((v) => v != null), c = cost(est);
       const dth = Math.abs(PG.wrap(est[2] - TRUE[2])) * 180 / Math.PI;
-      rd.innerHTML = `<span>可用观测 <b>${vis.length}</b> / ${LM.length}</span><span>Σr² <b>${c.toFixed(1)}</b> px²</span><span>RMS <b>${fmt(Math.sqrt(c / Math.max(1, vis.length)), 2)}</b> px</span><span>位置误差 <b>${fmt(Math.hypot(est[0] - TRUE[0], est[1] - TRUE[1]), 3)}</b> m</span><span>朝向误差 <b>${dth.toFixed(2)}°</b></span><span>迭代 <b>${iters}</b>，λ = <b>${lambda.toExponential(0)}</b></span>`;
+      rd.innerHTML = `<span>画面里平均差 <b>${fmt(Math.sqrt(c / Math.max(1, vis.length)), 1)}</b> 像素</span><span>离真正的位置 <b>${fmt(Math.hypot(est[0] - TRUE[0], est[1] - TRUE[1]), 2)}</b> 米</span><span>朝向差 <b>${dth.toFixed(1)}°</b></span>`;
     });
     const stop = () => { if (timer) { clearTimeout(timer); timer = null; } };
     $('bt-pnp-step').addEventListener('click', () => { stop(); lmStep(); draw(); });

@@ -21,7 +21,7 @@ Visualize for Understanding：机器人学习研究要补的预备知识，每�
 ### (2) 视觉基础模型与 3D 视觉
 
 - (i) [3D 表征](https://gongshukai.github.io/Vis4Und/pages/3d-representations/) — 深度图、点云、体素、网格、SDF、NeRF 和 3D 高斯：各自存什么、怎么互相转换、什么任务该用哪种。
-- (ii) [SLAM](https://gongshukai.github.io/Vis4Und/pages/slam/) — 边走边定位边建图：前端里程计、后端因子图与光束法平差、回环检测，以及学习式和高斯式 SLAM 的近年进展。
+- (ii) [SLAM](https://gongshukai.github.io/Vis4Und/pages/slam/) — 从零讲起：一段动画讲解视频，加上数轮子、看路标、弹簧、认出老地方四招，讲清楚机器人怎么边走边定位边建图；公式、系统对照和近年进展放在进阶部分。
 - (iii) [视觉基础模型](https://gongshukai.github.io/Vis4Und/pages/vision-foundation-models/) — ViT 特征、自监督的 DINO 系列、图文对齐的 CLIP / SigLIP、开放词表检测 Grounding DINO、可提示分割 SAM 1–3 与 Grounded SAM、单目深度 Depth Anything：各自怎么训、输出什么、在机器人里怎么组合使用。
 - (iv) [3D 基础模型](https://gongshukai.github.io/Vis4Und/pages/3d-foundation-models/) — 前馈式重建（DUSt3R、VGGT 一系）、单目几何估计，以及 3D 物体与场景生成。
 
