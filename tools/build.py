@@ -144,7 +144,7 @@ def top_nav(rel, crumb_parts=None, active=None):
 
 def nav_block_page(secs, p):
     s = secs[p["section"]]
-    inner = top_nav("../../", [("基础知识", "../../#fundamentals"), (s["title"], "../../#fundamentals")], active="fundamentals")
+    inner = top_nav("../../", [("基础知识", "../../#fundamentals"), (s["title"], f"../../fundamentals/{s['id']}/")], active="fundamentals")
     return f"<!-- v4u:nav -->\n{inner}\n<!-- /v4u:nav -->"
 
 
@@ -370,6 +370,42 @@ def build_domains(cat, domains):
     return changed
 
 
+def build_fundamentals(cat):
+    with open(os.path.join(ROOT, "tools", "fundamentals.template.html"), encoding="utf-8") as f:
+        tpl = f.read()
+    changed = []
+    for s in cat["sections"]:
+        ps = [q for q in cat["pages"] if q["section"] == s["id"]]
+        rows = []
+        for q in ps:
+            hay = " ".join([
+                s["id"], s["title"], s.get("en", ""),
+                q["title"], q.get("short", ""), q.get("en", ""), q.get("summary", ""),
+            ]).lower()
+            rows.append(
+                f'    <li class="entry-item" data-hay="{esc(hay)}">'
+                f'<div class="entry-date">({esc(q["no"])})</div>'
+                f'<div class="entry-body">'
+                f'<div class="entry-head"><a class="entry-title" href="../../pages/{esc(q["slug"])}/">{esc(q["title"])}</a>'
+                f'<span class="entry-tags">{esc(q.get("en", ""))}</span></div>'
+                f'<p class="entry-sum">{esc(q.get("summary", ""))}</p>'
+                f"</div></li>"
+            )
+        nav_html = top_nav("../../", [("基础知识", "../../#fundamentals"), (s["title"], None)], active="fundamentals")
+        out = (
+            tpl.replace("{{HEAD}}", head_block("../../"))
+            .replace("{{NAV}}", nav_html)
+            .replace("{{SEC_TITLE}}", esc(s["title"]))
+            .replace("{{TOTAL_COUNT}}", f"{len(ps)} 篇")
+            .replace("{{FUND_ROWS}}", "\n".join(rows))
+        )
+        path = os.path.join(ROOT, "fundamentals", s["id"], "index.html")
+        if write_if_changed(path, out):
+            changed.append(os.path.relpath(path, ROOT))
+        to_check.append((path, out))
+    return changed
+
+
 def build_home(cat, domains, secs):
     with open(os.path.join(ROOT, "tools", "home.template.html"), encoding="utf-8") as f:
         tpl = f.read()
@@ -392,19 +428,17 @@ def build_home(cat, domains, secs):
             "</div>"
         )
 
-    # 2. Fundamentals 2x2 clean index (titles only — zero bloat!)
+    # 2. Fundamentals 2x2 domain cards (click into section to see sub-topics)
     fund_groups = []
     for s in cat["sections"]:
         ps = [q for q in cat["pages"] if q["section"] == s["id"]]
-        items = "".join(
-            f'<li><a href="pages/{esc(q["slug"])}/"><span>{esc(q["title"])}</span><span class="fno">{esc(q["no"])}</span></a></li>'
-            for q in ps
-        )
         fund_groups.append(
-            f'        <div class="fund-group" id="{esc(s["id"])}">'
-            f'<h3>{esc(s["title"])}<span>{len(ps)}</span></h3>'
-            f'<ul class="fund-list">{items}</ul>'
+            f'        <a class="domain-card domain-card-link" id="{esc(s["id"])}" href="fundamentals/{esc(s["id"])}/">'
+            '<div class="domain-head">'
+            f'<span class="domain-title">{esc(s["title"])}</span>'
+            f'<span class="domain-count">{len(ps)}</span>'
             "</div>"
+            "</a>"
         )
 
     # 3. Search index across ALL papers & fundamentals
@@ -517,6 +551,7 @@ def main():
         if build_home(cat, domains, secs):
             changed.append("index.html")
         changed.extend(build_domains(cat, domains))
+        changed.extend(build_fundamentals(cat))
         for p in cat["pages"]:
             if build_fundamental_page(cat, secs, p):
                 changed.append(f"pages/{p['slug']}/index.html")
