@@ -1,0 +1,1691 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>EASG · Vis4Und</title>
+<meta name="description" content="EASG (arXiv:2610.12832) 中文深度解读：将工具中心点（TCP）局部三维坐标系与动态表面深度射线直接投影至腕部相机视图，配合单行 BNF 文本接口与零参数有限状态机语法约束解码（GCD），无需动作预训练即可统一激活 VLM 的零样本真机操控与轻量微调能力。">
+<style>
+.easg-tape-wrap{
+  padding:10px 16px 12px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+}
+.easg-tape-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px 12px;
+  font:500 12px/1.4 var(--f-sans);
+  color:var(--muted);
+  margin-bottom:8px;
+}
+.easg-tape{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+  align-items:center;
+}
+.easg-tok{
+  font:500 11.8px/1.35 var(--f-mono);
+  padding:3px 6px;
+  border-radius:4px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--ink-2);
+  cursor:pointer;
+  transition:border-color .12s,background .12s,color .12s;
+}
+.easg-tok:hover{border-color:var(--line-2);color:var(--ink)}
+.easg-tok[data-pos="past"]{
+  background:var(--c1s);
+  border-color:color-mix(in srgb,var(--c1) 40%,var(--line));
+  color:var(--c1);
+}
+.easg-tok[data-pos="cur"]{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:var(--on-accent);
+  font-weight:600;
+}
+.easg-tok[data-pos="future"]{
+  opacity:.68;
+}
+.easg-pair{
+  display:grid;
+  grid-template-columns:1.05fr .95fr;
+  gap:16px;
+  align-items:start;
+  margin:22px 0;
+}
+@media (max-width:680px){
+  .easg-pair{grid-template-columns:1fr}
+  .viz-read>span{white-space:normal}
+}
+.easg-pair figure{margin:0}
+.easg-pair img{
+  display:block;
+  width:100%;
+  height:auto;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#FFFFFF;
+}
+.easg-pair figcaption{
+  margin-top:8px;
+  font:400 13.5px/1.55 var(--f-serif);
+  color:var(--muted);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-10</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2610.12832" target="_blank" rel="noopener">arXiv:2610.12832</a>
+      <span>·</span>
+      <span>Zhejiang University · Shanghai AI Lab · Tsinghua University</span>
+    </p>
+    <h1>EASG</h1>
+    <p class="blog-subtitle">将夹爪工具中心点（TCP）三维局部坐标轴与沿指尖方向的表面深度射线直接投影进腕部相机画面，配合原生单行文本接口与零参数有限状态机语法约束解码，在不修改模型结构、不经机器人动作预训练的前提下打通 VLM 零样本操控与连续动作微调。</p>
+    <p class="blog-byline">VLMs are Native Action Models: Unleashing the Manipulation Capabilities of VLMs with Explicit Action-Space Grounding · <a href="https://general-robo.github.io/EASG/" target="_blank" rel="noopener">Project</a> · <a href="https://github.com/General-Robo/EASG" target="_blank" rel="noopener">Code</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/teaser.jpg" alt="EASG 概览：对比传统 VLA、模块化工具方法与 EASG 的统一零样本和微调原生动作接口">
+      <figcaption>图 1（原文 Figure 1）：视觉语言模型（VLM）即原生动作模型。左：传统 VLA 可端到端微调但无法在未学动作空间中零样本执行，模块化 Code-as-Policy / Robot-Use Agent 可零样本调用外部工具但无法作为统一连续动作策略直接微调；右：EASG 在腕部视角中显式接地 TCP 动作坐标系，使用同一纯文本动作接口同时支持零样本操控、随机化泛化、后训练能力扩展与跨机械臂本体迁移。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>零新词表、零动作头的显式动作空间接地（EASG）</strong>：将末端工具中心点（TCP）局部三维正交轴（红 $+X$ 开合轴、绿 $+Y$ 法向轴、蓝 $+Z$ 接近轴）透视投影到腕部 RGB 图像上，并用 RGB-D 深度将蓝色 $+Z$ 射线动态截断于最近可见表面，把隐式三维坐标对齐降维成画面内的显式视觉—度量—语言三元组 $G_t = (V_t, M_t, P_t)$。</li>
+          <li><strong>零样本匹敌 30 示教 VLA，未见物体 OOD 仅降 2.1 个百分点</strong>：冻结的 <code>Qwen-3.8-27B</code> 在 6 项真机任务上零样本成功率达 <strong>79.4%</strong>（超越每任务 30 条示教微调的 $\pi_{0.5}$ <strong>76.1%</strong>、GR00T N1.6 <strong>67.8%</strong>、OpenVLA-OFT <strong>66.1%</strong> 与 $\pi_0$-FAST <strong>56.7%</strong>）；在未见物体与位姿随机化下保持 <strong>77.3%</strong>，而 50 示教微调 VLA 退化达 <strong>56.5–60.8 个百分点</strong>（跌至 <strong>25.5%–40.2%</strong>）。</li>
+          <li><strong>单行 BNF 文本接口 + 零参数 FSM 语法约束解码（GCD）</strong>：以约 25 个原生子词 token 表达 10 字段定点动作串，推理期用确定性有限状态机屏蔽非法 token；在纯 RGB <strong>LIBERO</strong> 四套件上，仅 <strong>0.8B</strong> 参数的 <code>Qwen3.5-0.8B</code> 微调后达 <strong>83.3%</strong>（GCD 贡献 <strong>+10.62 pp</strong>），超越 7B OpenVLA（<strong>76.5%</strong>）与 Octo（<strong>75.1%</strong>）。</li>
+          <li><strong>运动学解耦实现零样本跨本体迁移</strong>：动作完全定义在腕部局部 TCP 坐标系内，底层逆运动学（IK）独立解算关节角；在 6-DoF <strong>UR3</strong> 纯腕部视角微调的同一检查点直接零样本迁移至未见过的 7-DoF <strong>Flexiv</strong> 机械臂，6 项复杂任务平均成功率仅从 <strong>63.9%</strong> 变为 <strong>62.2%</strong>（仅差 <strong>1.7 pp</strong>）。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>大规模多模态预训练已经赋予通用视觉语言模型（VLM）丰富的物体语义识别、二维空间关系判读与常识规划能力。然而，让一个未见过机器人轨迹的预训练 VLM 直接输出连续物理控制指令，往往在第一步就陷入瘫痪。症结并非模型缺乏高层操控常识，而是模型内部表征与底层机器人控制之间缺少一层语义透明的<strong>动作接口（action interface）</strong>。</p>
+
+      <p>具体而言，当要求通用 VLM 直接输出末端执行器的六自由度（SE(3)）增量动作时，模型面临三项相互耦合的几何与本体鸿沟：</p>
+      <ul>
+        <li><strong>隐式坐标系与参数化约定（Coordinate &amp; Parameterization Ambiguity）</strong>：机器人动作标签通常定义在不可见的机械臂基座坐标系 $\mathcal{F}_B$ 或特定欧拉角/四元数约定下。预训练 VLM 从未在视觉观测中“看见”过这些坐标轴的朝向，也无法凭空获知数值正负号与旋转手性在当前画面里对应哪个运动方向。</li>
+        <li><strong>病态的二维到三维度量尺度恢复（Ill-Posed 2D-to-3D Metric Grounding）</strong>：缺乏相机内参矩阵 $\mathbf{K}$ 与外参刚体变换时，单目二维像素位移到三维物理距离（厘米/米）的映射在几何上是欠定的。焦距或拍摄视角的细微差异，都会让外观相似的二维图像对应截然不同的三维物理位移。</li>
+        <li><strong>跨本体运动学耦合（Embodiment-Specific Kinematics）</strong>：不同机械臂（如 6 自由度 UR3 与 7 自由度 Flexiv）拥有不同的连杆形态、关节配置与基座外参。若将本体状态与基座系动作混入网络监督，策略就不得不消耗大量机器人轨迹与模型容量去隐式拟合外参标定和逆运动学。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/related_work.jpg" alt="模块化基础模型操控方法对比：Code as Policies、VoxPoser、CoPa 与 ReKep">
+        <figcaption>图 2（原文 Appendix Figure A1）：代表性模块化基础模型操控管线对比。（a）Code as Policies 生成调用预定义 API 的代码；（b）VoxPoser 构建三维可供性与约束值图交由运动规划器求解；（c）CoPa 结合 Set-of-Mark 与 GraspNet 生成部件空间约束；（d）ReKep 提取关键点关系约束并调用分层优化器。四类方法均将连续动作生成外包给外部感知与规划模块，VLM 本身不构成可端到端微调的连续动作策略。</figcaption>
+      </figure>
+
+      <p>围绕如何构建这一动作接口，现有研究分化为两条互补却彼此割裂的技术路线（图 1 左、图 2）：</p>
+      <ol>
+        <li><strong>视觉-语言-动作模型（VLA）</strong>：无论是将连续动作离散化为专用 token（RT-2、OpenVLA、SpatialVLA、$\pi_0$-FAST），还是外接扩散/流匹配动作专家与连续回归头（$\pi_0$、$\pi_{0.5}$、GR00T N1.6、OpenVLA-OFT），都把坐标系约定、单目深度恢复与本体运动学全部留给机器人演示数据做<strong>隐式联合学习</strong>。其代价是模型在机器人动作预训练之前<strong>完全不具备零样本执行能力</strong>，且大规模动作微调可能侵蚀预训练 VLM 原有的视觉语义泛化能力。</li>
+        <li><strong>模块化基础模型与机器人使用智能体（Modular Pipelines &amp; RUAs）</strong>：Code as Policies、VoxPoser、CoPa、ReKep 以及近期工具调用式 RUA（CaP-X、VIA、ENPIRE、ASPIRE）通过代码、三维值图、关键点约束或外部感知/规划 API（SAM、DINOv2、AnyGrasp/GraspNet、cuRobo）释放了 VLM 的零样本操控能力。但感知到连续动作的映射被拆散在外部工具链中：一旦面对零样本推理无法胜任的精细插孔、接触受限铰接或复杂织物折叠任务，<strong>同一个 VLM 无法通过这套零样本接口在连续动作空间内端到端微调</strong>。</li>
+      </ol>
+
+      <p>EASG 由此提出核心设问：<em>如果不新增动作 token、不挂载动作回归头，也不依赖外部规划器脚手架，仅把连续动作空间的物理语义显式投影进 VLM 的视觉与语言上下文，预训练 VLM 能否直接充当既可零样本执行、又可原位连续微调的<strong>原生动作模型（Native Action Model）</strong>？</em></p>
+
+      <h2 id="method">方法拆解</h2>
+      <p>EASG 的完整闭环架构如图 3 所示。在每一个控制步 $t$，策略接收多视角图像观测 $I_t$、自然语言任务指令 $l$ 以及显式动作空间接地三元组：</p>
+
+      <div class="eq">
+        $$G_t = (V_t,\, M_t,\, P_t),\tag{1}$$
+      </div>
+
+      <p>其中 $V_t$ 为投影在腕部相机画面上的 TCP 局部动作坐标系，$M_t$ 为沿 TCP 接近方向估计的最近可见表面物理距离，$P_t$ 为定义坐标轴物理语义、单位与严格输出格式的语言提示词。VLM 直接通过原生自回归文本解码器预测单步动作：</p>
+
+      <div class="eq">
+        $$a_t = \left(\Delta \mathbf{p}^{A}_t,\, \Delta \boldsymbol{\omega}^{A}_t,\, g_t,\, s_t\right),\tag{2}$$
+      </div>
+
+      <p>其中增量平移 $\Delta \mathbf{p}^{A}_t \in \mathbb{R}^3$ 与轴角增量旋转 $\Delta \boldsymbol{\omega}^{A}_t \in \mathbb{R}^3$ 均表达在当前局部 TCP 动作坐标系 $\mathcal{F}_{A_t}$ 下，$g_t \in [0, 1]$ 为目标夹爪绝对开度（$0$ 为完全闭合，$1$ 为完全张开），$s_t \in \{0, 1\}$ 为任务完成标志。每执行一步后系统重新采集观测，形成单步闭环反馈控制（无开环 Action Chunking）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/method.jpg" alt="EASG 方法总览图：包含显式动作空间接地、闭环执行与原生文本动作生成及语法约束解码">
+        <figcaption>图 3（原文 Figure 2）：EASG 方法总览。（a）显式动作空间接地：以夹爪指尖中心 TCP 为原点建立局部三维正交系，结合 RGB-D 实时计算沿 $+Z$ 方向至最近可见表面的物理距离并投影至腕部画面；（b）单步闭环观测与执行；（c）VLM 原生文本动作接口：冻结零样本推理与机器人轨迹交叉熵微调共享同一单行文本动作表示，推理期通过语法约束解码（GCD）严格保证格式合法，再经确定性刚体变换与本体 IK 下发底层关节指令。</figcaption>
+      </figure>
+
+      <h3>1. 视觉投影局部 TCP 坐标系（$V_t$）与动态度量深度射线（$M_t$）</h3>
+      <p>EASG 不在机械臂基座系或相机光心系下定义动作，而是在平行夹爪两指间隙中心锚定局部<strong>工具中心点（Tool Center Point, TCP）动作坐标系</strong> $\mathcal{F}_{A_t}$，其三根正交基遵循右手法则 $+X \times +Y = +Z$（Appendix B.1）：</p>
+      <ul>
+        <li><strong>$+X$ 轴（红色）</strong>：横跨平行夹爪两指间隙，沿夹爪张开/闭合方向（在腕部视图中指向画面右侧，负向 $-X$ 指向左侧）。</li>
+        <li><strong>$+Z$ 轴（蓝色）</strong>：沿夹爪手指由夹爪基体指向指尖前方，即末端接近目标的主方向。</li>
+        <li><strong>$+Y$ 轴（绿色）</strong>：垂直于 $XZ$ 平面（因腕部相机安装于夹爪上方俯视指尖，在腕部图像中 $+Y$ 投影朝下、$-Y$ 朝上）。</li>
+      </ul>
+
+      <p>给定标定后的腕部相机内参矩阵 $\mathbf{K} \in \mathbb{R}^{3\times 3}$ 以及由当前机器人运动学与手眼标定确定的相机系到 TCP 系刚体变换：</p>
+
+      <div class="eq">
+        $${}^{C}\mathbf{T}_{A_t} = \begin{bmatrix} {}^{C}\mathbf{R}_{A_t} & {}^{C}\mathbf{p}_{A_t} \\ \mathbf{0}^{\top} & 1 \end{bmatrix} \in SE(3),\tag{3}$$
+      </div>
+
+      <p>设透视投影算子为 $\pi([X, Y, Z]^\top) = [X/Z, Y/Z]^\top$，$\mathbf{e}_j$（$j \in \{x, y, z\}$）为标准正交基向量，$\ell$ 为可视化轴长。TCP 原点与各坐标轴端点在腕部相机像素平面上的投影位置为：</p>
+
+      <div class="eq">
+        $$\mathbf{u}_0 = \pi\!\left(\mathbf{K}\,{}^{C}\mathbf{p}_{A_t}\right), \qquad \mathbf{u}_j = \pi\!\left[\mathbf{K}\left({}^{C}\mathbf{p}_{A_t} + \ell\,{}^{C}\mathbf{R}_{A_t}\mathbf{e}_j\right)\right], \quad j \in \{x, y, z\}.\tag{4}$$
+      </div>
+
+      <p>为消除单目 RGB 的物理尺度歧义，EASG 利用腕部相机对齐的深度图，沿相机系下的 TCP $+Z$ 接近射线：</p>
+
+      <div class="eq">
+        $$\mathbf{r}(d) = {}^{C}\mathbf{p}_{A_t} + d\,{}^{C}\mathbf{R}_{A_t}\mathbf{e}_z, \quad d \ge 0,\tag{5}$$
+      </div>
+
+      <p>实时估计从 TCP 原点到最近可见物体表面的物理净空距离 $d^{\mathrm{surf}}_t$（原文记作 $d_t$，单位为厘米 cm）。该度量信息同时以两种形态注入 VLM：</p>
+      <ol>
+        <li><strong>视觉动态截断</strong>：腕部处理图像中的蓝色 $+Z$ 线段并非固定像素长度，而是将其三维轴长直接设为实测表面距离 $\ell_z = d^{\mathrm{surf}}_t$，使蓝色端点精确落在视线正前方的可见表面接触点上；</li>
+        <li><strong>语言数值注入</strong>：将 <code>Current TCP Z distance information</code>（精确到厘米数值）与实测夹爪开度写入提示词 $P_t$。</li>
+      </ol>
+
+      <p>多图输入按固定顺序组织为：<code>[图 1]</code> 原始腕部 RGB 图像（防止叠加的坐标轴遮挡目标局部纹理）、<code>[图 2]</code> 叠加 TCP 坐标系与动态 $+Z$ 端点的处理后腕部图像、<code>[图 3]</code> 可选的外部全局 RGB 图像（提示词明确规定仅用于识别全局场景、遮挡与任务完成状态，严禁用于定义运动方向）。</p>
+
+      <h3>2. 运动学解耦执行：从局部 TCP 增量到底层关节控制</h3>
+      <p>VLM 只需在局部坐标系 $\mathcal{F}_{A_t}$ 内做视觉对齐推理，所有与机器人本体相关的刚体变换与逆运动学全部由外部确定性几何模块完成。记当前时刻局部动作系在机器人基座系 $\mathcal{F}_B$ 下的姿态旋转矩阵为 ${}^{B}\mathbf{R}_{A_t}$，预测的平移与轴角增量首先旋回基座系：</p>
+
+      <div class="eq">
+        $$\Delta\mathbf{p}^{B}_t = {}^{B}\mathbf{R}_{A_t}\Delta\mathbf{p}^{A}_t, \qquad \Delta\boldsymbol{\omega}^{B}_t = {}^{B}\mathbf{R}_{A_t}\Delta\boldsymbol{\omega}^{A}_t.\tag{6}$$
+      </div>
+
+      <p>结合当前受控末端在基座系下的位置 $\mathbf{p}^{B}_t$ 与姿态 $\mathbf{R}^{B}_t$，经 $SO(3)$ 指数映射得到基座系目标末端位姿 $\mathbf{T}^{B,*}_t = (\mathbf{R}^{B,*}_t, \mathbf{p}^{B,*}_t)$，再交由各机械臂专属的逆运动学求解器计算目标关节角 $\mathbf{q}^*_t$：</p>
+
+      <div class="eq">
+        $$\mathbf{p}^{B,*}_t = \mathbf{p}^{B}_t + \Delta\mathbf{p}^{B}_t, \qquad \mathbf{R}^{B,*}_t = \operatorname{Exp}\!\left([\Delta\boldsymbol{\omega}^{B}_t]_{\times}\right)\mathbf{R}^{B}_t, \qquad \mathbf{q}^{*}_t = \operatorname{IK}\!\left(\mathbf{T}^{B,*}_t;\, \mathbf{q}_t\right).\tag{7–8}$$
+      </div>
+
+      <p>由于 VLM 的输入与输出均完全与基座位置、连杆几何及自由度数目解耦，更换机械臂本体只需替换 ${}^{B}\mathbf{R}_{A_t}$ 的正运动学读取与公式 (8) 的 $\operatorname{IK}$ 求解器。</p>
+
+      <h3>3. 原生纯文本序列化、交叉熵微调与 BNF-FSM 语法约束解码（GCD）</h3>
+      <p><strong>方向—模长解耦参数化</strong>：直接回归三维笛卡尔分量 $(\Delta x, \Delta y, \Delta z)$ 会把运动方向与步长混杂在同一标量中。EASG 将平移拆解为单位方向向量 $\mathbf{v}^{A}_t \in \mathbb{R}^3$ 与非负物理距离 $d_t \ge 0$（单位：cm），将旋转拆解为单位旋转轴 $\mathbf{r}^{A}_t \in \mathbb{R}^3$ 与遵循右手法则的有符号转角 $\theta_t \in \mathbb{R}$（单位：deg）：</p>
+
+      <div class="eq">
+        $$\Delta\mathbf{p}^{A}_t = d_t\,\mathbf{v}^{A}_t, \qquad \Delta\boldsymbol{\omega}^{A}_t = \theta_t\,\mathbf{r}^{A}_t, \qquad \|\mathbf{v}^{A}_t\|_2 = 1,\; \|\mathbf{r}^{A}_t\|_2 = 1.\tag{9}$$
+      </div>
+
+      <p>若无需平移，规定输出 <code>+0.00,+0.00,+0.00,+0.00</code>；若无需旋转，规定输出默认轴 <code>+0.00,+0.00,+1.00,+0.00</code>。考虑到自回归生成的保留两位小数文本未必严格满足欧氏单位范数，系统在执行前会将非零生成向量显式投影回单位球面 $\hat{\mathbf{v}}^{A}_t = \mathbf{v}^{A}_t / \|\mathbf{v}^{A}_t\|_2$。</p>
+
+      <p><strong>单行紧凑文本格式与标准交叉熵微调</strong>：每步动作完全使用预训练 VLM 原生词表中的数字、正负号与分隔符序列化为不含任何空格或单位后缀的单行文本（共 10 个字段，9 个连续量均强制带显式 <code>+</code>/<code>-</code> 号与两位定点小数，在主流 BPE 分词器下仅占约 22–28 个 token）：</p>
+
+      <div class="eq">
+        $$y_t = \texttt{state|v\_x,v\_y,v\_z,d|r\_x,r\_y,r\_z,}\theta\texttt{|gripper}.\tag{10}$$
+      </div>
+
+      <p>典型输出如 <code>0|+0.40,-0.10,+0.91,+6.00|+0.00,+0.00,+1.00,-45.00|+1.00</code>（共 54 个 ASCII 字符）。在后训练阶段，只需将遥操作示范轨迹转换为上述文本串 $y^* = (y_1^*, \ldots, y_N^*)$，直接最小化标准因果语言模型交叉熵损失，无需修改网络架构或扩充词表：</p>
+
+      <div class="eq">
+        $$\mathcal{L}_{\mathrm{CE}} = -\sum_{k=1}^{N}\log p_{\theta}\!\left(y_k^* \;\middle|\; y_{<k}^*,\, I,\, G,\, l\right).\tag{11}$$
+      </div>
+
+      <p><strong>BNF 文法与子词级有限状态机约束解码（Appendix B.2）</strong>：自由自回归解码（尤其在 0.8B 等小参数模型上）容易偶发漏写正负号、小数位数错误、分隔符错位或夹杂多余自然语言，导致下游解析器崩溃。EASG 定义了严格的巴科斯-诺尔范式（BNF）动作文法（原文公式 A1）：</p>
+
+      <div class="eq">
+        $$\begin{aligned}
+        \langle\mathrm{action}\rangle &::= \langle\mathrm{state}\rangle\texttt{|}\langle\mathrm{trans}\rangle\texttt{|}\langle\mathrm{rot}\rangle\texttt{|}\langle\mathrm{grip}\rangle, \qquad \langle\mathrm{state}\rangle ::= \texttt{0}\mid\texttt{1}, \\
+        \langle\mathrm{trans}\rangle &::= \langle n\rangle\texttt{,}\langle n\rangle\texttt{,}\langle n\rangle\texttt{,}\langle n\rangle, \qquad \langle\mathrm{rot}\rangle ::= \langle n\rangle\texttt{,}\langle n\rangle\texttt{,}\langle n\rangle\texttt{,}\langle n\rangle, \qquad \langle\mathrm{grip}\rangle ::= \langle n\rangle, \\
+        \langle n\rangle &::= \langle\mathrm{sign}\rangle\langle\mathrm{int}\rangle\texttt{.}\langle\mathrm{digit}\rangle\langle\mathrm{digit}\rangle, \qquad \langle\mathrm{sign}\rangle ::= \texttt{+}\mid\texttt{-}, \qquad \langle\mathrm{int}\rangle ::= \langle\mathrm{digit}\rangle^{+}.
+        \end{aligned}\tag{A1}$$
+      </div>
+
+      <p>将该正则文法编译为字符转移确定性有限状态机 $\delta(q, c)$（非法转移进入拒绝态 $\bot$）。关键工程细节在于：现代 VLM 采用子词（subword BPE）分词，单个词表 token $v \in \mathcal{V}$ 解码出的字符串 $\tau(v) = (c_1, \ldots, c_m)$ 往往跨越多个语法符号（如 <code>|+</code>、<code>.00</code>、<code>,-</code>、<code>45</code>）。因此 EASG 在<strong>子词级字符串复合转移</strong> $\delta^*(q, s) = \delta(\cdots\delta(q, c_1)\cdots, c_m)$ 上判定合法词集，并在第 $k$ 步执行零参数 Logit 掩码：</p>
+
+      <div class="eq">
+        $$\mathcal{V}_{G}(q_k) = \left\{v \in \mathcal{V} \;\middle|\; \delta^{*}(q_k, \tau(v)) \neq \bot\right\}, \qquad \widetilde{z}_k(v) = \begin{cases} z_k(v), & v \in \mathcal{V}_{G}(q_k), \\ -\infty, & \text{otherwise}, \end{cases}\tag{12, A3–A4}$$
+      </div>
+
+      <p>采样 $y_k \sim \operatorname{softmax}(\widetilde{\mathbf{z}}_k)$ 后更新状态 $q_{k+1} = \delta^*(q_k, \tau(y_k))$，且终止符 <code>&lt;eos&gt;</code> 仅在 <code>&lt;grip&gt;</code> 第二位小数生成完毕后的唯一接受态才被放行。该机制不引入任何可学习参数，不扭曲合法子词之间的原始相对概率比例，实现 100% 语法可解析输出。</p>
+
+      <figure class="blog-figure viz" id="viz-easg-sim">
+        <div class="viz-h">
+          <b>交互模拟：腕部相机 3D TCP 坐标轴透视投影与 BNF-FSM 子词约束解码器</b>
+          <span id="easg-badge">Step 3 / 24 · trans.v_x</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="easg-preset" role="group" aria-label="动作场景预设">
+            <button type="button" data-v="approach" aria-pressed="true">接近对准 (+6.00 cm, -45°)</button>
+            <button type="button" data-v="grasp" aria-pressed="false">到位闭合夹爪 (grip 0.15)</button>
+            <button type="button" data-v="done" aria-pressed="false">任务完成 (state=1 no-op)</button>
+          </div>
+          <div class="seg" id="easg-depth-mode" role="group" aria-label="度量深度模式">
+            <button type="button" data-v="metric" aria-pressed="true">完整 EASG (V_t + M_t)</button>
+            <button type="button" data-v="nodepth" aria-pressed="false">去动态深度 (w/o M_t → 0%)</button>
+          </div>
+        </div>
+        <div class="viz-ctrl">
+          <label>腕部相机旋转角 $\phi_{\mathrm{cam}}$
+            <input type="range" id="easg-yaw" min="-42" max="42" step="1" value="-18">
+            <output id="easg-yaw-out">-18°</output>
+          </label>
+          <label>$+Z$ 表面实测深度 $d^{\mathrm{surf}}_t$
+            <input type="range" id="easg-dist" min="2.0" max="16.0" step="0.25" value="6.85">
+            <output id="easg-dist-out">6.85 cm</output>
+          </label>
+        </div>
+
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="easg-cam-svg" viewBox="0 0 380 292" aria-label="腕部相机三维 TCP 坐标轴透视投影视图"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="easg-fsm-svg" viewBox="0 0 380 292" aria-label="BNF 有限状态机跃迁与候选词表 Logit 掩码图"></svg>
+          </div>
+        </div>
+
+        <div class="easg-tape-wrap">
+          <div class="easg-tape-head">
+            <span>单行原生 BPE 子词序列（点击任意 Token 或使用下方步进按钮查看该步 FSM 状态跃迁与词表掩码）</span>
+            <span id="easg-char-stat">54 chars · 24 BPE tokens</span>
+          </div>
+          <div class="easg-tape" id="easg-tape"></div>
+        </div>
+
+        <div class="viz-ctrl">
+          <button type="button" class="btn ghost" id="easg-prev">← 上一步</button>
+          <label>解码步 $k$
+            <input type="range" id="easg-step" min="0" max="23" step="1" value="2">
+            <output id="easg-step-out">3 / 24</output>
+          </label>
+          <button type="button" class="btn" id="easg-next">下一步 Token →</button>
+        </div>
+
+        <div class="viz-read" id="easg-read"></div>
+        <figcaption>左：按针孔相机透视投影公式 (4)–(5) 实时渲染腕部画面——拖动旋转角 $\phi_{\mathrm{cam}}$ 可见三维正交（$90^\circ$）的 TCP 三轴在二维图像上呈非正交倾斜投影；拖动表面深度 $d^{\mathrm{surf}}_t$ 或切换“去动态深度”可观察蓝色 $+Z$ 射线端点如何精确锚定物体表面或因定长失准而悬空/穿透（对应 Table 8 去深度后零样本成功率从 79.4% 归零）。右与下：严格复现公式 (12) 与 Appendix B.2 的子词级确定性 FSM，展示多字符 BPE 子词（如 <code>|+</code>、<code>.40</code>、<code>,-</code>）如何一次跨越多个字符语法状态，并将空格、缺正负号、三位小数、提前终止等非法 token 置为 $-\infty$。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>1. 实验平台与双难度任务体系</h3>
+      <p>真机实验在一台 6 自由度 <strong>Universal Robots UR3</strong> 机械臂（配 <strong>Robotiq 2F-85</strong> 平行夹爪，$60 \times 60\text{ cm}$ 桌面工作空间）上开展，腕部安装 <strong>Orbbec Gemini 305</strong> RGB-D 相机，外部固定一台 <strong>Intel RealSense D435i</strong> 全局相机（图 4 左）。所有真机任务划分为两组共 12 项（图 4 右）：</p>
+      <ul>
+        <li><strong>Task Group 1（零样本能力评测，6 项）</strong>：刚体抓取黄瓜（<code>1.1.1</code>）、拾取积木（<code>1.1.2</code>）、拾取香蕉并放入盘中（<code>1.1.3</code>，多阶段）、合上笔记本电脑盖（<code>1.2.1</code>，铰接）、推合抽屉（<code>1.2.2</code>，铰接）、折叠毛巾（<code>1.3</code>，柔性物体）。</li>
+        <li><strong>Task Group 2（后训练能力扩展评测，6 项高难任务）</strong>：将 T 恤对折（<code>2.1</code>，大尺寸柔性）、掀开笔记本电脑盖超过 $60^\circ$（<code>2.2</code>，精细铰接接触）、拾取圆环套入木桩（<code>2.3.1</code>，毫米级精密对准）、将水杯挂上木桩（<code>2.3.2</code>，精密悬挂）、拉开抽屉并放入魔方（<code>2.4.1</code>，长程多阶段）、将葡萄放入抽屉并推合至 $2\text{ cm}$ 以内（<code>2.4.2</code>，长程多阶段）。微调演示使用 <strong>Haptic Touch</strong> 力反馈遥操作设备以 20 Hz 同步采集，Group 2 每任务采集 <strong>30 条轨迹</strong>。每项真机实验均执行 3 轮独立评估 $\times$ 每轮 10 次试验 = <strong>30 次试验</strong>，汇报均值 $\pm$ 标准差。</li>
+      </ul>
+
+      <div class="easg-pair">
+        <figure>
+          <img src="fig/realscenesetup.png" alt="UR3 真机实验硬件配置图：Orbbec Gemini 305 腕部相机、Robotiq 2F-85 夹爪与 RealSense D435i 外部相机">
+          <figcaption>图 4a（原文 Figure 3）：UR3 真机实验平台与双相机布置。</figcaption>
+        </figure>
+        <figure>
+          <img src="fig/real_objects.jpg" alt="真机操作任务涉及的全部刚体、铰接体、柔性织物与精密插孔物体集合">
+          <figcaption>图 4b（原文 Appendix Figure A2）：12 项真机任务及随机化泛化使用的物体集合。</figcaption>
+        </figure>
+      </div>
+
+      <h3>2. 真机零样本操控与分布外（OOD）随机化泛化（Table 2, Table 3, Table A3）</h3>
+      <p>在零样本评测中，EASG 直接部署冻结的 <strong>Qwen-3.8-27B</strong>（开启 Thinking 与交互历史 Memory，0 条机器人示教），并与使用同平台 10/20/30/40/50 条任务示教微调的四种主流通用 VLA——<strong>$\pi_{0.5}$</strong>、<strong>GR00T N1.6</strong>、<strong>OpenVLA-OFT</strong> 与 <strong>$\pi_0$-FAST</strong>——对比机器人数据效率（图 5、图 6）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/zero_shot_representation.jpg" alt="EASG 在黄瓜、胡萝卜与香蕉抓放任务上的成功零样本执行序列及腕部投影视角">
+        <figcaption>图 5（原文 Appendix Figure A3）：代表性零样本成功执行轨迹（黄瓜、胡萝卜与香蕉抓放）。每组上方为外部相机记录视角，下方为输入给 VLM 的处理后腕部视角——可以清晰观察到红色 $\pm X$ 轴、绿色 $\pm Y$ 轴以及随末端逼近物体而动态缩短并锚定在果蔬表面的蓝色 $+Z$ 标记点。</figcaption>
+      </figure>
+
+      <p>实验呈现两项鲜明对比：</p>
+      <ul>
+        <li><strong>零示教追平 30–40 条示教微调的 VLA</strong>：冻结的 <code>Qwen-3.8-27B + EASG</code> 在 Group 1 六项任务上取得 <strong>79.4% $\pm$ 2.5%</strong> 平均成功率（其中合笔记本 <code>1.2.1</code> 达 100.0%，抓黄瓜 <code>1.1.1</code> 与推抽屉 <code>1.2.2</code> 达 93.3%，抓积木 <code>1.1.2</code> 达 90.0%，多阶段香蕉放盘 <code>1.1.3</code> 达 66.7%，叠毛巾 <code>1.3</code> 达 33.3%）。四款 VLA 基线在 10 条示教时仅 30.6%–43.9%，在 30 条示教时最高为 $\pi_{0.5}$ 的 <strong>76.1%</strong>（其余三款为 56.7%–67.8%），均未超过零样本 EASG；直到每任务投入 40 条示教，$\pi_{0.5}$（90.6%）、GR00T N1.6（88.9%）与 OpenVLA-OFT（82.8%）才实现反超。</li>
+        <li><strong>未见物体与随机化配置下的悬殊泛化差距</strong>：作者进一步将原任务物体替换为 5 种训练未见物体，并在 $60 \times 60\text{ cm}$ 工作空间内随机化位置、姿态与颜色（每物体 3 种随机配置，Table 3）。尽管微调 VLA 所用的 50 条示教本身已包含刻意的位姿与位置随机化，但面对未见物体与新布局时，四款 50 示教 VLA 的平均成功率悉数暴跌 <strong>56.5 至 60.8 个百分点</strong>（$\pi_{0.5}$ 从 96.7% 跌至 <strong>40.2%</strong>，$\pi_0$-FAST 从 85.6% 跌至 <strong>25.5%</strong>），而完全依赖预训练多模态视觉理解的零样本 EASG 仅从 79.4% 微降至 <strong>77.3% $\pm$ 5.9%</strong>（仅损失 <strong>2.1 pp</strong>）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <div class="fig-title">图 6：零样本数据效率曲线（重绘自原文 Table 2 / Table A3）与未见物体随机化 OOD 退化对比（重绘自原文 Table 3）</div>
+        <svg viewBox="0 0 780 310" role="img" aria-label="EASG 零样本数据效率与 OOD 泛化对比图" style="display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)">
+          <!-- Left panel: Data scaling curve (0..50 demos) -->
+          <text x="20" y="26" style="font:600 13px var(--f-sans);fill:var(--ink)">a. 追平 EASG 零样本所需的单任务示教数（Table A3）</text>
+          <text x="20" y="43" style="font:400 11.5px var(--f-sans);fill:var(--muted)">Task Group 1 六任务平均成功率 (%) · 横轴为每任务微调示教轨迹数</text>
+
+          <!-- Grid lines Y: 20% to 100% -> y = 260 - (sr - 20) * 2.35 (20->260, 100->72) -->
+          <g style="stroke:var(--line);stroke-width:1">
+            <line x1="52" y1="72" x2="364" y2="72"/>
+            <line x1="52" y1="119" x2="364" y2="119"/>
+            <line x1="52" y1="166" x2="364" y2="166"/>
+            <line x1="52" y1="213" x2="364" y2="213"/>
+            <line x1="52" y1="260" x2="364" y2="260" style="stroke:var(--line-2)"/>
+          </g>
+          <g style="font:400 11px var(--f-mono);fill:var(--muted);text-anchor:end">
+            <text x="46" y="76">100</text>
+            <text x="46" y="123">80</text>
+            <text x="46" y="170">60</text>
+            <text x="46" y="217">40</text>
+            <text x="46" y="264">20</text>
+          </g>
+          <!-- X ticks: 0->60, 10->120, 20->180, 30->240, 40->300, 50->356 -->
+          <g style="font:400 11px var(--f-mono);fill:var(--muted);text-anchor:middle">
+            <text x="60" y="278">0</text>
+            <text x="120" y="278">10</text>
+            <text x="180" y="278">20</text>
+            <text x="240" y="278">30</text>
+            <text x="300" y="278">40</text>
+            <text x="356" y="278">50</text>
+          </g>
+          <text x="210" y="297" style="font:400 11.5px var(--f-sans);fill:var(--muted);text-anchor:middle">每任务遥操作示教数 (Demos / Task)</text>
+
+          <!-- Shaded band below EASG 79.4% (y = 260 - 59.4*2.35 = 120.4) -->
+          <rect x="52" y="120.4" width="312" height="139.6" fill="var(--c1s)" opacity="0.55"/>
+          <line x1="52" y1="120.4" x2="364" y2="120.4" stroke="var(--c1)" stroke-width="1.8" stroke-dasharray="5 3"/>
+
+          <!-- pi0.5: (10,43.9->203.8), (20,60.6->164.6), (30,76.1->128.2), (40,90.6->94.1), (50,96.7->79.8) -->
+          <polyline fill="none" stroke="var(--acc-dist)" stroke-width="2" points="120,203.8 180,164.6 240,128.2 300,94.1 356,79.8"/>
+          <g fill="var(--acc-dist)">
+            <circle cx="120" cy="203.8" r="3"/><circle cx="180" cy="164.6" r="3"/><circle cx="240" cy="128.2" r="3"/><circle cx="300" cy="94.1" r="3"/><circle cx="356" cy="79.8" r="3"/>
+          </g>
+
+          <!-- GR00T N1.6: (10,38.9->215.6), (20,53.9->180.3), (30,67.8->147.7), (40,88.9->98.1), (50,95.6->82.3) -->
+          <polyline fill="none" stroke="var(--c4)" stroke-width="1.8" points="120,215.6 180,180.3 240,147.7 300,98.1 356,82.3"/>
+          <g fill="var(--c4)">
+            <circle cx="120" cy="215.6" r="2.8"/><circle cx="180" cy="180.3" r="2.8"/><circle cx="240" cy="147.7" r="2.8"/><circle cx="300" cy="98.1" r="2.8"/><circle cx="356" cy="82.3" r="2.8"/>
+          </g>
+
+          <!-- OpenVLA-OFT: (10,41.1->210.4), (20,55.0->177.8), (30,66.1->151.7), (40,82.8->112.4), (50,88.9->98.1) -->
+          <polyline fill="none" stroke="var(--c2)" stroke-width="1.8" points="120,210.4 180,177.8 240,151.7 300,112.4 356,98.1"/>
+          <g fill="var(--c2)">
+            <circle cx="120" cy="210.4" r="2.8"/><circle cx="180" cy="177.8" r="2.8"/><circle cx="240" cy="151.7" r="2.8"/><circle cx="300" cy="112.4" r="2.8"/><circle cx="356" cy="98.1" r="2.8"/>
+          </g>
+
+          <!-- pi0-FAST: (10,30.6->235.1), (20,43.9->203.8), (30,56.7->173.8), (40,77.8->124.2), (50,85.6->105.8) -->
+          <polyline fill="none" stroke="var(--c5)" stroke-width="1.8" points="120,235.1 180,203.8 240,173.8 300,124.2 356,105.8"/>
+          <g fill="var(--c5)">
+            <circle cx="120" cy="235.1" r="2.8"/><circle cx="180" cy="203.8" r="2.8"/><circle cx="240" cy="173.8" r="2.8"/><circle cx="300" cy="124.2" r="2.8"/><circle cx="356" cy="105.8" r="2.8"/>
+          </g>
+
+          <!-- EASG 0-demo marker -->
+          <circle cx="60" cy="120.4" r="5.5" fill="var(--c1)" stroke="var(--bg)" stroke-width="1.5"/>
+          <text x="69" y="114" style="font:600 11.5px var(--f-mono);fill:var(--c1)">EASG 79.4% (0 Demo)</text>
+
+          <!-- Compact legend inside plot bottom-right -->
+          <g transform="translate(216,184)" style="font:400 10.8px var(--f-sans)">
+            <rect x="0" y="0" width="144" height="70" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+            <circle cx="11" cy="13" r="3" fill="var(--acc-dist)"/><text x="20" y="17" fill="var(--ink-2)">π0.5 (30d: 76.1%)</text>
+            <circle cx="11" cy="29" r="3" fill="var(--c4)"/><text x="20" y="33" fill="var(--ink-2)">GR00T N1.6 (67.8%)</text>
+            <circle cx="11" cy="45" r="3" fill="var(--c2)"/><text x="20" y="49" fill="var(--ink-2)">OpenVLA-OFT (66.1%)</text>
+            <circle cx="11" cy="61" r="3" fill="var(--c5)"/><text x="20" y="65" fill="var(--ink-2)">π0-FAST (56.7%)</text>
+          </g>
+
+          <!-- Divider -->
+          <line x1="388" y1="16" x2="388" y2="294" stroke="var(--line)"/>
+
+          <!-- Right panel: Table 3 Original vs Randomized OOD paired bars -->
+          <text x="408" y="26" style="font:600 13px var(--f-sans);fill:var(--ink)">b. 原场景 vs. 未见物体随机化 OOD 泛化（Table 3）</text>
+          <text x="408" y="43" style="font:400 11.5px var(--f-sans);fill:var(--muted)">浅条：原配置成功率 · 深条：5 种未见物体 + 位姿/颜色随机化</text>
+
+          <!-- Scale: x0=516, width 210 for 100% (2.1 px per 1%) -->
+          <!-- Row 1: EASG (Zero): Orig 79.4 (166.7), Rand 77.3 (162.3) -->
+          <g transform="translate(0,64)">
+            <text x="508" y="13" style="font:600 11.5px var(--f-sans);fill:var(--ink);text-anchor:end">EASG (0 Demo)</text>
+            <rect x="516" y="0" width="166.7" height="10" rx="2" fill="var(--line-2)"/>
+            <rect x="516" y="12" width="162.3" height="12" rx="2" fill="var(--c1)"/>
+            <text x="685" y="22" style="font:600 11px var(--f-mono);fill:var(--c1)">77.3% (-2.1)</text>
+          </g>
+          <!-- Row 2: pi0.5 (50): Orig 96.7 (203.1), Rand 40.2 (84.4) -->
+          <g transform="translate(0,110)">
+            <text x="508" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">π0.5 (50 Demos)</text>
+            <rect x="516" y="0" width="203.1" height="10" rx="2" fill="var(--line-2)"/>
+            <rect x="516" y="12" width="84.4" height="12" rx="2" fill="var(--acc-dist)"/>
+            <text x="606" y="22" style="font:400 11px var(--f-mono);fill:var(--bad)">40.2% (-56.5)</text>
+          </g>
+          <!-- Row 3: GR00T N1.6 (50): Orig 95.6 (200.8), Rand 37.8 (79.4) -->
+          <g transform="translate(0,156)">
+            <text x="508" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">GR00T N1.6 (50)</text>
+            <rect x="516" y="0" width="200.8" height="10" rx="2" fill="var(--line-2)"/>
+            <rect x="516" y="12" width="79.4" height="12" rx="2" fill="var(--c4)"/>
+            <text x="601" y="22" style="font:400 11px var(--f-mono);fill:var(--bad)">37.8% (-57.8)</text>
+          </g>
+          <!-- Row 4: OpenVLA-OFT (50): Orig 88.9 (186.7), Rand 28.1 (59.0) -->
+          <g transform="translate(0,202)">
+            <text x="508" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">OpenVLA-OFT (50)</text>
+            <rect x="516" y="0" width="186.7" height="10" rx="2" fill="var(--line-2)"/>
+            <rect x="516" y="12" width="59.0" height="12" rx="2" fill="var(--c2)"/>
+            <text x="581" y="22" style="font:400 11px var(--f-mono);fill:var(--bad)">28.1% (-60.8)</text>
+          </g>
+          <!-- Row 5: pi0-FAST (50): Orig 85.6 (179.8), Rand 25.5 (53.6) -->
+          <g transform="translate(0,248)">
+            <text x="508" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">π0-FAST (50)</text>
+            <rect x="516" y="0" width="179.8" height="10" rx="2" fill="var(--line-2)"/>
+            <rect x="516" y="12" width="53.6" height="12" rx="2" fill="var(--c5)"/>
+            <text x="576" y="22" style="font:400 11px var(--f-mono);fill:var(--bad)">25.5% (-60.1)</text>
+          </g>
+        </svg>
+        <figcaption>左图数据严格来自原文 Table A3（与原文 Figure 4 <code>zeroshot_curve.png</code> 完全对应；注：原文 Figure 4 图例首项误标为 $\pi_0$，实为 $\pi_{0.5}$）。右图数据严格来自原文 Table 3：灰色上条为原配置成功率，彩色下条为替换 5 种未见物体并随机化位置/姿态/颜色后的平均成功率。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原始数据表：Table 2 / Table A3（10–50 示教全梯度对比）与 Table 3（随机化 OOD 泛化）</summary>
+        <div>
+          <p><strong>Table A3：Task Group 1 各示教预算下的完整逐任务成功率（均值 $\pm$ 标准差，%）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>方法</th>
+                  <th>示教数</th>
+                  <th>1.1.1 抓黄瓜</th>
+                  <th>1.1.2 抓积木</th>
+                  <th>1.1.3 香蕉放盘</th>
+                  <th>1.2.1 合笔记本</th>
+                  <th>1.2.2 推抽屉</th>
+                  <th>1.3 叠毛巾</th>
+                  <th>6 任务均值</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>EASG (Ours, 27B)</strong></td>
+                  <td class="num">0 (Zero)</td>
+                  <td class="num">93.3±5.8</td>
+                  <td class="num">90.0±10.0</td>
+                  <td class="num">66.7±15.3</td>
+                  <td class="num">100.0±0.0</td>
+                  <td class="num">93.3±5.8</td>
+                  <td class="num">33.3±15.3</td>
+                  <td class="num"><strong>79.4±2.5</strong></td>
+                </tr>
+                <tr>
+                  <td>$\pi_{0.5}$</td>
+                  <td class="num">10 / 20 / 30 / 40 / 50</td>
+                  <td class="num">70.0 / 86.7 / 100 / 100 / 100</td>
+                  <td class="num">66.7 / 83.3 / 100 / 100 / 100</td>
+                  <td class="num">30.0 / 56.7 / 80.0 / 93.3 / 100</td>
+                  <td class="num">50.0 / 66.7 / 80.0 / 93.3 / 100</td>
+                  <td class="num">46.7 / 56.7 / 66.7 / 90.0 / 100</td>
+                  <td class="num">0.0 / 13.3 / 30.0 / 66.7 / 80.0</td>
+                  <td class="num">43.9 / 60.6 / 76.1 / 90.6 / <strong>96.7</strong></td>
+                </tr>
+                <tr>
+                  <td>$\pi_0$-FAST</td>
+                  <td class="num">10 / 20 / 30 / 40 / 50</td>
+                  <td class="num">53.3 / 73.3 / 90.0 / 96.7 / 100</td>
+                  <td class="num">53.3 / 70.0 / 86.7 / 96.7 / 100</td>
+                  <td class="num">0.0 / 23.3 / 46.7 / 66.7 / 73.3</td>
+                  <td class="num">46.7 / 50.0 / 53.3 / 86.7 / 100</td>
+                  <td class="num">30.0 / 43.3 / 53.3 / 90.0 / 100</td>
+                  <td class="num">0.0 / 3.3 / 10.0 / 30.0 / 40.0</td>
+                  <td class="num">30.6 / 43.9 / 56.7 / 77.8 / 85.6</td>
+                </tr>
+                <tr>
+                  <td>GR00T N1.6</td>
+                  <td class="num">10 / 20 / 30 / 40 / 50</td>
+                  <td class="num">66.7 / 86.7 / 100 / 100 / 100</td>
+                  <td class="num">60.0 / 83.3 / 100 / 100 / 100</td>
+                  <td class="num">10.0 / 36.7 / 70.0 / 93.3 / 100</td>
+                  <td class="num">50.0 / 53.3 / 53.3 / 90.0 / 100</td>
+                  <td class="num">46.7 / 50.0 / 50.0 / 90.0 / 100</td>
+                  <td class="num">0.0 / 13.3 / 33.3 / 60.0 / 73.3</td>
+                  <td class="num">38.9 / 53.9 / 67.8 / 88.9 / 95.6</td>
+                </tr>
+                <tr>
+                  <td>OpenVLA-OFT</td>
+                  <td class="num">10 / 20 / 30 / 40 / 50</td>
+                  <td class="num">66.7 / 86.7 / 100 / 100 / 100</td>
+                  <td class="num">66.7 / 83.3 / 93.3 / 100 / 100</td>
+                  <td class="num">20.0 / 36.7 / 53.3 / 83.3 / 93.3</td>
+                  <td class="num">53.3 / 60.0 / 66.7 / 90.0 / 100</td>
+                  <td class="num">40.0 / 56.7 / 70.0 / 93.3 / 100</td>
+                  <td class="num">0.0 / 6.7 / 13.3 / 30.0 / 40.0</td>
+                  <td class="num">41.1 / 55.0 / 66.1 / 82.8 / 88.9</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>Table 3：物体、位姿、位置与颜色随机化 OOD 泛化对比（%）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>评测设定</th>
+                  <th>EASG (0 Demo)</th>
+                  <th>$\pi_{0.5}$ (50 Demos)</th>
+                  <th>$\pi_0$-FAST (50 Demos)</th>
+                  <th>GR00T N1.6 (50 Demos)</th>
+                  <th>OpenVLA-OFT (50 Demos)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Randomized (未见物体+随机化)</strong></td>
+                  <td class="num"><strong>77.3±5.9</strong></td>
+                  <td class="num">40.2±8.7</td>
+                  <td class="num">25.5±9.5</td>
+                  <td class="num">37.8±10.6</td>
+                  <td class="num">28.1±10.9</td>
+                </tr>
+                <tr>
+                  <td><strong>Original (原始配置)</strong></td>
+                  <td class="num">79.4±2.5</td>
+                  <td class="num">96.7±1.7</td>
+                  <td class="num">85.6±2.5</td>
+                  <td class="num">95.6±2.5</td>
+                  <td class="num">88.9±2.5</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>3. 后训练能力扩展（真机 27B LoRA + 仿真 0.8B SFT）与跨本体零样本迁移（Table 4–6, 9, A5–A6）</h3>
+      <p>当面对零样本推理无法解决的 Task Group 2 六项高难任务，以及标准仿真基准 <strong>LIBERO</strong> 时，EASG 直接在同一纯文本动作接口上用因果交叉熵损失（公式 11）结合语法约束解码（公式 12）微调模型，并进一步测试跨机械臂迁移（图 7）：</p>
+      <ul>
+        <li><strong>真机难题微调（Qwen-3.8-27B + LoRA，30 示教/任务，Table 4 &amp; Table A5）</strong>：微调不仅将 Group 1 已会任务推高至近满分（<code>1.1.1/1.1.2/1.2.1/1.2.2</code> 全部达 100.0%），更解锁了零样本失败的 Group 2 六项难题，Group 2 平均成功率达 <strong>67.2% $\pm$ 5.1%</strong>（叠 T 恤 80.0%、葡萄入抽屉并推合 83.3%、开抽屉放魔方 76.7%、掀开笔记本 63.3%、圆环套桩 56.7%、水杯挂桩 43.3%），显著超越大规模动作预训练的 OpenVLA（<strong>55.0%</strong>）与 Octo（<strong>57.2%</strong>），逼近 $\pi_0$-FAST（<strong>70.0%</strong>）。全部 12 项真机任务微调总均值为 <strong>75.5%</strong>（$\pi_0$-FAST 77.8%、Octo 69.7%、OpenVLA 67.8%）。</li>
+        <li><strong>LIBERO 仿真轻量微调与 GCD 增益（Qwen3.5-0.8B，纯 RGB 无深度，Table 5 &amp; Table 9）</strong>：为与 VLA 基线保持严格一致的观测输入，仿真实验<strong>不使用任何深度信息</strong>，直接在仅 <strong>0.8B 参数</strong>的 <code>Qwen3.5-0.8B</code> 上微调（每任务 3 个随机种子 $\times$ 16 次试验 = 48 次评估）。搭载 GCD 后四套件平均成功率达 <strong>83.3% $\pm$ 1.40%</strong>（精确值为 83.28%），以不到十分之一的参数量超越 7B OpenVLA（<strong>76.5%</strong>）与 Octo（<strong>75.1%</strong>），在长程套件 <code>LIBERO-10</code> 上（<strong>63.7%</strong>）甚至反超 $\pi_0$-FAST（<strong>60.2%</strong>）。去掉 GCD 后平均成功率降至 <strong>72.66% $\pm$ 1.73%</strong>，证明零参数语法约束为小模型贡献了 <strong>+10.62 个百分点</strong>的净提升。</li>
+        <li><strong>6-DoF UR3 → 7-DoF Flexiv 跨本体零样本迁移（Table 6 &amp; Table A6）</strong>：仅使用 UR3 腕部相机观测（去除外部全局相机）微调得到权重，在完全不收集任何 Flexiv 演示数据、不作二次微调的前提下，直接将该检查点迁移至构型与自由度均不同的 7-DoF <strong>Flexiv</strong> 机械臂（同配 Robotiq 2F-85 夹爪，匹配初始末端相对工作空间位姿）。Group 2 六项高难任务平均成功率从 UR3 的 <strong>63.9% $\pm$ 5.1%</strong> 平滑过渡至 Flexiv 的 <strong>62.2% $\pm$ 3.5%</strong>，跨本体衰减仅 <strong>1.7 个百分点</strong>（其中水杯挂桩 <code>2.3.2</code> 在 Flexiv 上达 40.0%，甚至略高于 UR3 的 36.7%）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <div class="fig-title">图 7：LIBERO 0.8B 仿真微调与 GCD 消融（Table 5, 9）、真机难题微调（Table 4, A5）及跨本体零样本迁移（Table 6, A6）</div>
+        <svg viewBox="0 0 780 336" role="img" aria-label="EASG 后训练与跨本体迁移结果对比图" style="display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)">
+          <!-- Panel A (Top-Left): LIBERO 4-suite average + LIBERO-10 -->
+          <text x="20" y="25" style="font:600 13px var(--f-sans);fill:var(--ink)">a. LIBERO 仿真四套件均值与 GCD 消融（纯 RGB，Table 5 &amp; 9）</text>
+          <text x="20" y="42" style="font:400 11.2px var(--f-sans);fill:var(--muted)">实心条：4 套件平均成功率 · 圆点：长程套件 LIBERO-10</text>
+
+          <!-- Scale: x0=152, 200px = 100% (2.0 px per 1%) -->
+          <g transform="translate(0,56)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">π0-FAST</text>
+            <rect x="152" y="2" width="171.0" height="14" rx="2.5" fill="var(--acc-dist)"/>
+            <circle cx="272.4" cy="9" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="329" y="13" style="font:500 11px var(--f-mono);fill:var(--ink-2)">85.5%</text>
+          </g>
+          <g transform="translate(0,80)">
+            <text x="144" y="13" style="font:600 11.5px var(--f-sans);fill:var(--ink);text-anchor:end">EASG 0.8B (w/ GCD)</text>
+            <rect x="152" y="2" width="166.6" height="14" rx="2.5" fill="var(--c1)"/>
+            <circle cx="279.4" cy="9" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="325" y="13" style="font:600 11px var(--f-mono);fill:var(--c1)">83.3%</text>
+          </g>
+          <g transform="translate(0,104)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">OpenVLA (7B)</text>
+            <rect x="152" y="2" width="153.0" height="14" rx="2.5" fill="var(--c3)"/>
+            <circle cx="259.4" cy="9" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="311" y="13" style="font:400 11px var(--f-mono);fill:var(--muted)">76.5%</text>
+          </g>
+          <g transform="translate(0,128)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">Octo</text>
+            <rect x="152" y="2" width="150.2" height="14" rx="2.5" fill="var(--c3)"/>
+            <circle cx="254.2" cy="9" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="308" y="13" style="font:400 11px var(--f-mono);fill:var(--muted)">75.1%</text>
+          </g>
+          <g transform="translate(0,152)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--c5);text-anchor:end">EASG 0.8B (w/o GCD)</text>
+            <rect x="152" y="2" width="145.3" height="14" rx="2.5" fill="var(--c5)"/>
+            <circle cx="268.3" cy="9" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="303" y="13" style="font:500 11px var(--f-mono);fill:var(--c5)">72.7% (-10.6)</text>
+          </g>
+
+          <!-- Panel B (Bottom-Left): Real-World Group 2 (6 hard tasks) & All 12 tasks FT -->
+          <line x1="20" y1="184" x2="372" y2="184" stroke="var(--line)"/>
+          <text x="20" y="206" style="font:600 13px var(--f-sans);fill:var(--ink)">b. 真机微调对比（27B LoRA, 30 Demos · Table 4 &amp; A5）</text>
+          <text x="20" y="222" style="font:400 11.2px var(--f-sans);fill:var(--muted)">深条：Group 2 六项高难任务均值 · 浅框线：全部 12 项任务均值</text>
+
+          <!-- Scale: x0=152, 2.0 px per 1% -->
+          <g transform="translate(0,234)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">π0-FAST</text>
+            <rect x="152" y="2" width="155.6" height="14" rx="2.5" fill="none" stroke="var(--line-2)" stroke-width="1.4"/>
+            <rect x="152" y="2" width="140.0" height="14" rx="2.5" fill="var(--acc-dist)"/>
+            <text x="314" y="13" style="font:400 10.8px var(--f-mono);fill:var(--ink-2)">70.0 / 77.8%</text>
+          </g>
+          <g transform="translate(0,257)">
+            <text x="144" y="13" style="font:600 11.5px var(--f-sans);fill:var(--ink);text-anchor:end">EASG (27B LoRA)</text>
+            <rect x="152" y="2" width="151.0" height="14" rx="2.5" fill="none" stroke="var(--c1)" stroke-width="1.4" stroke-dasharray="3 2"/>
+            <rect x="152" y="2" width="134.4" height="14" rx="2.5" fill="var(--c1)"/>
+            <text x="310" y="13" style="font:600 10.8px var(--f-mono);fill:var(--c1)">67.2 / 75.5%</text>
+          </g>
+          <g transform="translate(0,280)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">Octo</text>
+            <rect x="152" y="2" width="139.4" height="14" rx="2.5" fill="none" stroke="var(--line-2)" stroke-width="1.4"/>
+            <rect x="152" y="2" width="114.4" height="14" rx="2.5" fill="var(--c3)"/>
+            <text x="298" y="13" style="font:400 10.8px var(--f-mono);fill:var(--muted)">57.2 / 69.7%</text>
+          </g>
+          <g transform="translate(0,303)">
+            <text x="144" y="13" style="font:400 11.5px var(--f-sans);fill:var(--ink-2);text-anchor:end">OpenVLA</text>
+            <rect x="152" y="2" width="135.6" height="14" rx="2.5" fill="none" stroke="var(--line-2)" stroke-width="1.4"/>
+            <rect x="152" y="2" width="110.0" height="14" rx="2.5" fill="var(--c3)"/>
+            <text x="294" y="13" style="font:400 10.8px var(--f-mono);fill:var(--muted)">55.0 / 67.8%</text>
+          </g>
+
+          <!-- Vertical Divider -->
+          <line x1="394" y1="16" x2="394" y2="322" stroke="var(--line)"/>
+
+          <!-- Panel C (Right): Cross-Embodiment UR3 -> Flexiv (Table 6 & A6) -->
+          <text x="412" y="25" style="font:600 13px var(--f-sans);fill:var(--ink)">c. 跨本体零样本迁移：6-DoF UR3 → 7-DoF Flexiv（Table 6）</text>
+          <text x="412" y="42" style="font:400 11.2px var(--f-sans);fill:var(--muted)">仅腕部相机训练同一权重 · 0 条 Flexiv 示教直接在 Group 2 评估</text>
+
+          <!-- Legend for UR3 vs Flexiv -->
+          <rect x="412" y="53" width="10" height="10" rx="2" fill="var(--c2)"/>
+          <text x="427" y="62" style="font:500 11px var(--f-sans);fill:var(--ink-2)">UR3 源本体（均值 63.9%）</text>
+          <rect x="578" y="53" width="10" height="10" rx="2" fill="var(--c1)"/>
+          <text x="593" y="62" style="font:600 11px var(--f-sans);fill:var(--c1)">Flexiv 未见本体（均值 62.2%，-1.7 pp）</text>
+
+          <!-- 6 tasks + Avg paired bars: x0=516, 210px = 100% (2.1 px per 1%) -->
+          <!-- 2.1 Fold T-shirt: UR3 76.7 (161.1), Flexiv 73.3 (153.9) -->
+          <g transform="translate(0,76)">
+            <text x="508" y="15" style="font:400 11.2px var(--f-sans);fill:var(--ink-2);text-anchor:end">2.1 叠 T 恤</text>
+            <rect x="516" y="1" width="161.1" height="9" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="12" width="153.9" height="9" rx="2" fill="var(--c1)"/>
+            <text x="684" y="16" style="font:400 10.5px var(--f-mono);fill:var(--ink-2)">76.7 → 73.3</text>
+          </g>
+          <!-- 2.2 Open laptop: UR3 60.0 (126.0), Flexiv 56.7 (119.1) -->
+          <g transform="translate(0,111)">
+            <text x="508" y="15" style="font:400 11.2px var(--f-sans);fill:var(--ink-2);text-anchor:end">2.2 掀开笔记本</text>
+            <rect x="516" y="1" width="126.0" height="9" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="12" width="119.1" height="9" rx="2" fill="var(--c1)"/>
+            <text x="649" y="16" style="font:400 10.5px var(--f-mono);fill:var(--ink-2)">60.0 → 56.7</text>
+          </g>
+          <!-- 2.3.1 Ring on peg: UR3 53.3 (111.9), Flexiv 50.0 (105.0) -->
+          <g transform="translate(0,146)">
+            <text x="508" y="15" style="font:400 11.2px var(--f-sans);fill:var(--ink-2);text-anchor:end">2.3.1 圆环套桩</text>
+            <rect x="516" y="1" width="111.9" height="9" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="12" width="105.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="635" y="16" style="font:400 10.5px var(--f-mono);fill:var(--ink-2)">53.3 → 50.0</text>
+          </g>
+          <!-- 2.3.2 Hang cup: UR3 36.7 (77.1), Flexiv 40.0 (84.0) -->
+          <g transform="translate(0,181)">
+            <text x="508" y="15" style="font:400 11.2px var(--f-sans);fill:var(--ink-2);text-anchor:end">2.3.2 水杯挂桩</text>
+            <rect x="516" y="1" width="77.1" height="9" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="12" width="84.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="607" y="16" style="font:400 10.5px var(--f-mono);fill:var(--c1)">36.7 → 40.0</text>
+          </g>
+          <!-- 2.4.1 Drawer + Cube: UR3 76.7 (161.1), Flexiv 73.3 (153.9) -->
+          <g transform="translate(0,216)">
+            <text x="508" y="15" style="font:400 11.2px var(--f-sans);fill:var(--ink-2);text-anchor:end">2.4.1 抽屉放魔方</text>
+            <rect x="516" y="1" width="161.1" height="9" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="12" width="153.9" height="9" rx="2" fill="var(--c1)"/>
+            <text x="684" y="16" style="font:400 10.5px var(--f-mono);fill:var(--ink-2)">76.7 → 73.3</text>
+          </g>
+          <!-- 2.4.2 Grapes + Close: UR3 80.0 (168.0), Flexiv 80.0 (168.0) -->
+          <g transform="translate(0,251)">
+            <text x="508" y="15" style="font:400 11.2px var(--f-sans);fill:var(--ink-2);text-anchor:end">2.4.2 放葡萄关抽屉</text>
+            <rect x="516" y="1" width="168.0" height="9" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="12" width="168.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="690" y="16" style="font:400 10.5px var(--f-mono);fill:var(--ink-2)">80.0 → 80.0</text>
+          </g>
+          <!-- Avg: UR3 63.9 (134.2), Flexiv 62.2 (130.6) -->
+          <line x1="412" y1="283" x2="764" y2="283" stroke="var(--line)"/>
+          <g transform="translate(0,291)">
+            <text x="508" y="16" style="font:600 11.5px var(--f-sans);fill:var(--ink);text-anchor:end">6 任务总均值</text>
+            <rect x="516" y="1" width="134.2" height="10" rx="2" fill="var(--c2)"/>
+            <rect x="516" y="13" width="130.6" height="10" rx="2" fill="var(--c1)"/>
+            <text x="657" y="18" style="font:600 11px var(--f-mono);fill:var(--c1)">63.9% → 62.2%</text>
+          </g>
+        </svg>
+        <figcaption>全部数值按精确比例重绘自原文 Table 4、Table 5、Table 6、Table 9、Table A5 与 Table A6。左上圆点标出各方法在最难长程子集 LIBERO-10 上的得分（0.8B EASG 达 63.7%，超过 $\pi_0$-FAST 的 60.2%）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原始数据表：Table 4 / A5（真机 12 任务微调）、Table 5 / 9（LIBERO 与 GCD 消融）及 Table 6 / A6（跨本体迁移）</summary>
+        <div>
+          <p><strong>Table 5 &amp; Table 9：LIBERO 仿真四套件微调与语法约束解码（GCD）消融（纯 RGB 输入，%）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>方法</th>
+                  <th>Spatial</th>
+                  <th>Object</th>
+                  <th>Goal</th>
+                  <th>LIBERO-10</th>
+                  <th>Average</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>EASG (Qwen3.5-0.8B, w/ GCD)</strong></td>
+                  <td class="num">92.50±2.08</td>
+                  <td class="num">93.75±1.91</td>
+                  <td class="num">83.13±2.96</td>
+                  <td class="num"><strong>63.75±3.80</strong></td>
+                  <td class="num"><strong>83.28±1.40</strong> (83.3)</td>
+                </tr>
+                <tr>
+                  <td>EASG (Qwen3.5-0.8B, w/o GCD)</td>
+                  <td class="num">81.25±3.09</td>
+                  <td class="num">78.75±3.23</td>
+                  <td class="num">72.50±3.53</td>
+                  <td class="num">58.13±3.90</td>
+                  <td class="num">72.66±1.73</td>
+                </tr>
+                <tr>
+                  <td>$\pi_0$-FAST</td>
+                  <td class="num"><strong>96.4</strong></td>
+                  <td class="num"><strong>96.8</strong></td>
+                  <td class="num"><strong>88.6</strong></td>
+                  <td class="num">60.2</td>
+                  <td class="num"><strong>85.5</strong></td>
+                </tr>
+                <tr>
+                  <td>OpenVLA</td>
+                  <td class="num">84.7</td>
+                  <td class="num">88.4</td>
+                  <td class="num">79.2</td>
+                  <td class="num">53.7</td>
+                  <td class="num">76.5</td>
+                </tr>
+                <tr>
+                  <td>Octo</td>
+                  <td class="num">78.9</td>
+                  <td class="num">85.7</td>
+                  <td class="num">84.6</td>
+                  <td class="num">51.1</td>
+                  <td class="num">75.1</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>Table 4 &amp; Table A5：真机全部 12 项任务（Group 1 Zero/FT + Group 2 FT 30 示教）完整成功率（%）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>方法</th>
+                  <th>Group 1 FT (1.1.1–1.3)</th>
+                  <th>2.1 叠T恤</th>
+                  <th>2.2 开笔记本</th>
+                  <th>2.3.1 套环</th>
+                  <th>2.3.2 挂杯</th>
+                  <th>2.4.1 放魔方</th>
+                  <th>2.4.2 关葡萄抽屉</th>
+                  <th>Group 2 均值</th>
+                  <th>12 任务 FT 总均</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>EASG (27B LoRA)</strong></td>
+                  <td class="num">100 / 100 / 70.0 / 100 / 100 / 33.3</td>
+                  <td class="num">80.0±10.0</td>
+                  <td class="num">63.3±11.5</td>
+                  <td class="num"><strong>56.7±15.3</strong></td>
+                  <td class="num">43.3±15.3</td>
+                  <td class="num">76.7±5.8</td>
+                  <td class="num"><strong>83.3±11.5</strong></td>
+                  <td class="num"><strong>67.2±5.1</strong></td>
+                  <td class="num"><strong>75.5</strong></td>
+                </tr>
+                <tr>
+                  <td>$\pi_0$-FAST</td>
+                  <td class="num">100 / 100 / 73.3 / 100 / 100 / 40.0</td>
+                  <td class="num"><strong>83.3±5.8</strong></td>
+                  <td class="num"><strong>70.0±10.0</strong></td>
+                  <td class="num">53.3±15.3</td>
+                  <td class="num"><strong>50.0±10.0</strong></td>
+                  <td class="num"><strong>80.0±10.0</strong></td>
+                  <td class="num"><strong>83.3±5.8</strong></td>
+                  <td class="num"><strong>70.0±3.3</strong></td>
+                  <td class="num"><strong>77.8</strong></td>
+                </tr>
+                <tr>
+                  <td>Octo</td>
+                  <td class="num">100 / 100 / 63.3 / 100 / 100 / 30.0</td>
+                  <td class="num">73.3±5.8</td>
+                  <td class="num">40.0±10.0</td>
+                  <td class="num">46.7±11.5</td>
+                  <td class="num">26.7±15.3</td>
+                  <td class="num"><strong>80.0±10.0</strong></td>
+                  <td class="num">76.7±15.3</td>
+                  <td class="num">57.2±4.2</td>
+                  <td class="num">69.7</td>
+                </tr>
+                <tr>
+                  <td>OpenVLA</td>
+                  <td class="num">100 / 100 / 60.0 / 100 / 100 / 23.3</td>
+                  <td class="num">70.0±10.0</td>
+                  <td class="num">46.7±15.3</td>
+                  <td class="num">43.3±11.5</td>
+                  <td class="num">20.0±10.0</td>
+                  <td class="num">73.3±11.5</td>
+                  <td class="num">76.7±5.8</td>
+                  <td class="num">55.0±3.3</td>
+                  <td class="num">67.8</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>Table 6 &amp; Table A6：仅腕部相机微调权重从 UR3 (6-DoF) 到未见 Flexiv (7-DoF) 的零样本迁移（%）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>机械臂本体</th>
+                  <th>2.1 叠T恤</th>
+                  <th>2.2 开笔记本</th>
+                  <th>2.3.1 套环</th>
+                  <th>2.3.2 挂杯</th>
+                  <th>2.4.1 放魔方</th>
+                  <th>2.4.2 关葡萄抽屉</th>
+                  <th>6 任务均值</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>UR3 (源训练本体)</strong></td>
+                  <td class="num">76.7±11.5</td>
+                  <td class="num">60.0±10.0</td>
+                  <td class="num">53.3±11.5</td>
+                  <td class="num">36.7±15.3</td>
+                  <td class="num">76.7±5.8</td>
+                  <td class="num">80.0±10.0</td>
+                  <td class="num"><strong>63.9±5.1</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Flexiv (0 示教目标本体)</strong></td>
+                  <td class="num">73.3±11.5</td>
+                  <td class="num">56.7±15.3</td>
+                  <td class="num">50.0±10.0</td>
+                  <td class="num">40.0±17.3</td>
+                  <td class="num">73.3±5.8</td>
+                  <td class="num">80.0±17.3</td>
+                  <td class="num"><strong>62.2±3.5</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>4. 能力边界与诊断消融：推理机制、模型规模与接地结构（Table 7, Table 8, Figure 5）</h3>
+      <p>论文第 5–6 节通过三组受控实验剖析了 VLM 原生零样本操控的成立条件与能力上限：</p>
+      <ul>
+        <li><strong>Thinking $\times$ Memory $2\times 2$ 因子消融（Table 7）</strong>：在 <code>Qwen-3.8-27B</code> 零样本评测中，同时开启显式推理（Thinking）与跨步交互记忆（Memory）达 <strong>79.4%</strong>；保留 Thinking 但去掉 Memory 降至 <strong>64.4%</strong>——单阶段抓放与推合几乎不受影响，但多阶段任务“抓香蕉放盘（<code>1.1.3</code>）”直接从 <strong>66.7% 归零（0.0%）</strong>；而一旦关闭 Thinking，无论是否保留 Memory，整体成功率均断崖式跌至 <strong>11.7%</strong> 与 <strong>8.9%</strong>。</li>
+        <li><strong>动作坐标系 $\times$ 度量深度 $2\times 2$ 结构消融（Table 8 &amp; Appendix G.1）</strong>：在真机零样本设置下，去掉视觉 TCP 坐标系投影（<code>w/o Frame</code>）或将蓝色 $+Z$ 轴改为定长并移除显式深度数值（<code>w/o Metric Depth</code>），6 项任务的成功率全部从 <strong>79.4% 直接跌至 0.0%</strong>。Appendix G.1 进一步在定性实验中将局部 TCP 坐标系替换为机械臂基座坐标系（base-centered frame）或腕部相机光心坐标系（wrist-camera-centered frame），验证唯有将动作表示锚定在局部受控末端（TCP）上才能激活零样本空间对齐。</li>
+        <li><strong>跨模型家族与参数规模的零样本能力前沿（图 8，原文 Figure 5）</strong>：在同一 EASG 接口下评测从 <code>Qwen3.5-2B/4B/9B</code>、<code>Qwen3.8-27B</code>、<code>Qwen3.5-122B/397B</code> 到前沿闭源模型 <code>Fable 5.1</code> 与 <code>GPT-Astra</code>（正文称 <code>GPT-6 Astra</code>）。2B 与 4B 模型在全任务上均低于 30%；9B 模型率先突破铰接推合（<code>1.2.1/1.2.2</code> 达 60%–73%）；27B 出现显著能力跃迁，刚体与铰接任务达 90%–100%，多阶段 <code>1.1.3</code> 跃升至 66.7%；但从 27B 继续放大至 122B 与 397B 并未带来进一步收益（曲线进入平台期），而前沿闭源模型 <code>Fable 5.1</code> 与 <code>GPT-6 Astra</code> 则将多阶段抓放推至 ~90% 以上，并将最难的柔性叠毛巾（<code>1.3</code>）从 ~30% 大幅推高至 ~60% 与 ~87%。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <div class="fig-title">图 8：推理与接地组件 2×2 消融（重绘自原文 Table 7 &amp; Table 8）及跨模型规模零样本前沿（原文 Figure 5）</div>
+        <div class="easg-pair" style="margin:0;align-items:center">
+          <svg viewBox="0 0 400 284" role="img" aria-label="Thinking × Memory 与 Frame × Metric Depth 2×2 消融图" style="display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)">
+            <text x="16" y="24" style="font:600 12.5px var(--f-sans);fill:var(--ink)">Table 7：零样本 Thinking × Memory 消融 (Avg / 1.1.3)</text>
+            <!-- Scale: x0=150, 180px = 100% (1.8 px per 1%) -->
+            <g transform="translate(0,38)">
+              <text x="142" y="13" style="font:600 11px var(--f-sans);fill:var(--ink);text-anchor:end">Think + Memory</text>
+              <rect x="150" y="2" width="142.9" height="14" rx="2.5" fill="var(--c1)"/>
+              <text x="299" y="13" style="font:600 10.5px var(--f-mono);fill:var(--c1)">79.4% (66.7)</text>
+            </g>
+            <g transform="translate(0,62)">
+              <text x="142" y="13" style="font:400 11px var(--f-sans);fill:var(--ink-2);text-anchor:end">Think + w/o Mem</text>
+              <rect x="150" y="2" width="115.9" height="14" rx="2.5" fill="var(--c2)"/>
+              <text x="272" y="13" style="font:400 10.5px var(--f-mono);fill:var(--c2)">64.4% (0.0!)</text>
+            </g>
+            <g transform="translate(0,86)">
+              <text x="142" y="13" style="font:400 11px var(--f-sans);fill:var(--muted);text-anchor:end">w/o Think + Mem</text>
+              <rect x="150" y="2" width="21.1" height="14" rx="2.5" fill="var(--bad)"/>
+              <text x="177" y="13" style="font:400 10.5px var(--f-mono);fill:var(--bad)">11.7% (-67.7)</text>
+            </g>
+            <g transform="translate(0,110)">
+              <text x="142" y="13" style="font:400 11px var(--f-sans);fill:var(--muted);text-anchor:end">w/o Think &amp; Mem</text>
+              <rect x="150" y="2" width="16.0" height="14" rx="2.5" fill="var(--bad)"/>
+              <text x="172" y="13" style="font:400 10.5px var(--f-mono);fill:var(--bad)">8.9%</text>
+            </g>
+
+            <line x1="16" y1="142" x2="384" y2="142" stroke="var(--line)"/>
+            <text x="16" y="164" style="font:600 12.5px var(--f-sans);fill:var(--ink)">Table 8：视觉坐标系 V_t × 度量深度 M_t 消融</text>
+
+            <g transform="translate(0,178)">
+              <text x="142" y="13" style="font:600 11px var(--f-sans);fill:var(--ink);text-anchor:end">w/ Frame + Depth</text>
+              <rect x="150" y="2" width="142.9" height="14" rx="2.5" fill="var(--c1)"/>
+              <text x="299" y="13" style="font:600 10.5px var(--f-mono);fill:var(--c1)">79.4%</text>
+            </g>
+            <g transform="translate(0,202)">
+              <text x="142" y="13" style="font:400 11px var(--f-sans);fill:var(--muted);text-anchor:end">w/ Frame, w/o Depth</text>
+              <rect x="150" y="2" width="3" height="14" rx="1.5" fill="var(--bad)"/>
+              <text x="159" y="13" style="font:500 10.5px var(--f-mono);fill:var(--bad)">0.0% (6 任务全 0)</text>
+            </g>
+            <g transform="translate(0,226)">
+              <text x="142" y="13" style="font:400 11px var(--f-sans);fill:var(--muted);text-anchor:end">w/o Frame, w/ Depth</text>
+              <rect x="150" y="2" width="3" height="14" rx="1.5" fill="var(--bad)"/>
+              <text x="159" y="13" style="font:500 10.5px var(--f-mono);fill:var(--bad)">0.0% (6 任务全 0)</text>
+            </g>
+            <g transform="translate(0,250)">
+              <text x="142" y="13" style="font:400 11px var(--f-sans);fill:var(--muted);text-anchor:end">w/o Frame &amp; Depth</text>
+              <rect x="150" y="2" width="3" height="14" rx="1.5" fill="var(--bad)"/>
+              <text x="159" y="13" style="font:500 10.5px var(--f-mono);fill:var(--bad)">0.0% (6 任务全 0)</text>
+            </g>
+          </svg>
+          <figure>
+            <img src="fig/zero-shot-frontier.jpg" alt="不同 VLM 家族与参数规模下的零样本操控能力边界曲线">
+          </figure>
+        </div>
+        <figcaption>左：Table 7 与 Table 8 消融对比（括号内为多阶段任务 1.1.3 香蕉放盘成功率）；右（原文 Figure 5）：从 Qwen3.5-2B 至 397B 以及 Fable 5.1、GPT-Astra 在同一 EASG 接口下的逐任务零样本成功率曲线。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原始数据表：Table 7（Thinking × Memory 逐任务消融）与 Table 8（Frame × Metric Depth 逐任务消融）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>消融组与配置</th>
+                  <th>1.1.1 抓黄瓜</th>
+                  <th>1.1.2 抓积木</th>
+                  <th>1.1.3 香蕉放盘</th>
+                  <th>1.2.1 合笔记本</th>
+                  <th>1.2.2 推抽屉</th>
+                  <th>1.3 叠毛巾</th>
+                  <th>Avg. (%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Table 7: w/ Thinking + w/ Memory</strong></td>
+                  <td class="num">93.3</td>
+                  <td class="num">90.0</td>
+                  <td class="num"><strong>66.7</strong></td>
+                  <td class="num">100.0</td>
+                  <td class="num">93.3</td>
+                  <td class="num">33.3</td>
+                  <td class="num"><strong>79.4</strong></td>
+                </tr>
+                <tr>
+                  <td>Table 7: w/ Thinking + w/o Memory</td>
+                  <td class="num">90.0</td>
+                  <td class="num">83.3</td>
+                  <td class="num"><strong>0.0</strong></td>
+                  <td class="num">100.0</td>
+                  <td class="num">93.3</td>
+                  <td class="num">20.0</td>
+                  <td class="num">64.4</td>
+                </tr>
+                <tr>
+                  <td>Table 7: w/o Thinking + w/ Memory</td>
+                  <td class="num">13.3</td>
+                  <td class="num">16.7</td>
+                  <td class="num">0.0</td>
+                  <td class="num">16.7</td>
+                  <td class="num">23.3</td>
+                  <td class="num">0.0</td>
+                  <td class="num">11.7</td>
+                </tr>
+                <tr>
+                  <td>Table 7: w/o Thinking + w/o Memory</td>
+                  <td class="num">10.0</td>
+                  <td class="num">6.7</td>
+                  <td class="num">0.0</td>
+                  <td class="num">16.7</td>
+                  <td class="num">20.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">8.9</td>
+                </tr>
+                <tr>
+                  <td><strong>Table 8: w/ Frame + w/ Metric Depth</strong></td>
+                  <td class="num">93.3</td>
+                  <td class="num">90.0</td>
+                  <td class="num">66.7</td>
+                  <td class="num">100.0</td>
+                  <td class="num">93.3</td>
+                  <td class="num">33.3</td>
+                  <td class="num"><strong>79.4</strong></td>
+                </tr>
+                <tr>
+                  <td>Table 8: w/ Frame + w/o Metric Depth</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                </tr>
+                <tr>
+                  <td>Table 8: w/o Frame + w/ Metric Depth</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                </tr>
+                <tr>
+                  <td>Table 8: w/o Frame + w/o Metric Depth</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights">关键洞察</h2>
+      <ol>
+        <li><strong>把三维逆几何问题改写为画面内的视觉读图题</strong>：传统 VLA 要求神经网络在权重内部隐式求逆相机内参 $\mathbf{K}$ 与基座—相机外参链；EASG 反其道而行，利用已知手眼标定把三维正交基直接正向投影到腕部像素平面上。在公式 (9) 的“方向—步长”分解 $\Delta \mathbf{p}^A_t = d_t \mathbf{v}^A_t$ 下，视觉坐标轴投影 $V_t$ 负责锚定单位方向 $\mathbf{v}^A_t$，动态截断于物体表面的蓝色 $+Z$ 深度射线 $M_t$ 负责锚定物理距离 $d_t$。两者恰好对应平移向量的方向与模长两个自由度，这解释了为何 Table 8 中抽掉任一组件都会让零样本成功率从 79.4% 彻底归零。</li>
+        <li><strong>接口同构性消除了“零样本脚手架”与“端到端连续策略”的对立</strong>：以往模块化方法为了换取零样本能力而引入三维体素场、关键点优化器或外部抓取网络，切断了连续动作空间直接微调基础模型的通路；VLA 为了换取端到端可微调性而引入随机初始化的动作头或新动作 token，牺牲了零样本起跳点。EASG 证明一段 54 字符的原生文本协议足以同时充当这两种模式的公共接口——模型既能在 0 示教下靠多模态推理起跳，又能在复杂接触任务上用 30 条示教平滑接力。</li>
+        <li><strong>子词级语法约束解码（GCD）是小参数纯文本动作模型的关键稳定器</strong>：用自然语言词表输出数值动作历来被质疑存在格式脆弱性与量化噪声。EASG 在仅 0.8B 的 <code>Qwen3.5-0.8B</code> 上证明，只要在解码期施加零参数子词级有限状态机掩码（+10.62 pp），纯文本交叉熵训练的小模型无需任何大规模机器人动作预训练即可在 LIBERO 上达到 83.3%，超越 7B OpenVLA（76.5%）。其核心在于公式 (A3) 对多字符 BPE 子词做复合状态校验，既杜绝了语法崩溃，又丝毫不破坏预训练分词器原有的子词概率分布。</li>
+        <li><strong>小样本 VLA 微调的视觉过拟合与基础模型规模平台期</strong>：Table 3 揭示了一个尖锐现象——50 条随机化位姿示教足以让 $\pi_{0.5}$ 与 GR00T N1.6 在训练物体上逼近满分（95.6%–96.7%），却也会将策略强烈绑定在特定物体的外观纹理分布上，一旦更换未见物体即暴跌近 60 个百分点；反观零样本 VLM 完全依靠预训练通用视觉概念对齐局部 TCP 箭头，在 OOD 场景下几乎无损（77.3%）。同时图 8 表明，开源模型从 27B 盲目放大到 397B 并不能自动攻克柔性物体操控，物理形变与精细接触状态建模更取决于多模态空间训练数据的质量而非单纯参数堆叠。</li>
+      </ol>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>论文明确承认的边界（Sec. 4, Sec. 7 &amp; Appendix B.1）</strong>：</p>
+      <ul>
+        <li><strong>零样本能力难以覆盖高精度接触与复杂形变任务</strong>：在需要毫米级孔轴配合（圆环套桩 <code>2.3.1</code>、水杯挂桩 <code>2.3.2</code>）、受限铰接施力（掀开闭合的笔记本盖 <code>2.2</code>）及大面积织物折叠（叠 T 恤 <code>2.1</code>）的 Task Group 2 上，零样本 EASG 基本无法完成，仍必须依赖人类遥操作示教进行后训练。</li>
+        <li><strong>单射线深度估计的局部盲区</strong>：正如 Appendix B.1 提示词所警示，蓝色 $+Z$ 端点仅反映 TCP 中心正前方单条射线命中的最近可见表面，既可能落在非目标背景物上，也无法保证具有一定宽度的平行夹爪双指在推进过程中不与周边障碍物发生碰撞。</li>
+        <li><strong>动作空间局限于单臂准静态末端控制</strong>：当前文本协议固定为单机械臂 10 标量单步闭环指令，尚未验证在双臂协同（14+ 自由度）或移动底盘全身控制等更高维动作空间中，视觉投影坐标轴是否会因画面拥挤而产生视觉干扰，以及长文本动作串是否会放大自回归累积误差。</li>
+      </ul>
+
+      <p><strong>独立技术审视与原文未披露疑点</strong>：</p>
+      <ul>
+        <li><span class="interp">解读</span><strong>推理延迟、控制频率与思维链开销完全缺失（源码空白附录）</strong>：审阅 arXiv LaTeX 源码可见末尾留有一行空章节注释 <code>% === INCLUDE appendix/H.time ===</code>，全文<strong>原文未披露</strong>任何单步推理耗时、实际闭环控制频率（Hz）或每步平均生成 token 数。由于 EASG 不采用 Action Chunking，每执行几厘米的微小增量都需等待 VLM 完成一次完整自回归生成；而 Table 7 证实零样本模式下关闭 Thinking 会令成功率从 79.4% 暴跌至 11.7%，意味着 27B 模型每步都必须生成完整思维链，单回合挂钟耗时极可能长达数分钟，限制了其在动态环境或需高频力控反馈场景中的实用性。</li>
+        <li><span class="interp">解读</span><strong>真机“无深度即 0%”与 LIBERO“纯 RGB 无深度达 83.3%”之间的归因缺口</strong>：Table 8 显示真机零样本去掉动态度量深度 $M_t$ 后成功率直接归零（0.0%），但 Sec. 4.2 指出 LIBERO 仿真微调<strong>完全未使用深度信息</strong>，仅凭纯 RGB 输入便取得 83.3%。原文未披露 LIBERO 无深度条件下腕部图像中的 $+Z$ 轴采用何种固定长度 $\ell$ 投影，也未提供“LIBERO 去除视觉坐标轴投影（仅纯文本 + GCD 微调）”或“真机无深度 LoRA 微调”的对照消融。因此尚难严格剥离：在有监督微调模式下，模型究竟在多大程度上仍依赖画面里的投影坐标轴 $V_t$，抑或已从示教数据中隐式拟合了固定相机几何与动作分布。</li>
+        <li><span class="interp">解读</span><strong>微调超参数、下采样步长与通用能力保持均未披露，且存在多处图表标注瑕疵</strong>：
+          （1）20 Hz 遥操作原始轨迹如何滤波并切分为单步增量 $(\Delta \mathbf{p}^A_t, \Delta \boldsymbol{\omega}^A_t)$、27B LoRA 的秩/学习率/训练轮数、0.8B 全量或参数高效微调细节，以及动作微调后模型在通用 VQA 基准上是否发生遗忘，<strong>原文未披露</strong>；
+          （2）原文多处图表与正文存在标注出入：Figure 1（<code>teaser.jpg</code>）右上角“Real-world”折线图将本方法标注为 <code>Ours (Qwen-3.5-0.8B)</code>，但正文 Sec. 4.2 与 Appendix D.3 均写明真机微调模型为 <code>Qwen-3.8-27B + LoRA</code>；Figure 4（<code>zeroshot_curve.png</code>）图例首项标为 $\pi_0$，对应正文与 Table 2 / A3 实为 $\pi_{0.5}$；Table 4 中 Group 1 的微调列（FT）未注明具体示教条数（其中 $\pi_0$-FAST 的数值与 Table 2 的 50 示教结果一致，而 Group 2 使用 30 示教）；此外公式 (5) 与公式 (9) 重复使用符号 $d_t$ 分别指代实测表面深度与指令平移距离。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <ul>
+            <li><strong>EASG（Explicit Action-Space Grounding，显式动作空间接地）</strong>：将末端局部控制坐标系、沿接近轴的表面物理距离及参数化语法同时投影/注入 VLM 视觉与语言上下文的统一动作接口 $G_t = (V_t, M_t, P_t)$。</li>
+            <li><strong>TCP（Tool Center Point，工具中心点）</strong>：锚定在平行夹爪两指间隙中心的受控参考原点；EASG 在此建立局部右手法系 $\mathcal{F}_{A_t}$（红 $+X$ 开合、绿 $+Y$ 法向、蓝 $+Z$ 指尖接近方向）。</li>
+            <li><strong>Native Action Model（原生动作模型）</strong>：不新增动作专用 token、不外接连续动作回归头或扩散专家，直接通过预训练 VLM 原生文本词表与自回归解码器生成连续机器人动作（并支持原位微调）的模型范式。</li>
+            <li><strong>GCD（Grammar-Constrained Decoding，语法约束解码）</strong>：推理期将单行 BNF 动作语法编译为确定性有限状态机（FSM），在每步自回归采样前将所有子词复合转移落入拒绝态 $\bot$ 的词表 token logit 置为 $-\infty$ 的零参数解码机制。</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  const camSvg = document.getElementById('easg-cam-svg');
+  const fsmSvg = document.getElementById('easg-fsm-svg');
+  const tapeEl = document.getElementById('easg-tape');
+  const yawInp = document.getElementById('easg-yaw');
+  const yawOut = document.getElementById('easg-yaw-out');
+  const distInp = document.getElementById('easg-dist');
+  const distOut = document.getElementById('easg-dist-out');
+  const stepInp = document.getElementById('easg-step');
+  const stepOut = document.getElementById('easg-step-out');
+  const prevBtn = document.getElementById('easg-prev');
+  const nextBtn = document.getElementById('easg-next');
+  const badgeEl = document.getElementById('easg-badge');
+  const charStatEl = document.getElementById('easg-char-stat');
+  const readEl = document.getElementById('easg-read');
+
+  let curPreset = 'approach';
+  let curDepthMode = 'metric';
+
+  /* Compile character-level deterministic FSM matching Appendix B.2 Eq. (A1) */
+  function stepChar(state, ch) {
+    // State object: { phase, fieldIdx (0..9) }
+    // fieldIdx: 0=state, 1..4=trans(vx,vy,vz,d), 5..8=rot(rx,ry,rz,theta), 9=grip
+    const { phase, fieldIdx } = state;
+    const isDigit = ch >= '0' && ch <= '9';
+    if (phase === 'q_state') {
+      if (ch === '0' || ch === '1') return { phase: 'q_pipe0', fieldIdx: 0 };
+      return null;
+    }
+    if (phase === 'q_pipe0') {
+      if (ch === '|') return { phase: 'q_sign', fieldIdx: 1 };
+      return null;
+    }
+    if (phase === 'q_sign') {
+      if (ch === '+' || ch === '-') return { phase: 'q_int0', fieldIdx };
+      return null;
+    }
+    if (phase === 'q_int0') {
+      if (isDigit) return { phase: 'q_int', fieldIdx };
+      return null;
+    }
+    if (phase === 'q_int') {
+      if (isDigit) return { phase: 'q_int', fieldIdx };
+      if (ch === '.') return { phase: 'q_d1', fieldIdx };
+      return null;
+    }
+    if (phase === 'q_d1') {
+      if (isDigit) return { phase: 'q_d2', fieldIdx };
+      return null;
+    }
+    if (phase === 'q_d2') {
+      if (isDigit) {
+        if (fieldIdx === 9) return { phase: 'q_accept', fieldIdx: 9 };
+        return { phase: 'q_sep', fieldIdx };
+      }
+      return null;
+    }
+    if (phase === 'q_sep') {
+      const needPipe = (fieldIdx === 4 || fieldIdx === 8);
+      if (needPipe && ch === '|') return { phase: 'q_sign', fieldIdx: fieldIdx + 1 };
+      if (!needPipe && ch === ',') return { phase: 'q_sign', fieldIdx: fieldIdx + 1 };
+      return null;
+    }
+    return null;
+  }
+
+  function runSubword(startState, str) {
+    if (str === '<eos>') {
+      return startState.phase === 'q_accept' ? { phase: 'q_done', fieldIdx: 9 } : null;
+    }
+    let st = startState;
+    for (let i = 0; i < str.length; i++) {
+      st = stepChar(st, str[i]);
+      if (!st) return null;
+    }
+    return st;
+  }
+
+  const FIELD_NAMES = [
+    'task_state (完成标志)',
+    'trans.v_x (平移 X 方向)',
+    'trans.v_y (平移 Y 方向)',
+    'trans.v_z (平移 Z 方向)',
+    'trans.d (平移距离 cm)',
+    'rot.r_x (旋转轴 X)',
+    'rot.r_y (旋转轴 Y)',
+    'rot.r_z (旋转轴 Z)',
+    'rot.θ (有符号转角 deg)',
+    'gripper (目标夹爪开度)'
+  ];
+
+  /* Tokenize action string into realistic BPE multi-char subword tokens (like Qwen BPE) */
+  function bpeTokenize(actionStr) {
+    // Realistic multi-char BPE splits: state, "|+", "0", ".40", ",-", "0", ".10", ",+", ...
+    const out = [];
+    let i = 0;
+    while (i < actionStr.length) {
+      const rem = actionStr.slice(i);
+      if (i === 0) {
+        out.push(rem[0]); i += 1;
+      } else if ((rem[0] === '|' || rem[0] === ',') && (rem[1] === '+' || rem[1] === '-')) {
+        out.push(rem.slice(0, 2)); i += 2;
+      } else if (rem[0] === '.' && rem.length >= 3 && /\d\d/.test(rem.slice(1, 3))) {
+        out.push(rem.slice(0, 3)); i += 3;
+      } else {
+        // integer digits chunk
+        const m = rem.match(/^\d+/);
+        if (m) { out.push(m[0]); i += m[0].length; }
+        else { out.push(rem[0]); i += 1; }
+      }
+    }
+    out.push('<eos>');
+    return out;
+  }
+
+  function buildActionString() {
+    const dSurf = Number(distInp.value);
+    if (curPreset === 'done') {
+      return '1|+0.00,+0.00,+0.00,+0.00|+0.00,+0.00,+1.00,+0.00|+1.00';
+    }
+    if (curPreset === 'grasp') {
+      return '0|+0.00,+0.00,+0.00,+0.00|+0.00,+0.00,+1.00,+0.00|+0.15';
+    }
+    // approach preset: couples commanded step distance to measured surface clearance
+    const cmdD = Math.max(0.5, dSurf - 0.85).toFixed(2);
+    const yawDeg = Number(yawInp.value);
+    const angVal = yawDeg === 0 ? -45 : -yawDeg * 1.5;
+    const signedAng = (angVal >= 0 ? '+' : '-') + Math.abs(angVal).toFixed(2);
+    return '0|+0.40,-0.10,+0.91,+' + cmdD + '|+0.00,+0.00,+1.00,' + signedAng + '|+1.00';
+  }
+
+  function renderCamera(dSurf, yawDeg) {
+    camSvg.innerHTML = '';
+    const W = 380, H = 292;
+
+    // Subtle technical frame background
+    camSvg.appendChild(el('rect', { x: 0, y: 0, width: W, height: H, rx: 5, fill: 'var(--bg)', stroke: 'var(--line)' }));
+    camSvg.appendChild(el('text', { x: 12, y: 20, class: 't', style: 'font-size:12px' },
+      curDepthMode === 'metric' ? 'Processed Wrist View (V_t + M_t)' : 'Ablated View (w/o Metric Depth M_t)'));
+    camSvg.appendChild(el('text', { x: 368, y: 20, class: 'm', 'text-anchor': 'end', style: 'font-size:10.5px;fill:var(--muted)' },
+      'u = π(K · ^C X)'));
+
+    /* Pinhole camera model:
+       Camera looks along +Zc (forward-down toward fingertips & tabletop), Xc right, Yc down.
+       TCP origin in camera frame: p_A = [0, 2.2, 11.5] cm.
+       In canonical pose (yaw=0):
+         TCP +X (red, finger opening) = [1, 0, 0]
+         TCP +Z (blue, approach forward-down) = [0, 0.34, 0.94]
+         TCP +Y (green, X x Y = Z -> Y = Z x X) = [0, 0.94, -0.34]
+       Apply wrist camera roll/yaw rotation around approach tilt to show non-orthogonal 2D projection! */
+    const fx = 235, fy = 235, cx = 190, cy = 126;
+    const project = (p) => {
+      if (p[2] <= 0.5) return null;
+      return [cx + (fx * p[0]) / p[2], cy + (fy * p[1]) / p[2]];
+    };
+
+    const rad = (yawDeg * Math.PI) / 180;
+    const cr = Math.cos(rad), sr = Math.sin(rad);
+    // Base right-handed TCP axes in camera coords, rotated around camera axis + slight pitch
+    const pitch = 0.38;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // Canonical unrotated axes: ex0=[1,0,0], ey0=[0,cp,-sp], ez0=[0,sp,cp] (check ex0 x ey0 = [0,sp,cp] = ez0!)
+    const rotCam = (v) => [
+      cr * v[0] - sr * v[1],
+      sr * v[0] + cr * v[1],
+      v[2]
+    ];
+    const ex = rotCam([1, 0, 0]);
+    const ey = rotCam([0, cp, -sp]);
+    const ez = rotCam([0, sp, cp]);
+    const pA = [0, 2.3, 11.0];
+
+    const addScaled = (o, dir, s) => [o[0] + dir[0] * s, o[1] + dir[1] * s, o[2] + dir[2] * s];
+
+    // Tabletop perspective grid behind object
+    const surfCenter = addScaled(pA, ez, dSurf);
+    for (let g = -12; g <= 12; g += 4) {
+      const a1 = project(addScaled(addScaled(surfCenter, ex, g), ey, -6));
+      const a2 = project(addScaled(addScaled(surfCenter, ex, g), ey, 6));
+      if (a1 && a2) {
+        camSvg.appendChild(el('line', {
+          x1: a1[0], y1: a1[1], x2: a2[0], y2: a2[1],
+          stroke: 'var(--line)', 'stroke-width': 0.9
+        }));
+      }
+    }
+
+    // Target object (angled cucumber / block sitting on surface at distance dSurf along +Z, slightly offset if approach)
+    const objOffset = curPreset === 'approach' ? [1.1, -0.3] : [0.0, 0.0];
+    const obj3d = addScaled(addScaled(surfCenter, ex, objOffset[0]), ey, objOffset[1]);
+    const obj2d = project(obj3d);
+    const scalePx = fx / Math.max(4, obj3d[2]);
+    if (obj2d) {
+      const rx = Math.min(92, 4.4 * scalePx);
+      const ry = Math.min(34, 1.45 * scalePx);
+      const objAng = yawDeg - 22;
+      camSvg.appendChild(el('ellipse', {
+        cx: obj2d[0], cy: obj2d[1], rx, ry,
+        transform: `rotate(${objAng.toFixed(1)} ${obj2d[0].toFixed(1)} ${obj2d[1].toFixed(1)})`,
+        fill: 'var(--c1s)', stroke: 'var(--c1)', 'stroke-width': 1.8
+      }));
+      camSvg.appendChild(el('text', {
+        x: obj2d[0], y: obj2d[1] + 4, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10.5px;fill:var(--c1)'
+      }, 'Target Surface'));
+    }
+
+    // Parallel-jaw Robotiq 2F-85 gripper jaws anchored symmetrically along ±X around pA
+    const gripOpen = curPreset === 'grasp' ? 1.5 : 3.6;
+    [-1, 1].forEach((sgn) => {
+      const jawTip = project(addScaled(addScaled(pA, ex, sgn * gripOpen), ez, 0.4));
+      const jawBase = project(addScaled(addScaled(pA, ex, sgn * (gripOpen + 0.5)), ez, -3.2));
+      if (jawTip && jawBase) {
+        camSvg.appendChild(el('line', {
+          x1: jawBase[0], y1: jawBase[1], x2: jawTip[0], y2: jawTip[1],
+          stroke: 'var(--ink-2)', 'stroke-width': 11, 'stroke-linecap': 'round', opacity: 0.78
+        }));
+        camSvg.appendChild(el('line', {
+          x1: jawBase[0], y1: jawBase[1], x2: jawTip[0], y2: jawTip[1],
+          stroke: 'var(--surface-2)', 'stroke-width': 5, 'stroke-linecap': 'round', opacity: 0.65
+        }));
+      }
+    });
+
+    // Arrow marker definitions
+    const defs = el('defs');
+    [
+      ['arr-x', 'var(--bad)'],
+      ['arr-y', 'var(--c1)'],
+      ['arr-z', 'var(--acc-dist)']
+    ].forEach(([id, col]) => {
+      const mk = el('marker', {
+        id, viewBox: '0 0 10 10', refX: 8, refY: 5,
+        markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse'
+      });
+      mk.appendChild(el('path', { d: 'M0 1.2 L10 5 L0 8.8 z', fill: col }));
+      defs.appendChild(mk);
+    });
+    camSvg.appendChild(defs);
+
+    const u0 = project(pA);
+    const axisLenXY = 4.2; // cm for X, Y visual axes
+    const zVisLen = curDepthMode === 'metric' ? dSurf : 8.0; // fixed 8 cm when metric depth is ablated!
+
+    const uxPos = project(addScaled(pA, ex, axisLenXY));
+    const uxNeg = project(addScaled(pA, ex, -axisLenXY * 0.75));
+    const uyPos = project(addScaled(pA, ey, axisLenXY * 0.85));
+    const uyNeg = project(addScaled(pA, ey, -axisLenXY * 0.85));
+    const uzPos = project(addScaled(pA, ez, zVisLen));
+
+    if (u0 && uxPos && uyPos && uzPos) {
+      // Negative dashed extensions (-X, -Y) as seen in real wrist view Fig A3
+      if (uxNeg) {
+        camSvg.appendChild(el('line', {
+          x1: u0[0], y1: u0[1], x2: uxNeg[0], y2: uxNeg[1],
+          stroke: 'var(--bad)', 'stroke-width': 1.3, 'stroke-dasharray': '3 3', opacity: 0.65
+        }));
+      }
+      if (uyNeg) {
+        camSvg.appendChild(el('line', {
+          x1: u0[0], y1: u0[1], x2: uyNeg[0], y2: uyNeg[1],
+          stroke: 'var(--c1)', 'stroke-width': 1.3, 'stroke-dasharray': '3 3', opacity: 0.65
+        }));
+      }
+
+      // +X (Red: opening/closing axis)
+      camSvg.appendChild(el('line', {
+        x1: u0[0], y1: u0[1], x2: uxPos[0], y2: uxPos[1],
+        stroke: 'var(--bad)', 'stroke-width': 2.4, 'marker-end': 'url(#arr-x)'
+      }));
+      camSvg.appendChild(el('text', {
+        x: uxPos[0] + 5, y: uxPos[1] + 4, class: 'm t', style: 'font-size:11px;fill:var(--bad)'
+      }, '+X'));
+
+      // +Y (Green: perpendicular to XZ)
+      camSvg.appendChild(el('line', {
+        x1: u0[0], y1: u0[1], x2: uyPos[0], y2: uyPos[1],
+        stroke: 'var(--c1)', 'stroke-width': 2.4, 'marker-end': 'url(#arr-y)'
+      }));
+      camSvg.appendChild(el('text', {
+        x: uyPos[0] + 5, y: uyPos[1] + 4, class: 'm t', style: 'font-size:11px;fill:var(--c1)'
+      }, '+Y'));
+
+      // +Z (Blue: approach depth ray)
+      camSvg.appendChild(el('line', {
+        x1: u0[0], y1: u0[1], x2: uzPos[0], y2: uzPos[1],
+        stroke: 'var(--acc-dist)', 'stroke-width': 2.6,
+        'stroke-dasharray': curDepthMode === 'metric' ? 'none' : '4 3',
+        'marker-end': 'url(#arr-z)'
+      }));
+
+      // Endpoint dot on surface (metric) vs ungrounded fixed-length endpoint
+      camSvg.appendChild(el('circle', {
+        cx: uzPos[0], cy: uzPos[1], r: 4.2,
+        fill: curDepthMode === 'metric' ? 'var(--acc-dist)' : 'var(--bg)',
+        stroke: 'var(--acc-dist)', 'stroke-width': 1.8
+      }));
+      camSvg.appendChild(el('text', {
+        x: uzPos[0] + 7, y: uzPos[1] - 4, class: 'm t',
+        style: 'font-size:10.5px;fill:' + (curDepthMode === 'metric' ? 'var(--acc-dist)' : 'var(--bad)')
+      }, curDepthMode === 'metric' ? `+TCP Z (${dSurf.toFixed(2)} cm)` : '+Z 定长 (深度未知!)'));
+
+      // TCP Center Origin u_0
+      camSvg.appendChild(el('circle', {
+        cx: u0[0], cy: u0[1], r: 4.8,
+        fill: 'var(--c5)', stroke: 'var(--bg)', 'stroke-width': 1.5
+      }));
+      camSvg.appendChild(el('text', {
+        x: u0[0] - 8, y: u0[1] - 8, 'text-anchor': 'end', class: 'm t',
+        style: 'font-size:10.5px;fill:var(--c5)'
+      }, 'TCP u_0'));
+
+      // Compute 2D projected angle between +X and +Z to prove non-perpendicular 2D projection
+      const vx2 = [uxPos[0] - u0[0], uxPos[1] - u0[1]];
+      const vz2 = [uzPos[0] - u0[0], uzPos[1] - u0[1]];
+      const cosXZ = (vx2[0] * vz2[0] + vx2[1] * vz2[1]) /
+        ((Math.hypot(...vx2) || 1) * (Math.hypot(...vz2) || 1));
+      const ang2d = (Math.acos(V4U.clamp(cosXZ, -1, 1)) * 180) / Math.PI;
+
+      // Bottom info strip inside wrist view
+      camSvg.appendChild(el('rect', {
+        x: 10, y: 242, width: 360, height: 40, rx: 4,
+        fill: 'var(--surface)', stroke: 'var(--line)'
+      }));
+      camSvg.appendChild(el('text', {
+        x: 18, y: 258, class: 'm', style: 'font-size:10.5px;fill:var(--ink-2)'
+      }, `3D 真实夹角 ∠(X,Z) = 90.0°  →  2D 像素投影夹角 = ${ang2d.toFixed(1)}°`));
+      camSvg.appendChild(el('text', {
+        x: 18, y: 274, class: 'm',
+        style: 'font-size:10.5px;fill:' + (curDepthMode === 'metric' ? 'var(--c1)' : 'var(--bad)')
+      }, curDepthMode === 'metric'
+        ? `[TCP_Z_DISTANCE_INFO]: ${dSurf.toFixed(2)} cm to visible surface`
+        : '[w/o Metric Depth]: 缺失尺度锚点，零样本成功率降至 0.0% (Table 8)'));
+    }
+  }
+
+  function renderFsm(tokens, states, stepIdx) {
+    fsmSvg.innerHTML = '';
+    const W = 380, H = 292;
+    fsmSvg.appendChild(el('rect', { x: 0, y: 0, width: W, height: H, rx: 5, fill: 'var(--bg)', stroke: 'var(--line)' }));
+
+    const curTok = tokens[stepIdx];
+    const stBefore = states[stepIdx];
+    const stAfter = states[stepIdx + 1];
+
+    fsmSvg.appendChild(el('text', { x: 12, y: 20, class: 't', style: 'font-size:12px' },
+      'Token-Level BNF FSM · δ*(q_k, τ(v))'));
+    fsmSvg.appendChild(el('text', { x: 368, y: 20, class: 'm', 'text-anchor': 'end', style: 'font-size:10.5px;fill:var(--c1)' },
+      `y_${stepIdx + 1} = "${curTok}"`));
+
+    /* 8 visual FSM nodes arranged cleanly in 2 rows */
+    const nodes = [
+      { id: 'q_state', lbl: 'state', sub: '0 | 1', x: 46, y: 56 },
+      { id: 'q_pipe0', lbl: 'pipe', sub: '"|"', x: 138, y: 56 },
+      { id: 'q_sign',  lbl: 'sign', sub: '+ | -', x: 230, y: 56 },
+      { id: 'q_int',   lbl: 'int', sub: 'd+', x: 322, y: 56 },
+      { id: 'q_d1',    lbl: '.d₁', sub: '.0–9', x: 322, y: 112 },
+      { id: 'q_d2',    lbl: 'd₂', sub: '0–9', x: 230, y: 112 },
+      { id: 'q_sep',   lbl: 'sep', sub: ', | "|"', x: 138, y: 112 },
+      { id: 'q_accept',lbl: 'EOS', sub: 'accept', x: 46, y: 112 }
+    ];
+    const normPhase = (p) => (p === 'q_int0' ? 'q_int' : (p === 'q_done' ? 'q_accept' : p));
+    const pStart = normPhase(stBefore.phase);
+    const pEnd = normPhase(stAfter.phase);
+
+    // Connecting backbone arrows
+    const edges = [
+      [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [5, 7]
+    ];
+    edges.forEach(([a, b]) => {
+      fsmSvg.appendChild(el('line', {
+        x1: nodes[a].x, y1: nodes[a].y, x2: nodes[b].x, y2: nodes[b].y,
+        stroke: 'var(--line-2)', 'stroke-width': 1.2
+      }));
+    });
+    // Loop back from q_sep (6) to q_sign (2)
+    fsmSvg.appendChild(el('path', {
+      d: `M ${nodes[6].x} ${nodes[6].y - 16} Q 184 84 ${nodes[2].x} ${nodes[2].y + 16}`,
+      fill: 'none', stroke: 'var(--line-2)', 'stroke-width': 1.2, 'stroke-dasharray': '3 2'
+    }));
+
+    // Highlight active multi-char BPE transition arc from pStart to pEnd
+    const nStart = nodes.find((n) => n.id === pStart);
+    const nEnd = nodes.find((n) => n.id === pEnd);
+    if (nStart && nEnd) {
+      if (nStart.id !== nEnd.id) {
+        const midX = (nStart.x + nEnd.x) / 2;
+        const midY = Math.min(nStart.y, nEnd.y) - 18;
+        fsmSvg.appendChild(el('path', {
+          d: `M ${nStart.x} ${nStart.y} Q ${midX} ${midY} ${nEnd.x} ${nEnd.y}`,
+          fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.3
+        }));
+      }
+    }
+
+    nodes.forEach((n) => {
+      const isStart = n.id === pStart;
+      const isEnd = n.id === pEnd;
+      const fill = isEnd ? 'var(--c1s)' : (isStart ? 'var(--c5s)' : 'var(--surface)');
+      const stroke = isEnd ? 'var(--c1)' : (isStart ? 'var(--c5)' : 'var(--line-2)');
+      const sw = (isStart || isEnd) ? 2 : 1;
+      fsmSvg.appendChild(el('rect', {
+        x: n.x - 34, y: n.y - 16, width: 68, height: 32, rx: 5,
+        fill, stroke, 'stroke-width': sw
+      }));
+      fsmSvg.appendChild(el('text', {
+        x: n.x, y: n.y - 2, 'text-anchor': 'middle', class: 'm t',
+        style: 'font-size:10.8px;fill:' + (isEnd ? 'var(--c1)' : 'var(--ink)')
+      }, n.lbl));
+      fsmSvg.appendChild(el('text', {
+        x: n.x, y: n.y + 11, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:9.5px;fill:var(--muted)'
+      }, n.sub));
+    });
+
+    /* Candidate Vocabulary Logit Mask Table at current state stBefore */
+    fsmSvg.appendChild(el('line', { x1: 12, y1: 140, x2: 368, y2: 140, stroke: 'var(--line)' }));
+    fsmSvg.appendChild(el('text', { x: 12, y: 156, class: 't', style: 'font-size:11.5px' },
+      `当前步候选子词掩码 V_G(q_${stepIdx}) · 字段: ${FIELD_NAMES[stBefore.fieldIdx]}`));
+
+    // Construct realistic competing BPE candidates (chosen valid + 1 alternative valid + 3 illegal)
+    const altValidPool = ['0', '1', '|+', '|-', '|', ',+', ',-', '+0', '.00', '.50', '5', '<eos>'];
+    let altValid = altValidPool.find((t) => t !== curTok && runSubword(stBefore, t) !== null);
+    if (!altValid) altValid = curTok === '0' ? '1' : '+';
+
+    const illegalPool = [
+      { tok: '" " (空格)', raw: ' ', why: '含空白符 → ⊥' },
+      { tok: '0.40 (缺符号)', raw: '0.40', why: '未带 +/- 或越界 → ⊥' },
+      { tok: '.405 (三位小数)', raw: '.405', why: '超出两位定点小数 → ⊥' },
+      { tok: 'Move (自然语言)', raw: 'Move', why: '非动作语法字符 → ⊥' },
+      { tok: '<eos> (提前终止)', raw: '<eos>', why: '未达接受态 → ⊥' }
+    ];
+    const illegals = illegalPool.filter((c) => runSubword(stBefore, c.raw) === null).slice(0, 3);
+
+    const rows = [
+      { label: `"${curTok}" (选中子词)`, valid: true, prob: 0.84, info: `z̃ = z_k · p = 84%` },
+      { label: `"${altValid}" (合法备选)`, valid: true, prob: 0.16, info: `z̃ = z_k · p = 16%` },
+      ...illegals.map((il) => ({ label: il.tok, valid: false, prob: 0, info: `z̃ = -∞ (${il.why})` }))
+    ];
+
+    rows.forEach((r, idx) => {
+      const y = 170 + idx * 23;
+      fsmSvg.appendChild(el('text', {
+        x: 14, y: y + 11, class: 'm',
+        style: 'font-size:10.5px;fill:' + (r.valid ? 'var(--ink)' : 'var(--muted)')
+      }, r.label));
+
+      const barX = 152, maxBar = 92;
+      if (r.valid) {
+        fsmSvg.appendChild(el('rect', {
+          x: barX, y: y + 1, width: Math.max(6, r.prob * maxBar), height: 12, rx: 2,
+          fill: idx === 0 ? 'var(--c1)' : 'var(--c3)'
+        }));
+      } else {
+        fsmSvg.appendChild(el('rect', {
+          x: barX, y: y + 4, width: 12, height: 6, rx: 1.5,
+          fill: 'var(--bad-soft)', stroke: 'var(--bad)', 'stroke-width': 0.8
+        }));
+      }
+
+      fsmSvg.appendChild(el('text', {
+        x: 252, y: y + 11, class: 'm',
+        style: 'font-size:10px;fill:' + (r.valid ? 'var(--c1)' : 'var(--bad)')
+      }, r.info));
+    });
+  }
+
+  function updateAll() {
+    const yawDeg = Number(yawInp.value);
+    const dSurf = Number(distInp.value);
+    yawOut.textContent = (yawDeg > 0 ? '+' : '') + yawDeg + '°';
+    distOut.textContent = dSurf.toFixed(2) + ' cm';
+
+    const actionStr = buildActionString();
+    const tokens = bpeTokenize(actionStr);
+
+    // Precompute FSM states along the token sequence
+    const states = [{ phase: 'q_state', fieldIdx: 0 }];
+    for (const tk of tokens) {
+      const nxt = runSubword(states[states.length - 1], tk) || { phase: 'q_accept', fieldIdx: 9 };
+      states.push(nxt);
+    }
+
+    stepInp.max = String(tokens.length - 1);
+    const stepIdx = V4U.clamp(Number(stepInp.value), 0, tokens.length - 1);
+    stepInp.value = String(stepIdx);
+    stepOut.textContent = `${stepIdx + 1} / ${tokens.length}`;
+    prevBtn.disabled = stepIdx === 0;
+    nextBtn.disabled = stepIdx === tokens.length - 1;
+
+    const stCur = states[stepIdx];
+    const stNxt = states[stepIdx + 1];
+    badgeEl.textContent = `Token ${stepIdx + 1} / ${tokens.length} · ${FIELD_NAMES[stCur.fieldIdx].split(' ')[0]}`;
+    charStatEl.textContent = `${actionStr.length} ASCII chars · ${tokens.length} BPE tokens (含 <eos>)`;
+
+    // Render clickable BPE token tape
+    tapeEl.innerHTML = '';
+    tokens.forEach((tk, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'easg-tok';
+      btn.dataset.pos = idx < stepIdx ? 'past' : (idx === stepIdx ? 'cur' : 'future');
+      btn.textContent = tk;
+      btn.addEventListener('click', () => {
+        stepInp.value = String(idx);
+        updateAll();
+      });
+      tapeEl.appendChild(btn);
+    });
+
+    renderCamera(dSurf, yawDeg);
+    renderFsm(tokens, states, stepIdx);
+
+    // Parse action string for unit-sphere projection readout (Eq. 9)
+    const parts = actionStr.split('|');
+    const tr = parts[1].split(',').map(Number);
+    const rt = parts[2].split(',').map(Number);
+    const rawNorm = Math.hypot(tr[0], tr[1], tr[2]);
+    const unitV = rawNorm > 1e-6
+      ? tr.slice(0, 3).map((x) => (x / rawNorm).toFixed(3))
+      : ['0.000', '0.000', '0.000'];
+    const dp = rawNorm > 1e-6
+      ? tr.slice(0, 3).map((x) => ((x / rawNorm) * tr[3]).toFixed(2))
+      : ['0.00', '0.00', '0.00'];
+
+    readEl.innerHTML =
+      `<span>FSM 状态跃迁：<b>${stCur.phase} —"${tokens[stepIdx]}"→ ${stNxt.phase}</b></span>` +
+      `<span>球面投影 ‖v^A‖₂：<b>${rawNorm.toFixed(4)} → (${unitV.join(', ')})</b></span>` +
+      `<span>TCP 增量 Δp^A：<b>(${dp.join(', ')}) cm</b> · Δθ：<b>${rt[3].toFixed(1)}°</b> · Grip：<b>${parts[3]}</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('easg-preset'), (v) => {
+    curPreset = v;
+    updateAll();
+  });
+  V4U.seg(document.getElementById('easg-depth-mode'), (v) => {
+    curDepthMode = v;
+    updateAll();
+  });
+  yawInp.addEventListener('input', updateAll);
+  distInp.addEventListener('input', updateAll);
+  stepInp.addEventListener('input', updateAll);
+  prevBtn.addEventListener('click', () => {
+    stepInp.value = String(Math.max(0, Number(stepInp.value) - 1));
+    updateAll();
+  });
+  nextBtn.addEventListener('click', () => {
+    stepInp.value = String(Number(stepInp.value) + 1);
+    updateAll();
+  });
+  V4U.onTheme(updateAll);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../pyrua-lean/"><span>较新</span>PyRUA-Lean</a><a class="nx" href="../motormind/"><span>较早</span>MotorMind</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

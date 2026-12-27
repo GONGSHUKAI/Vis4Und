@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>BREAD：用专家前缀锚点与分支采样弥合小模型推理的 SFT 与 RL · Vis4Und</title>
+<meta name="description" content="BREAD (arXiv:2506.17211) 中文学术精读：针对小语言模型在难题上 SFT 负迁移与 GRPO 零梯度坍缩的双重困境，通过段落锚点二分搜索（EAS）注入最短专家前缀并分支同策略采样，自动诱导沿推理链回退的内生课程。">
+<style>
+.fig-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:600px){.fig-pair{grid-template-columns:1fr}}
+.fig-subcap{margin:6px 0 0;font:400 13px/1.5 var(--f-sans);color:var(--muted);text-align:center}
+.mech-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+@media (max-width:640px){.mech-grid{grid-template-columns:1fr}}
+.mech-card{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:400 15px/1.65 var(--f-serif)}
+.mech-card b{display:block;font:600 13px/1.4 var(--f-sans);color:var(--ink);margin-bottom:4px}
+.sim-log{font:400 12px/1.55 var(--f-mono);color:var(--muted);padding:8px 16px;border-top:1px solid var(--line);background:var(--surface)}
+.sim-log b{color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/llm/">LLM</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2025-06</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2506.17211" target="_blank" rel="noopener">arXiv:2506.17211</a>
+      <span>·</span>
+      <span>University of Michigan</span>
+    </p>
+    <h1>BREAD：用专家前缀锚点与分支采样弥合小模型推理的 SFT 与 RL</h1>
+    <p class="blog-subtitle">当小语言模型在复杂推理上面临“大模型轨迹跨度过大导致 SFT 负迁移”与“同策略采样全错导致 GRPO 零梯度坍缩”的双重死锁时，按需二分检索最短专家前缀作为锚点并从中分支续写，在强化学习内部自动诱导沿推理链回退的内生课程。</p>
+    <p class="blog-byline">BREAD: Branched Rollouts from Expert Anchors Bridge SFT &amp; RL for Reasoning · Xuechen Zhang*, Zijian Huang*, Yingcong Li, Chenshun Ni, Jiasi Chen, Samet Oymak</p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig1_2.png" alt="SFT、纯 RL 与 BREAD 在小语言模型推理后训练上的范式对比">
+      <figcaption>图 1（原文 Figure 1）：三种小模型（SLM）推理后训练范式对比。左（SFT）：前沿大模型产生的高密度推理轨迹超出小模型单步表达容量，强行模仿不仅收益甚微甚至损伤原有推理能力，并拖累后续 RL 起点；中（纯 RL / GRPO）：基座在难题上采样出的轨迹全部错误，二值奖励稀疏导致零梯度停滞；右（BREAD）：仅截取专家轨迹前段（黄色节点）作为锚点，让小模型从中间状态分支生成多条同策略后缀，恢复有对有错的稠密奖励信号。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>SFT 负迁移与 GRPO 零梯度的双重死锁</strong>：用大模型高难度推理链（<code>S1K</code> / <code>S1K-1.1</code>）微调 <code>Qwen2.5-1.5B-Instruct</code> 会使 GPQA 准确率从 <strong>25.8%</strong> 跌至 <strong>17.7% / 12.1%</strong>、MATH 从 <strong>49.4%</strong> 跌至 <strong>42.6% / 40.8%</strong>；而直接运行纯 GRPO 时，每批 256 题中有<strong>近半数（约 95–127 题）</strong>出现 8 条采样全错（solve-none），组内零方差使策略梯度归零。</li>
+          <li><strong>按需段落锚点二分搜索（EAS）与后缀同策略更新</strong>：仅当常规 $G=8$ 条采样全部失败（$p_{\text{correct}}=0$）时触发 EAS，将专家解答均分为 $K=10$ 个段落，至多 4 次二分采样定位使分支续写满足 $0 \lt p_{\text{correct}} \lt 1$ 的最短专家前缀 $\rho = S_{1:M}$；专家前缀仅作上下文条件，策略梯度 100% 在学生自生成的后缀 Token 上计算。</li>
+          <li><strong>马尔可夫随机游走的复杂度降维证明</strong>：在学生跳距受限（$d=1$）而专家单步跳跃 $\ge 2$（$K \gt cT$）的对称随机游走导航模型下，证明 <code>SFT+RL</code> 在轨迹上限 $L$ 内需要 $L \ge \Omega(K^2)$ 才能打破指数级零奖励死锁；而 BREAD 逆向子轨迹拼接仅需 $L \ge 5c^2 K^2 / T$（常数专家步长 $T \propto K$ 时从 $O(K^2)$ 降至线性 $O(K)$）与 $\Omega(T\log T)$ 条采样即可高概率求解。</li>
+          <li><strong>少用 60%–80% 专家轨迹，约 $3\times$ 加速并攻克极难题</strong>：在 <code>Qwen2.5-3B-Instruct</code> + <code>NuminaMath-CoT</code> 上，BREAD 仅请求 <strong>36.7%</strong> 样本的专家轨迹（MATH 上仅 <strong>19.1%</strong>），测试准确率达 <strong>64.7%</strong>（纯 GRPO 为 <strong>47.5%</strong>，<code>SFT+GRPO</code> 曲线峰值 <strong>61.4%</strong> / 表值 <strong>53.7%</strong>），仅用约 <strong>25% 训练步数（节省约 75% 估算 FLOPs）</strong>即追平最强基线；在 SFT 后 <code>pass@3 = 0</code> 的 500 道极难题上将全错率从 <strong>93.8%</strong> 压至 <strong>18.0%</strong>，测试准确率达 <strong>14.0%</strong>。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>以 OpenAI o1、DeepSeek-R1 为代表的前沿大模型依靠长链思维（CoT）与可验证奖励强化学习（RLVR）展现出强大的复杂推理能力，但如何将这种能力高效迁移或激发到 <strong>1.5B–3B 参数量级的小语言模型（SLM）</strong> 上，依然面临严峻瓶颈。即便是使用 80 万条高质量样本蒸馏的 DeepSeek-R1-Distill 系列，在缩减至 1.5B 规模时性能也会出现断崖式退化。现行主流的“<strong>先监督微调（SFT）蒸馏教师轨迹，再做组相对策略优化（GRPO）</strong>”两阶段范式，在小模型与高难度推理任务的交汇处暴露出两个相互耦合的结构性失效：</p>
+
+      <h3>1. 纯 GRPO 的稀疏奖励与零梯度坍缩</h3>
+      <p>GRPO 不使用独立的价值评论家网络（Critic），而是对同一问题 $q$ 用当前策略采样一组 $G$ 条轨迹 $\{o_i\}_{i=1}^G$，利用组内相对奖励均值与标准差计算优势 $\hat{A}_{i,t} = (R_i - \bar{R}) / \sigma_R$。这一机制隐含了一个强前提：<strong>同一采样组内必须同时出现正确轨迹与错误轨迹</strong>。</p>
+      <p>多步推理天然具有组合性（Compositionality）。设一道题目包含 $T$ 个串联推理子步骤，基座小模型独立做对每一步的概率为 $\epsilon \in (0,1)$，则整条轨迹到达正确终点的概率呈指数级衰减为 $\epsilon^T$。当 $\epsilon^T \ll 1/G$ 时，$G=8$ 次采样大概率全部落空（$R_1 = \dots = R_G = 0$），组内标准差 $\sigma_R = 0$，优势与策略梯度严格归零。如原文 Figure 5 所示，在 <code>Qwen2.5-3B-Instruct</code> 上对 <code>NuminaMath-CoT</code> 直接运行纯 GRPO（批大小 256，每题 8 条采样），训练全程每批始终有 <strong>95 至 127 道题（近半数样本）</strong> 处于 8 条全错的“零奖励死区（solve-none）”，导致验证集准确率在 <strong>46.3%–51.4%</strong> 之间原地震荡，仅能锐化基座原本就会的简单题分布，无法习得新的长程推理路径。</p>
+
+      <figure class="blog-figure">
+        <div class="fig-pair">
+          <div>
+            <img src="fig/solve_none.png" alt="纯 GRPO 训练中每批 256 题里 8 条采样全错的样本数">
+            <p class="fig-subcap">(a) 每批 256 题中 8 条采样全错的样本数（<code>batch/solve_none</code>）</p>
+          </div>
+          <div>
+            <img src="fig/val_acc.png" alt="纯 GRPO 训练过程中验证集准确率的停滞现象">
+            <p class="fig-subcap">(b) <code>NuminaMath-CoT</code> 验证集准确率随训练步数变化</p>
+          </div>
+        </div>
+        <figcaption>图 2（原文 Figure 5）：纯 GRPO 在小模型（<code>Qwen2.5-3B-Instruct</code>）上的零奖励停滞现象。在 256 题的训练批次中，近半数样本的 8 条同策略采样无一正确（左），这些难题无法提供任何梯度信号，导致验证集准确率长期停滞在 0.48–0.51 区间并在末期震荡下滑（右）。</figcaption>
+      </figure>
+
+      <h3>2. 大模型推理轨迹做 SFT 引发的表达失配与负迁移</h3>
+      <p>既然纯 RL 缺乏冷启动信号，直觉解法是先用前沿大模型（如 DeepSeek-R1、Gemini Thinking）生成的推理轨迹做 SFT 预热。然而理论研究表明，一个深 $L$ 倍的大模型可以在单层/单步前向传播内部隐式模拟小模型的 $L$ 步思维链（Saunshi et al., 2025）。换言之，<strong>专家轨迹中的每一个推理步，在小模型视角下相当于“一次跳过 $K$ 个中间状态”的紧凑压缩表示</strong>。若不将专家轨迹展开成 $L\times$ 更长、更平铺直叙的基础步骤，直接用交叉熵损失强迫小模型逐 Token 拟合专家轨迹，反而会破坏小模型原有的词法与逻辑流形。</p>
+      <p>作者复现了曾令 <code>Qwen2.5-14B / 32B-Instruct</code> 显著涨点的 1,000 道精选难题推理集 <code>S1K</code>（Gemini Flash Thinking 生成）与更详尽冗长的 <code>S1K-1.1</code>（DeepSeek-R1 生成），对 <code>1.5B</code> 和 <code>3B</code> 小模型做 SFT，结果出现了严重的<strong>准确率倒退</strong>（原文 Table 1）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>评测基准</th>
+              <th>1.5B Base</th>
+              <th>1.5B + SFT (S1K)</th>
+              <th>1.5B + SFT (S1K-1.1)</th>
+              <th>3B Base</th>
+              <th>3B + SFT (S1K)</th>
+              <th>3B + SFT (S1K-1.1)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>MATH</td>
+              <td class="num"><strong>0.494</strong></td>
+              <td class="num">0.426 (-6.8%)</td>
+              <td class="num">0.408 (-8.6%)</td>
+              <td class="num">0.624</td>
+              <td class="num">0.616 (-0.8%)</td>
+              <td class="num"><strong>0.630</strong> (+0.6%)</td>
+            </tr>
+            <tr>
+              <td>GPQA</td>
+              <td class="num"><strong>0.258</strong></td>
+              <td class="num">0.177 (-8.1%)</td>
+              <td class="num">0.121 (-13.7%)</td>
+              <td class="num"><strong>0.369</strong></td>
+              <td class="num">0.247 (-12.2%)</td>
+              <td class="num">0.288 (-8.1%)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>可以看到，<code>Qwen2.5-1.5B-Instruct</code> 在更长、更复杂的 DeepSeek-R1 轨迹（<code>S1K-1.1</code>）上微调后，GPQA 准确率从 <strong>25.8% 暴跌逾一半至 12.1%</strong>，MATH 也下跌 8.6 个百分点；即便参数翻倍至 <code>3B</code>，GPQA 依然暴跌 8.1–12.2 个百分点。一旦 SFT 阶段将模型推入劣质初始化点，后续接棒的 GRPO 非但无法修复，反而会锁死在低水平平台（后文图 8 中 <code>SFT(Difficult)+GRPO</code> 全程停留在 ~44.5%，比不训练的基座还低 4 个百分点）。</p>
+
+      <h3>3. 破局契机：小模型“模仿不了全文”，但“接得住前缀提示”</h3>
+      <p>论文的核心实证发现是：<strong>小模型虽然无法通过参数化模仿生成复杂的专家长链，但其理解能力足以利用专家轨迹的局部前缀来降低剩余问题的难度</strong>。作者在 <code>NuminaMath-CoT</code> 前 200 题上测试了将不同比例（Hint Ratio $\alpha \in [0, 0.9]$）的专家解答前缀拼入推理输入（原文 Figure 6b）：</p>
+      <ul>
+        <li><code>Qwen2.5-3B-Instruct</code> 基座在零提示（$\alpha = 0$）时准确率仅约 <strong>15.5%</strong>，随着前缀比例从 $0.1$ 增至 $0.9$，续写正确率单调攀升至约 <strong>31.0% → 40.0% → 50.3% → 64.2%</strong>——把起点推进到专家轨迹第 $T - \tau$ 步后，学生只需独立完成剩余 $\tau$ 步，成功概率从 $\epsilon^T$ 指数级回升至 $\epsilon^\tau$。</li>
+        <li>更关键的跨长度泛化现象是：当作者固定给定 <strong>40% 专家前缀提示</strong>对模型做 RL 微调后，不仅有提示区间的准确率全面上移，<strong>测试时撤掉全部提示（Hint Ratio = 0.0）的独立解题准确率也从基座的 ~15.5% 跃升至 ~35.0%</strong>。这证明“站在专家锚点上做同策略自生成强化学习”能够让小模型用自己的表达粒度补齐推理后半程，并反向迁移回无提示完整推理。</li>
+      </ul>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>三步闭环：常规采样、段落锚点二分搜索（EAS）与后缀策略更新</h3>
+      <p>基于上述观察，<strong>BREAD（Branched Rollouts and Expert Anchors for Densified RL）</strong>彻底取消了独立的 SFT 预热阶段，而是将专家轨迹作为“按需触发的中间状态锚点发生器”直接嵌入 GRPO 循环。对于训练批次 $\mathcal{D}_b$ 中的每一道问题与专家解答对 $(q, S, a)$，单步流程由三个阶段组成（图 3）：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2.png" alt="BREAD 算法三步工作流：常规采样、EAS 段落锚点二分搜索与策略更新">
+        <figcaption>图 3（原文 Figure 2）：BREAD 单步训练工作流。（1）<strong>Regular rollout</strong>：对问题 $q$ 直接用当前旧策略采样 $G$ 条轨迹，只要包含正确轨迹即直接用于策略更新，零专家介入；（2）<strong>Episode Anchor Search（EAS）</strong>：若 $G$ 条全错，则将专家轨迹等分为 $K=10$ 段，从前一半前缀开始二分搜索并重新采样分支续写——全对则缩短提示，全错则加长提示，直至组内既有对也有错（$0 \lt p_{\text{correct}} \lt 1$）；（3）<strong>Policy update</strong>：将检索到的 $(q, \rho)$ 与分支采样后缀送入 GRPO 目标函数更新策略参数。</figcaption>
+      </figure>
+
+      <ol>
+        <li><strong>阶段一：常规同策略采样（Regular Rollout）</strong><br>
+          给定原始问题 $q$，先不附加任何提示，直接从当前采样策略 $\pi_{\text{old}}(\cdot \mid q)$ 独立生成 $G=8$ 条完整回复 $\{o_i\}_{i=1}^G$，核验最终答案得出组内正确比例 $p_{\text{correct}} = \frac{1}{G}\sum_{i=1}^G \mathbb{I}[R_i = 1]$。按照原文 Algorithm 1 与附录 Algorithm 2 的精确逻辑：只要 <strong>$p_{\text{correct}} \gt 0$</strong>（模型自身已能采样出至少一条正确路径），立即返回该组常规轨迹并记提示词 $\rho = \text{NA}$，<strong>完全不读取专家轨迹 $S$</strong>。这保证了模型对力所能及的题目保持 100% 纯自主强化学习（注：当题目过易使 $p_{\text{correct}}=1$ 时，组内优势分子归零不产生梯度，同样无需消耗专家搜索）。</li>
+        <li><strong>阶段二：段落锚点二分搜索（Episode Anchor Search, EAS）</strong><br>
+          仅当常规采样陷入零奖励死区（<strong>$p_{\text{correct}} = 0$</strong>）时触发。为控制搜索开销，系统先对专家解答 $S$ 做粗粒度段落切分与等分聚合：在解答较短的 <code>MATH</code> 上按句号或单换行（<code>". "</code> / <code>"\n"</code>）切分，在长链推理集 <code>NuminaMath-CoT</code> 与 <code>OpenR1-Math-220K</code> 上按双换行段落（<code>"\n\n"</code>）切分（亦可按自定义关键词列表 $[w_0, \dots, w_J]$ 切分），随后将切分片段<strong>均匀聚合为固定 $K = 10$ 个段落（episodes）</strong> $[e_1, e_2, \dots, e_{10}]$。接着在区间 $[L, R] = [0, 10]$ 上执行递归二分生成（<code>binary_search_and_generate</code>）：
+          <ul>
+            <li>取中点 $M = \lfloor (L + R) / 2 \rfloor$（首轮测试 $M = 5$，即前 50% 专家段落），构造前缀提示 $\rho = S_{1:M} = [e_1, \dots, e_M]$；</li>
+            <li>将 $(q, \rho)$ 拼入提示模板（见下方附录 A.2 精确模板），重新采样 $G=8$ 条分支续写 $\{o'_i\}_{i=1}^G \sim \pi_{\text{old}}(\cdot \mid q, \rho)$ 并计算新组正确率 $p_{\text{correct}}$；</li>
+            <li>若 <strong>$0 \lt p_{\text{correct}} \lt 1$</strong>：组内同时包含正负样本，标准差严格大于零，搜索成功终止并返回 $\{o'_i\}_{i=1}^G$ 与锚点前缀 $S_{1:M}$；</li>
+            <li>若 <strong>$p_{\text{correct}} = 0$</strong>（提示仍不足以跨过瓶颈）：更新左界 $L \gets M$，向右延长专家前缀；</li>
+            <li>若 <strong>$p_{\text{correct}} = 1$</strong>（提示过长导致 8 条全对，同样丧失组内对比方差）：更新右界 $R \gets M$，向左缩短专家前缀。</li>
+          </ul>
+          由于固定聚合为 $K=10$ 段，单道死区样本至多只需 $\lceil \log_2 10 \rceil \le 4$ 次纯前向采样即可锁定“恰在学生能力边缘”的分叉锚点。</li>
+        <li><strong>阶段三：分支后缀上的策略梯度优化（Policy Update）</strong><br>
+          收集批次内所有常规组（$\rho = \varnothing$）与 EAS 分支组（$\rho = S_{1:M}$）存入缓冲区后，最大化如下剪裁代理目标（原文公式 1–2）：</li>
+      </ol>
+
+      <div class="eq">
+        $$\mathcal{J}_{\text{BREAD}}(\theta) = \mathbb{E}_{(q,\rho,a)\sim\mathcal{D},\; \{o_i\}_{i=1}^G \sim \pi_{\text{old}}(\cdot \mid (q,\rho))} \left[ \frac{1}{G} \sum_{i=1}^G \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \Bigl( \min\bigl( r_{i,t}(\theta)\hat{A}_{i,t},\; \operatorname{clip}\bigl(r_{i,t}(\theta), 1-\varepsilon, 1+\varepsilon\bigr)\hat{A}_{i,t} \bigr) - \beta D_{\text{KL}}(\pi_\theta \parallel \pi_{\text{ref}}) \Bigr) \right]$$
+      </div>
+      <p>其中第 $i$ 条轨迹第 $t$ 个生成后缀 Token 的重要性采样比率 $r_{i,t}(\theta)$ 与组内标准化优势 $\hat{A}_{i,t}$ 定义为：</p>
+      <div class="eq">
+        $$r_{i,t}(\theta) = \frac{\pi_{\theta}\bigl(o_{i,t} \mid q, \rho, o_{i, \lt t}\bigr)}{\pi_{\text{old}}\bigl(o_{i,t} \mid q, \rho, o_{i, \lt t}\bigr)}, \qquad \hat{A}_{i,t} = \frac{R_i - \operatorname{mean}\bigl(\{R_j\}_{j=1}^G\bigr)}{\operatorname{std}\bigl(\{R_j\}_{j=1}^G\bigr)}$$
+      </div>
+
+      <div class="mech-grid">
+        <div class="mech-card">
+          <b>为什么专家前缀不会引发 SFT 式分布冲突？</b>
+          注意公式 (1) 的内层求和 $t = 1 \dots |o_i|$ <strong>仅遍历学生在锚点之后自行生成的后缀 $o_i$</strong>，专家前缀 $\rho$ 始终停留在条件端 $(q, \rho)$。模型从不直接最大化 $\log \pi_\theta(\rho \mid q)$，彻底规避了对高跨度专家 Token 的强行模仿与离策略重要性权重爆炸。
+        </div>
+        <div class="mech-card">
+          <b>对比混合基线 <code>GRPO w/ Expert Trace</code>（附录 C）</b>
+          若将整条专家解答 $S$ 作为第 $G$ 条轨迹直接混入 $G-1$ 条学生采样（公式 3–4），当 $r_{S,t} \le 1+\varepsilon$ 且 $\hat{A}_{S,t} \ge 0$ 时，专家项等价于带优势权重 $\frac{\hat{A}_{S,t}}{G|o_S|}$ 的全文交叉熵损失——本质仍是逼迫小模型逐词复现专家长链，因此实测上限显著低于 BREAD。
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>附录 A.2 原文：训练期前缀注入与测试期零提示推理的 ChatML 模板细节</summary>
+        <div>
+          <p>训练期若某题触发了 EAS 并检索到前缀 $\rho = S_{1:M}$，BREAD 将 $(Q, \rho)$ 一并置于 <code>user</code> 消息段内，再引导 <code>assistant</code> 在 <code>&lt;think&gt;</code> 标签内展开推导并输出 <code>\boxed{}</code> 答案；<strong>测试推理期则完全不提供 $\rho$</strong>（仅传入原始问题 $Q$，温度统一为 $0.6$，<code>MATH</code> 最大输入/输出长度为 $2048 / 4096$，<code>NuminaMath-CoT</code> 为 $4096 / 8192$）：</p>
+<pre><code>&lt;|im_start|&gt;system
+You are a helpful assistant. You first thinks about the reasoning process in the mind and then provides the user with the answer.&lt;|im_end|&gt;
+&lt;|im_start|&gt;user
+{Q, ρ} Show your work in &lt;think&gt; &lt;\think&gt; tags. And return the final answer within \\boxed{}.&lt;|im_end|&gt;
+&lt;|im_start|&gt;assistant
+Let me solve this step by step.
+&lt;think&gt;</code></pre>
+        </div>
+      </details>
+
+      <h3>沿推理链回退的内生自适应课程（Intra-Trace Curriculum）</h3>
+      <p>传统推理课程学习需要按数据难度（例如 <code>GSM8K → MATH → AIME → IMO</code>）手工排序题库，但同一题库内部单题难度极难精确标定，且大模型觉得难的题未必与特定小模型的能力断点一致。如图 4（原文 Figure 6a）所示，BREAD 将课程维度从“<strong>跨样本排课（Along data）</strong>”转化为“<strong>单条推理链内部的锚点回退（Along reasoning trace）</strong>”：训练初期面对极难题，EAS 会自动将锚点设在靠近终点的位置（高提示比例，简单后缀任务）；当策略通过稠密奖励掌握了收尾子步骤后，下一轮再次采样到同类题目时，原先的高比例前缀会触发 $p_{\text{correct}} = 1$，促使 EAS 自动将锚点向左收缩（$\alpha: 0.8 \to 0.5 \to 0.2 \to 0$），直至常规无提示采样在阶段一直接命中正确解，实现从“专家领跑”到“完全独立解题”的平滑退火。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/hint_fig_curr.png" alt="沿数据集排序的传统课程与 BREAD 沿推理链回退的内生课程对比" style="max-width:520px;margin:0 auto">
+        <figcaption>图 4（原文 Figure 6a）：跨题库课程（上）与沿推理轨迹的内生课程（下）。从专家轨迹越靠后的锚点分叉（浅橙色），剩余推理步数越少、子任务越简单；越靠前分叉（深棕色），独立推理跨度越长。EAS 根据当前策略实时成功率自动向左移动分叉点。</figcaption>
+      </figure>
+
+      <figure class="blog-figure viz" id="viz-bread-sim">
+        <div class="viz-h">
+          <b>交互模拟：BREAD 专家前缀锚点分支采样与课程退火（$\alpha \to 0$）</b>
+          <span>K = 10 episodes · G = 8 rollouts</span>
+        </div>
+        <div class="viz-stage">
+          <svg id="sim-svg" viewBox="0 0 760 368" role="img" aria-label="纯 GRPO 与 BREAD 分支采样及前缀比例有效梯度分布对比"></svg>
+        </div>
+        <div class="viz-ctrl">
+          <label>学生单步成功率 $\epsilon$
+            <input id="sim-eps" type="range" min="0.45" max="0.90" step="0.01" value="0.62">
+            <output id="sim-eps-out">0.62</output>
+          </label>
+          <label>专家前缀比例 $\alpha$
+            <input id="sim-alpha" type="range" min="0" max="10" step="1" value="7">
+            <output id="sim-alpha-out">70% (7/10)</output>
+          </label>
+          <button type="button" class="btn ghost" id="sim-eas">EAS 二分寻锚</button>
+          <button type="button" class="btn" id="sim-anneal">模拟训练退火 (α → 0)</button>
+          <button type="button" class="btn ghost" id="sim-resample">重采样</button>
+        </div>
+        <div class="viz-read" id="sim-read"></div>
+        <div class="sim-log" id="sim-log"></div>
+        <figcaption>基于原文第 2.1 节组合推理模型（$K=10$ 步串联子任务，无提示成功率 $p(0)=\epsilon^{10}$，给定 $M$ 段专家前缀后剩余 $\tau=10-M$ 步续写成功率 $p(\alpha)=\epsilon^{10-M}$）构建。上方车道展示纯 GRPO（$\alpha=0$），中间车道展示 BREAD（前缀 $\rho=S_{1:M}$ 不计梯度，仅对后 $10-M$ 段分支轨迹按公式 2 计算组内标准化优势 $\hat{A}_i$），底部柱状包络展示各前缀比例下 $G=8$ 采样组出现非零奖励方差的解析概率 $P(0 \lt \sum R_i \lt 8) = 1 - p(\alpha)^8 - (1-p(\alpha))^8$。</figcaption>
+      </figure>
+
+      <h3>马尔可夫随机游走下的样本与轨迹长度复杂度理论</h3>
+      <p>为从数学上严格刻画为何 <code>SFT + RL</code> 会彻底失效而 BREAD 能以多项式级更短的轨迹长度求解，原文第 2.1–2.2 节与附录 D 建立了受限跳距马尔可夫链导航模型：</p>
+      <ul>
+        <li><strong>导航任务与师生跳距鸿沟</strong>：在离散状态空间 $\{0, 1, \dots, K\}$ 上，智能体从状态 $0$ 出发，若在最大轨迹长度上限 $L$ 步内到达目标状态 $K$ 则获得终点奖励 $R=1$，否则为 $0$。学生小模型受限于表达容量，其可学习转移集合 $\mathcal{P}$ 仅包含局部邻近跳步 $|x_{t+1} - x_t| \le d$；而更深的专家模型生成的示范轨迹 $\mathcal{T}_e = [x_0=0, x_1, \dots, x_T=K]$ 每步跨度满足 $\frac{K}{cT} \le x_{t+1} - x_t \le \frac{cK}{T}$（常数 $c \ge 1$）。</li>
+        <li><strong>Lemma 1（SFT + RL 的指数级失败界）</strong>：考虑对称随机游走初始化的学生模型（最大跳距 $d = 1$，每步以 $0.5$ 概率向左或向右移动 $\pm 1$，允许进入负整数状态），而专家每步跳跃至少 $2$ 个状态（即 $K \gt cT$，超出了学生的可学习转移集 $\mathcal{P}$）。此时专家轨迹中所有转移 $(x_t \to x_{t+1})$ 在学生参数空间内的概率恒为 $0$，负对数似然损失无法优化，<strong>SFT 阶段对学生模型没有任何参数更新效果</strong>。进入 RL 阶段后，长度不超过 $L$ 的对称随机游走触达状态 $K$ 的概率受经典首达时间集中不等式约束：
+          $$\mathbb{P}\bigl(\exists\, 1 \le i \le L : x_i^s = K\bigr) \le 2 e^{-K^2 / (2L)}$$
+          由联合界（Union Bound），只要 RL 阶段生成的总采样轨迹数 $N \le e^{K^2 / (4L)}$，所有 $N$ 条轨迹获得非零奖励的总概率至多为 $N \cdot 2e^{-K^2/(2L)} \le 2e^{-K^2/(4L)}$。换言之，<strong>以至少 $1 - 2e^{-K^2/(4L)}$ 的高概率，SFT 与 GRPO 对学生模型完全无影响</strong>，除非轨迹长度预算扩张至二次方量级 $L \ge \Omega(K^2)$（注：原文 Lemma 1 正文排版将成功上界 $2e^{-K^2/4L}$ 误印于“无影响概率至少为”之后，后文 Theorem 1 评注已按 $1 - 2e^{-\Omega(T)}$ 修正）。</li>
+        <li><strong>Theorem 1（BREAD 逆向轨迹拼接的复杂度降维）</strong>：分析图 5a 所示的 BREAD 记忆拼接变体——第 $1$ 轮从专家倒数第二个锚点 $x_{T-1}$ 出发采样至命中 $x_T = K$，记生成的后缀子轨迹为 $S_1$；第 $\tau$ 轮（$2 \le \tau \le T$）从专家状态 $x_{T-\tau}$ 出发做独立随机游走，一旦首次撞上已记录轨迹 $S_{\tau-1}$ 中的任意状态 $s_{\text{hit}}$ 即停止采样并复放 $S_{\tau-1}$ 的后续路径，拼成总长不超过 $L$ 的 $S_\tau$。由随机游走首达下界 $\mathbb{P}(\max_{1 \le i \le L/T} X_i \ge \Delta) \ge 1 - 0.8\Delta / \sqrt{L/T}$，当最大长度满足：
+          $$L \ge \frac{5 c^2 K^2}{T}$$
+          单轮子任务（跨度 $\Delta = |x_{T-\tau+1} - x_{T-\tau}| \le cK/T$，分配步数 $L/T$）单次采样失败的概率不超过 $0.8 / \sqrt{5} \lt 1/e$。若每轮仅采样 $t$ 条分支轨迹，则全部 $T$ 轮均成功拼接出完整可行轨迹 $S_T$（且总长度 $\le L$）的概率至少为：
+          $$\mathbb{P}(\text{BREAD 全部 } T \text{ 轮成功}) \ge 1 - T e^{-t}$$</li>
+      </ul>
+
+      <p>这一理论给出了清晰的量级分离：当专家具备常数跳步跨度（即 $T \propto K$）时，<code>SFT + RL</code> 必须容忍 <strong>$L \gtrsim \Omega(K^2)$</strong> 的漫长盲目游走才能撞上正奖励；而 BREAD 通过把长程目标拆解为 $T$ 个局部可达锚点子任务，仅需<strong>线性轨迹长度 $L \gtrsim O(K)$</strong> 以及总计 <strong>$\Omega(T \log T)$</strong> 条采样（取 $t \asymp \log T$）即可高概率打通全程。在更一般的带微弱负漂移预训练马尔可夫链（Definition 1，局部跳距 $d$、非对角转移概率 $\Theta(\epsilon)$，专家最大跳步 $D = \Theta(K/T) \gg d$）下，附录 D 进一步证明所需轨迹长度从纯 RL 的 $\Theta(K^2 / (d^3 \epsilon))$ 降至 BREAD 的 $\Theta(KD / (d^3 \epsilon))$，并在数值仿真（图 5b–c）中得到印证。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/stitch.png" alt="BREAD 逆向子轨迹拼接示意（T=3）" style="max-width:420px;margin:0 auto 16px">
+        <p class="fig-subcap" style="margin-bottom:16px">(a) 逆向子轨迹拼接（原文 Figure 4，$T=3$）：从右向左依次生成绿（$x_2 \to x_3$）、红（$x_1 \to s_{\text{hit}}$）、蓝（$x_0 \to s_{\text{hit}}$）短轨迹，最终复放出黄色虚线完整路径 $S_3$。</p>
+        <div class="fig-pair">
+          <div>
+            <img src="fig/markov_diff_eps.png" alt="马尔可夫导航任务中固定 K=30 改变初始化转移概率 epsilon 的收敛曲线">
+            <p class="fig-subcap">(b) 固定状态数 $K=30$，改变初始化难度 $\epsilon \in \{0.01, 0.025, 0.05\}$</p>
+          </div>
+          <div>
+            <img src="fig/markov_diff_n.png" alt="马尔可夫导航任务中固定 epsilon=0.05 改变状态数 K 的收敛曲线">
+            <p class="fig-subcap">(c) 固定 $\epsilon=0.05$，改变链长状态数 $K \in \{30, 50, 100\}$</p>
+          </div>
+        </div>
+        <figcaption>图 5（原文 Figure 3 &amp; Figure 4）：马尔可夫链导航任务的理论机制与数值验证（学生局部跳距 $d=2$，最大步长 $T_{\max}=2K$，专家跳距为 $3 \gt d$）。由于专家步长超出学生转移矩阵支撑集，SFT（红线）在所有设定下准确率恒接近 0；纯 GRPO（黄线）仅在最简单的 $\epsilon=0.05, K=30$ 时于 3000 步后起飞，一旦初始化更难（$\epsilon \le 0.025$）或状态链拉长（$K \ge 50$）即彻底归零；BREAD（青线）则在 $\epsilon=0.01$ 与 $K=50$ 下依然稳定收敛至 100% 准确率。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>实验设置与对比基线</h3>
+      <p>作者基于 <code>verl</code> 框架，以 <code>Qwen2.5-1.5B-Instruct</code>（$8\times\text{L40S 40GB}$）和 <code>Qwen2.5-3B-Instruct</code>（$8\times\text{H100 80GB}$）为基座，在 <code>MATH</code> 与竞赛级长链推理数据集 <code>NuminaMath-CoT</code> 上系统评测了 BREAD。全实验统一使用 Adam 优化器（恒定学习率 $1\times 10^{-6}$）、低方差 KL 散度惩罚（系数 $\beta = 0.001$）、Prompt 批大小 $256$、训练 mini-batch 大小 $64$、每题采样组大小 $G = 8$、采样与测试温度 $0.6$。对比基线涵盖五类：</p>
+      <ul>
+        <li><code>GRPO</code>：直接在基座模型上运行标准无提示 GRPO；</li>
+        <li><code>SFT(full) + GRPO</code>：先在 100% 专家轨迹上训练 SFT 至饱和（300 步，附录 B.1 证实继续训练 SFT 至 600+ 步不再涨点），再从该检查点接续训练 300 步 GRPO；</li>
+        <li><code>SFT(random) + GRPO</code> 与 <code>SFT(selected) + GRPO</code>：<strong>等专家预算基线</strong>。统计 BREAD 在 300 步训练中通过 EAS 实际调用过专家轨迹的样本比例——在 <code>MATH</code> 上仅 <strong>19.1%</strong>，在更难的 <code>NuminaMath-CoT</code> 上仅 <strong>36.7%</strong>（均低于 40%）。<code>SFT(selected)</code> 精确抽取 EAS 请求过的这批难题子集做 SFT 后接 GRPO，<code>SFT(random)</code> 则抽取等量随机子集做 SFT 后接 GRPO；</li>
+        <li><code>SFT(Difficult) + GRPO</code>：按专家解答长度排序抽取 <code>NuminaMath-CoT</code> 中解答最长的复杂子集做 SFT 后接 GRPO；</li>
+        <li><code>GRPO w/ Expert Trace</code>：每题采样 $G-1=7$ 条学生轨迹，并强行将整条专家轨迹作为第 8 条正确轨迹注入组内联合执行 GRPO 更新（附录 C）；另引入使用 80 万条 DeepSeek-R1 跨领域样本重度蒸馏的官方模型 <code>DeepSeek-R1-Distill-Qwen-1.5B</code> 作为外部上限参照（官方未发布 3B 蒸馏版）。</li>
+      </ul>
+
+      <h3>主实验结果：跨模型规模与基准准确率</h3>
+      <p>图 6 按精确线性比例重绘了原文 Table 2 的全部评测结果。在四个“模型 $\times$ 数据集”组合中，BREAD 在仅按需消费 <strong>19.1%–36.7%</strong> 专家轨迹（且每次仅暴露前 $M/10$ 段前缀）的前提下，<strong>赢下 3 组并在剩余 1 组（<code>3B · MATH</code>，84.3% vs. 84.6%）与全量 <code>SFT(full)+GRPO</code> 基本持平</strong>：</p>
+
+      <figure class="blog-figure viz" id="viz-table2">
+        <div class="viz-h">
+          <b>跨模型规模与数学推理基准测试准确率对比（原文 Table 2 精确比例重绘）</b>
+          <span>Test Accuracy · 0% – 100%</span>
+        </div>
+        <div class="viz-stage">
+          <svg id="tbl2-svg" viewBox="0 0 760 452" role="img" aria-label="原文 Table 2 各方法在 MATH 与 NuminaMath-CoT 上的测试准确率条形图"></svg>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>BREAD（本文，仅用 &lt;40% 专家前缀）</li>
+          <li><i style="background:var(--c2)"></i>SFT(full) + GRPO（100% 专家全文）</li>
+          <li><i style="background:var(--c4)"></i>SFT(random) + GRPO（等量随机子集）</li>
+          <li><i style="background:var(--c5)"></i>SFT(selected) + GRPO（EAS 同款难集）</li>
+          <li><i style="background:var(--c3)"></i>纯 GRPO</li>
+          <li><i style="background:transparent;border:1.5px dashed var(--ink-2)"></i>DeepSeek-R1-Distill（800k 外部蒸馏参照）</li>
+        </ul>
+        <figcaption>数据严格取自原文 Table 2。注意两点关键现象：（1）在 <code>1.5B · NuminaMath-CoT</code> 上，使用全量或 EAS 难集做 SFT 再接 GRPO 分别跌至 <strong>24.2%</strong> 与 <strong>23.4%</strong>，远低于完全不用专家数据的纯 GRPO（<strong>34.7%</strong>），而 BREAD 达到 <strong>36.1%</strong>，逼近 80 万样本蒸馏的 <code>DeepSeek-R1-Distill-Qwen-1.5B</code>（<strong>36.8%</strong>）；（2）在 <code>3B · NuminaMath-CoT</code> 上，BREAD 以 <strong>64.7%</strong> 大幅领先纯 GRPO（<strong>47.5%</strong>，+17.2 个百分点）及所有两阶段 SFT+GRPO 变体。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开查看原文 Table 2 完整原始数值表与专家轨迹预算占比</summary>
+        <div>
+          <div class="tbl" style="margin:8px 0 0">
+            <table>
+              <thead>
+                <tr>
+                  <th>基座模型</th>
+                  <th>数据集（EAS 专家调用率）</th>
+                  <th>GRPO</th>
+                  <th>SFT(full)+GRPO</th>
+                  <th>SFT(random)+GRPO</th>
+                  <th>SFT(selected)+GRPO</th>
+                  <th>BREAD</th>
+                  <th>DeepSeek-Distill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Qwen2.5-1.5B-Instruct</td>
+                  <td>MATH</td>
+                  <td class="num">0.590</td>
+                  <td class="num">0.774</td>
+                  <td class="num">0.712</td>
+                  <td class="num">0.706</td>
+                  <td class="num"><strong>0.788</strong></td>
+                  <td class="num">0.818</td>
+                </tr>
+                <tr>
+                  <td>Qwen2.5-3B-Instruct</td>
+                  <td>MATH（19.1% 样本）</td>
+                  <td class="num">0.681</td>
+                  <td class="num"><strong>0.846</strong></td>
+                  <td class="num">0.735</td>
+                  <td class="num">0.794</td>
+                  <td class="num">0.843</td>
+                  <td class="num">/</td>
+                </tr>
+                <tr>
+                  <td>Qwen2.5-1.5B-Instruct</td>
+                  <td>NuminaMath-CoT</td>
+                  <td class="num">0.347</td>
+                  <td class="num">0.242</td>
+                  <td class="num">0.356</td>
+                  <td class="num">0.234</td>
+                  <td class="num"><strong>0.361</strong></td>
+                  <td class="num">0.368</td>
+                </tr>
+                <tr>
+                  <td>Qwen2.5-3B-Instruct</td>
+                  <td>NuminaMath-CoT（36.7% 样本）</td>
+                  <td class="num">0.475</td>
+                  <td class="num">0.537*</td>
+                  <td class="num">0.519</td>
+                  <td class="num">0.502</td>
+                  <td class="num"><strong>0.647</strong></td>
+                  <td class="num">/</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted);margin-top:8px">*注：<code>Qwen2.5-3B · NuminaMath-CoT</code> 的 <code>SFT(full)+GRPO</code> 在原文 Table 2 中记为 <code>0.537</code>，而在原文 Figure 7a 训练曲线中 <code>SFT</code> 终点为 <code>0.537</code>、<code>SFT+GRPO</code> 曲线峰值达 <code>0.614</code>（详见“局限与疑点”一节核查）。</p>
+        </div>
+      </details>
+
+      <h3>训练动态、算力效率与极难题切片破局</h3>
+      <p>为深入拆解 BREAD 的收敛速度与破局机理，图 7 整合了原文 Figure 7a（<code>NuminaMath-CoT</code> 全量 300 步训练曲线）、Figure 8a（500 道 <code>pass@3 = 0</code> 极难题测试曲线）与 Figure 8b（极难题全错零奖励占比演化），支持切换视图与鼠标悬停逐点核查：</p>
+
+      <figure class="blog-figure viz" id="viz-curves">
+        <div class="viz-h">
+          <b id="cur-title">NuminaMath-CoT 全量训练曲线（原文 Figure 7a · Qwen2.5-3B）</b>
+          <span id="cur-sub">0 – 300 steps · 移动光标读取精确值</span>
+        </div>
+        <div class="viz-ctrl" style="border-top:0;border-bottom:1px solid var(--line)">
+          <div class="seg" id="cur-seg" role="tablist" aria-label="实验曲线切换">
+            <button type="button" data-v="full" aria-pressed="true">全量训练曲线 (Fig. 7a)</button>
+            <button type="button" data-v="hard">极难题切片准确率 (Fig. 8a)</button>
+            <button type="button" data-v="none">极难题全错率 Solve-none (Fig. 8b)</button>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="cur-svg" viewBox="0 0 760 330" role="img" aria-label="BREAD 与各基线随训练步数的准确率及全错率演化曲线"></svg>
+        </div>
+        <ul class="chips" id="cur-legend"></ul>
+        <div class="viz-read" id="cur-read"></div>
+        <figcaption id="cur-cap"></figcaption>
+      </figure>
+
+      <p>结合上述三组实验曲线及原文附录消融，可以提炼出三项关键定量结论：</p>
+      <ul>
+        <li><strong>约 $3\times$ 收敛加速与 $\sim 75\%$ 估算训练算力节省（原文 Figure 7b &amp; 附录 A.1）</strong>：在全量 <code>NuminaMath-CoT</code> 上，最强两阶段基线 <code>SFT + GRPO</code> 需先跑 300 步 SFT（约 $0.28\times 10^{18}$ FLOPs）再跑近 290 步 GRPO（总计约 $2.58\times 10^{18}$ FLOPs）才触及峰值 <strong>61.4%</strong>；而 BREAD 从零起步仅用 <strong>约 85–90 步（约 25% 训练步数、$\sim 0.7\times 10^{18}$ 估算 FLOPs）</strong> 即越过 <code>61.4%</code> 虚线天花板，并最终稳定在 <strong>64.2%–64.7%</strong>。作者按缩放律标准系数（单次前向 $2ND$、单次反向 $4ND$）核算每步开销：常规 8 采样 GRPO 为 $48 N D_{\text{rollout}}$，<code>GRPO w/ Expert Trace</code> 为 $52 N D_{\text{rollout}}$，BREAD 计入二分搜索额外前向采样后按 $48 N D_{\text{rollout}} + 4 N D_{\text{additional}}$ 保守估算——由于实际训练中 BREAD 只需续写锚点之后的短后缀，实测生成长度始终短于专家轨迹均值，真实 FLOPs 节省比例比 75% 更高。</li>
+        <li><strong>攻克 <code>SFT + GRPO</code> 完全停滞的极难题切片（原文 Figure 8a–b）</strong>：作者从经过常规 SFT 后的 <code>Qwen2.5-3B-Instruct</code> 在训练集上筛选出 3 次独立采样均失败（<code>pass@3 = 0</code>）的 <strong>500 道极难题</strong>（按 80/20 划分为 400 训练 / 100 测试），重新从基座训练各方法。在这批“SFT 学不会、RL 采不对”的硬骨头上，<code>SFT</code>（3%）、<code>GRPO</code>（4%）、<code>SFT+GRPO</code>（1%）几乎毫无进展，<code>GRPO w/ Expert Trace</code> 停在 8%，唯有 <strong>BREAD 从 5% 持续攀升至 14%</strong>。切至“极难题全错率”标签页可见其直接根源：纯 <code>GRPO</code> 全程有 <strong>88.3%–98.4%</strong> 的题目 8 条全错；而 BREAD 经 EAS 注入前缀后将全错率从第 5 步的 <strong>55.5% 骤降至第 25–40 步的 16.4%–18.0%</strong>，且<strong>在 EAS 介入之前的无提示常规采样全错率（before EAS）也从 93.8% 同步降至 72.7%–76.6%</strong>，证实前缀引导习得的推理能力真实内化到了无提示策略中。</li>
+        <li><strong>对更小采样组预算 $G$ 的鲁棒性（附录 B.2，Figure 10）</strong>：由于 RL 训练算力与采样条数 $G$ 呈线性关系，直接削减 $G$ 是降本捷径。在 <code>Qwen2.5-3B-Instruct</code> + <code>MATH</code>（500 步训练）上，将采样数从 $G=8$ 减至 $G=5$ 时，纯 <code>GRPO(5 rollouts)</code> 准确率从 <strong>~68.0%</strong> 退化至 <strong>~66.3%</strong>；而 <code>BREAD(5 rollouts)</code> 凭借 EAS 锚点保障非零方差，仅用 5 条采样即达到 <strong>~68.3%</strong>（估算总算力从 $\sim 3.1\times 10^{18}$ 降至 $\sim 2.2\times 10^{18}$ FLOPs），完全追平 8 采样标准 GRPO。</li>
+      </ul>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>“分布外专家做条件状态重置，分布内学生做同策略轨迹拼接”是跨越师生容量鸿沟的核心解耦</strong>：无论是两阶段 <code>SFT + GRPO</code>，还是单阶段把专家轨迹塞进采样组或附加交叉熵损失的混合方法（如 <code>GRPO w/ Expert Trace</code>），其梯度更新都包含 $\nabla_\theta \log \pi_\theta(S_t \mid q, S_{\lt t})$，即逼迫小模型参数直接生成高压缩度的专家 Token。当师生单步推理跨度失配（$D \gt d$）时，这种分布外强迫模仿必然引发灾难性遗忘或虚假拟合。BREAD 的精妙之处在于<strong>把专家前缀 $\rho$ 严格限制在条件侧 $\pi_\theta(o_t \mid q, \rho, o_{\lt t})$，让梯度 100% 流经小模型自己采样出的后缀 $o$</strong>——教师只负责把学生“空投”到离终点足够近的跳板上，而最后如何用小模型自己的“小碎步”走完剩余路程，完全由学生按自身语言流形自主探索。</li>
+        <li><strong>难样本筛选的“用法悖论”：对 RL 最有价值的难题，恰恰是对小模型 SFT 毒性最强的样本</strong>：在 Table 2 的等预算消融中有一个极具启发性的反差——<code>SFT(selected)</code> 抽取的正是 BREAD 通过 EAS 挑出的那批基座 8 次采样全错的核心难题。将这批“高信息量难题”直接拿给 <code>Qwen2.5-1.5B</code> 做 SFT 再接 GRPO，准确率反而从纯 GRPO 的 <strong>34.7% 暴跌至 23.4%</strong>（甚至不如随机抽样做 SFT 的 <strong>35.6%</strong>）。这说明评估一条专家推理数据对小模型的价值，不能脱离训练算子谈数据质量：全文模仿下它是压垮容量的毒药，前缀分支下它却是撬动能力边界的支点。</li>
+        <li><strong>以“组内奖励方差 $p(1-p) \gt 0$”为统一标尺的零超参自步课程</strong>：BREAD 与经典强化学习中的 Go-Explore（从存档中间状态分支探索）及逆向课程生成（Reverse Curriculum Generation，从目标状态附近逐步后退起点）在精神上高度一致，并将其无缝适配到了自回归文本空间。通过用二分搜索寻找 $0 \lt p_{\text{correct}} \lt 1$ 的分界段落，EAS 自动将伯努利奖励方差推向极大值区间 $p \approx 0.5$，无需设计任何外部难度评分器或人工退火调度表。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+
+      <h3>原文明确承认的局限</h3>
+      <ul>
+        <li><strong>强依赖高质量专家推理轨迹（Expert Trace Dependency）</strong>：BREAD 假设训练集中每道难题都预先配有正确的完整推理链（来自人类标准解答或前沿大模型生成）。在缺乏现成专家过程标注的开放任务中无法直接运行 EAS；作者指出一种折中方案是仅在历史探索偶然采到正确轨迹时将其缓存充当锚点，其余时刻退回标准 RL。</li>
+        <li><strong>极端理解鸿沟下的收尾失效</strong>：BREAD 依赖“小模型虽写不出专家长链，但能读懂专家前缀并完成收尾”的前提。若专家解答使用的数学工具或抽象跳步完全超出小模型的阅读理解极限，即便 EAS 将前缀拉满至第 9/10 段，小模型依然无法推出最终正确结论（始终 $p_{\text{correct}} = 0$），此时分支采样同样无法提取非零奖励，需额外提示教师模型生成更平实易懂的简化解答。</li>
+      </ul>
+
+      <h3>独立审视与技术疑点</h3>
+      <ul>
+        <li><span class="interp">解读</span><strong>Table 2 与 Figure 7a 中核心基线 <code>SFT + GRPO</code> 的数值前后矛盾</strong>：在完全相同的 <code>Qwen2.5-3B-Instruct</code> + <code>NuminaMath-CoT</code> 设定下，原文 Figure 7a 曲线显示单阶段 <code>SFT</code> 在 300 步收敛于 <strong>53.7%</strong>（<code>0.5372</code>），而接续训练的 <code>SFT + GRPO</code> 曲线从 <code>53.7%</code> 起步一路上升至最高 <strong>61.4%</strong>（300 步终点为 <strong>60.9%</strong>）；然而原文 Table 2 汇报的 <code>SFT(full)+GRPO</code> 最终准确率却写成了 <strong>0.537（53.7%）</strong>——与单阶段 <code>SFT</code> 的终点数值分毫不差。这极可能是作者制表时误将 <code>SFT</code> 检查点分数填入 <code>SFT(full)+GRPO</code> 单元格，导致表格中 BREAD（<strong>64.7%</strong>）相对最强两阶段基线的优势被呈现为 <code>+11.0</code> 个百分点，而按正文 Figure 7a 实际曲线峰值对比，真实净增益应为 <strong><code>+3.3</code> 个百分点</strong>。</li>
+        <li><span class="interp">解读</span><strong>FLOPs 核算公式存在系数笔误，且遗漏了大模型教师生成轨迹的前置蒸馏算力</strong>：首先，原文附录 A.1 定义单次前向开销为 $2ND$、反向为 $4ND$，但在列出 BREAD 的 EAS 二分搜索额外纯前向采样成本时写成了 $4 N D_{\text{additional}}$（纯前向系数应为 $2$ 而非 $4$，此处对 BREAD 自身略偏保守）；更实质的公平性问题在于，Figure 7b 的横轴算力<strong>仅统计了 3B 学生模型自身的训练与采样 FLOPs，未计入获取那 19.1%–36.7% 专家推理轨迹所需的教师推理成本</strong>。若在无现成人类解答的新任务上调用 671B DeepSeek-R1 生成专家轨迹（原文正文亦提到 671B 模型单次前向的 FLOPs 就超过小模型 25 步 8 采样 RL 训练），教师侧开销将大幅改写总算力账本。</li>
+        <li><span class="interp">解读</span><strong>“用户侧拼接提示”带来的训练—测试上下文格式偏移</strong>：查看附录 A.2 披露的 Prompt 模板可见，EAS 并非将专家前缀 $\rho$ 放入 <code>assistant</code> 的 <code>&lt;think&gt;</code> 标签内部做真正的自回归思维链前缀续写（Prefix Continuation），而是直接将 <code>{Q, ρ}</code> 拼在 <code>user</code> 提问框内，再让 <code>assistant</code> 从头输出 <code>Let me solve this step by step.\n&lt;think&gt;</code>。这种工程实现虽然绕开了不同分词边界与思维标签闭合问题，但意味着训练期大量梯度是在优化“阅读用户给出的半截解题提示后作答”，与测试期完全无提示独立规划存在任务分布偏移；此外，将任意专家解答机械均分为 10 段也容易在跨行公式推导中间硬截断。</li>
+        <li><span class="interp">解读</span><strong>模型尺寸、任务域与极难题测试集样本量偏窄</strong>：全部实证仅在 <strong>1.5B 与 3B</strong> 两个尺寸的 Qwen2.5 模型和纯数学单轮问答上完成，尚未验证在 7B–14B 模型（本身对长链 SFT 负迁移不敏感）或代码生成、多轮 Agent 环境交互中是否仍有显著优势；同时 Figure 8a 极难题切片实验的测试集仅有 <strong>100 道题</strong>（500 题按 80/20 切分），曲线上每 <code>0.01</code>（1%）的起伏仅对应 <strong>1 道题</strong>的对错变化，且全文未汇报多随机种子均值与标准差。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <p><strong>RLVR / GRPO（可验证奖励强化学习 / 组相对策略优化）</strong>：不训练独立价值网络，对同一提示采样一组 $G$ 条回复，依据规则可验证的最终答案二值正确性奖励 $R_i \in \{0,1\}$ 计算组内均值与标准差来估计各轨迹相对优势的策略梯度算法。</p>
+          <p><strong>Solve-none Ratio（全错零奖励占比）</strong>：在一个训练或评测批次中，$G$ 条同策略采样全部回答错误（$\sum_{i=1}^G R_i = 0$）的问题所占比例；该组组内标准差为 $0$，无法产生任何有效策略梯度。</p>
+          <p><strong>Episode Anchor Search（EAS，段落锚点二分搜索）</strong>：BREAD 在常规采样全错时触发的子程序。将专家推理轨迹均匀聚合为 $K=10$ 个段落，通过二分调整前缀段数 $M$，寻找使学生分支续写成功率满足 $0 \lt p_{\text{correct}} \lt 1$ 的最短前缀 $\rho = S_{1:M}$。</p>
+          <p><strong>Hint Ratio（专家提示比例 $\alpha$）</strong>：注入输入上下文的专家前缀段落数占整条专家轨迹总段落数的比例 $\alpha = M / K \in [0, 1]$；测试推理阶段固定 $\alpha = 0$。</p>
+          <p><strong>GRPO w/ Expert Trace（GRPO-ET）</strong>：原文构建的强混合基线，每题采样 $G-1$ 条学生轨迹并将完整专家轨迹作为第 $G$ 条轨迹拼入组内联合计算 GRPO 损失，近似等价于带优势加权的全文 SFT 交叉熵加在线 RL。</p>
+          <p><strong>Trajectory Stitching（逆向子轨迹拼接）</strong>：原文 Theorem 1 证明所用的理论机制，从专家轨迹末端状态逆向逐段采样，一旦新采样游走触碰已习得后缀轨迹中的状态即拼接复放，从而将所需轨迹长度从 $\Omega(K^2)$ 压缩至 $O(K^2/T)$。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../llava-onevision-2.5/"><span>较新</span>LLaVA-OneVision-2.5</a><a class="nx" href="../luffy/"><span>较早</span>LUFFY</a></div></footer>
+<!-- /v4u:foot -->
+
+<script>
+V4U.ready(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, text) {
+    var node = document.createElementNS(NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    }
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  /* =====================================================================
+   * Interactive 1: BREAD Expert Anchor Branched Rollout & Annealing Sim
+   * ===================================================================== */
+  (function initBreadSim() {
+    var svg = $('sim-svg');
+    var epsIn = $('sim-eps'), epsOut = $('sim-eps-out');
+    var alphaIn = $('sim-alpha'), alphaOut = $('sim-alpha-out');
+    var btnEas = $('sim-eas'), btnAnneal = $('sim-anneal'), btnResample = $('sim-resample');
+    var readEl = $('sim-read'), logEl = $('sim-log');
+    if (!svg) return;
+
+    var K = 10, G = 8;
+    var seed = 42;
+    var annealTimer = null;
+
+    // Deterministic PRNG so initial state is crisp & reproducible, while "Resample" advances seed
+    function mulberry32(a) {
+      return function () {
+        var t = (a += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // Simulate G=8 rollouts starting from episode M (0..10) with per-step success probability eps
+    function sampleGroup(eps, M, rngSeed) {
+      var rng = mulberry32(rngSeed);
+      var rolls = [];
+      var wins = 0;
+      for (var i = 0; i < G; i++) {
+        var failStep = -1;
+        for (var s = M + 1; s <= K; s++) {
+          if (rng() > eps) { failStep = s; break; }
+        }
+        var ok = failStep === -1;
+        if (ok) wins++;
+        rolls.push({ ok: ok, failStep: ok ? K : failStep });
+      }
+      return { rolls: rolls, wins: wins };
+    }
+
+    function statsFromWins(wins) {
+      var mean = wins / G;
+      var variance = mean * (1 - mean); // population variance across the G binary rewards
+      var std = Math.sqrt(variance);
+      var aPos = std > 1e-9 ? (1 - mean) / std : 0;
+      var aNeg = std > 1e-9 ? (0 - mean) / std : 0;
+      return { mean: mean, std: std, aPos: aPos, aNeg: aNeg };
+    }
+
+    function pGradAnalytical(eps, m) {
+      if (m >= K) return 0; // 0 suffix tokens / trivial 100% completion -> zero variance
+      var p = Math.pow(eps, K - m);
+      return Math.max(0, 1 - Math.pow(p, G) - Math.pow(1 - p, G));
+    }
+
+    // Run Algorithm 2 EAS binary search on [0, K]
+    function runEasSearch(eps, baseSeed) {
+      var g0 = sampleGroup(eps, 0, baseSeed + 101);
+      var trace = ['常规采样 α=0%: ' + g0.wins + '/8'];
+      if (g0.wins > 0) {
+        trace.push('p_correct > 0，无需专家介入 (α = 0%)');
+        return { M: 0, trace: trace };
+      }
+      var L = 0, R = K, chosen = K - 1;
+      for (var iter = 0; iter < 4; iter++) {
+        var M = Math.floor((L + R) / 2);
+        if (M <= 0) { chosen = 0; break; }
+        var gm = sampleGroup(eps, M, baseSeed + 200 + M * 17);
+        trace.push('二分 M=' + M + '/10: ' + gm.wins + '/8');
+        if (gm.wins > 0 && gm.wins < G) {
+          chosen = M;
+          trace.push('命中非零方差锚点 ρ = S_{1:' + M + '}');
+          break;
+        } else if (gm.wins === 0) {
+          L = M;
+          chosen = Math.min(K - 1, M + 1);
+        } else {
+          R = M;
+          chosen = Math.max(0, M - 1);
+        }
+      }
+      return { M: chosen, trace: trace };
+    }
+
+    function drawLane(yTop, h, title, sub, M, group, isBread) {
+      var x0 = 138, xEnd = 588;
+      var stepW = (xEnd - x0) / K;
+      var yMid = yTop + h / 2 + 4;
+
+      // Lane background card
+      svg.appendChild(el('rect', {
+        x: 8, y: yTop, width: 744, height: h, rx: 5,
+        fill: 'var(--bg)', stroke: 'var(--line)'
+      }));
+
+      // Left title
+      svg.appendChild(el('text', { x: 20, y: yMid - 7, 'class': 't', 'font-size': '13.5' }, title));
+      svg.appendChild(el('text', { x: 20, y: yMid + 12, fill: 'var(--muted)', 'font-size': '11.5' }, sub));
+
+      // Episode vertical grid ticks
+      for (var s = 0; s <= K; s++) {
+        var xs = x0 + s * stepW;
+        svg.appendChild(el('line', {
+          x1: xs, y1: yTop + 14, x2: xs, y2: yTop + h - 12,
+          stroke: 'var(--line)', 'stroke-dasharray': s === 0 || s === K ? '' : '2 3'
+        }));
+        if (!isBread) {
+          svg.appendChild(el('text', {
+            x: xs, y: yTop + 11, 'text-anchor': 'middle', 'class': 'm',
+            fill: 'var(--muted)', 'font-size': '10.5'
+          }, s === 0 ? 'q' : 'e' + s));
+        }
+      }
+
+      var xAnchor = x0 + M * stepW;
+
+      // Student rollout trajectories from xAnchor
+      group.rolls.forEach(function (r, idx) {
+        var offset = (idx - (G - 1) / 2) * 11.2;
+        var xStop = x0 + r.failStep * stepW;
+        var yStop = r.ok ? yMid + offset * 0.22 : yMid + offset * 1.15;
+        if (M < K) {
+          var cx1 = xAnchor + (xStop - xAnchor) * 0.36;
+          var cx2 = xAnchor + (xStop - xAnchor) * 0.68;
+          var cy = yMid + offset * 1.05;
+          var d = 'M' + xAnchor.toFixed(1) + ' ' + yMid.toFixed(1) +
+                  ' C' + cx1.toFixed(1) + ' ' + cy.toFixed(1) + ',' +
+                  cx2.toFixed(1) + ' ' + yStop.toFixed(1) + ',' +
+                  xStop.toFixed(1) + ' ' + yStop.toFixed(1);
+          svg.appendChild(el('path', {
+            d: d, fill: 'none',
+            stroke: r.ok ? 'var(--c1)' : 'var(--c3)',
+            'stroke-width': r.ok ? '2.2' : '1.35',
+            opacity: r.ok ? '0.95' : '0.48'
+          }));
+          if (!r.ok) {
+            svg.appendChild(el('path', {
+              d: 'M' + (xStop - 3.2).toFixed(1) + ' ' + (yStop - 3.2).toFixed(1) +
+                 'L' + (xStop + 3.2).toFixed(1) + ' ' + (yStop + 3.2).toFixed(1) +
+                 'M' + (xStop + 3.2).toFixed(1) + ' ' + (yStop - 3.2).toFixed(1) +
+                 'L' + (xStop - 3.2).toFixed(1) + ' ' + (yStop + 3.2).toFixed(1),
+              stroke: 'var(--bad)', 'stroke-width': '1.7'
+            }));
+          } else {
+            svg.appendChild(el('circle', {
+              cx: xStop, cy: yStop, r: 2.8, fill: 'var(--ok)'
+            }));
+          }
+        }
+      });
+
+      // Expert prefix bar for BREAD when M > 0
+      if (isBread && M > 0) {
+        svg.appendChild(el('line', {
+          x1: x0, y1: yMid, x2: xAnchor, y2: yMid,
+          stroke: 'var(--c5)', 'stroke-width': '5.5', 'stroke-linecap': 'round'
+        }));
+        for (var e = 1; e < M; e++) {
+          svg.appendChild(el('circle', {
+            cx: x0 + e * stepW, cy: yMid, r: 3.2,
+            fill: 'var(--bg)', stroke: 'var(--c5)', 'stroke-width': '1.6'
+          }));
+        }
+        svg.appendChild(el('circle', {
+          cx: xAnchor, cy: yMid, r: 6,
+          fill: 'var(--c5)', stroke: 'var(--bg)', 'stroke-width': '1.8'
+        }));
+        svg.appendChild(el('text', {
+          x: Math.max(x0 + 46, (x0 + xAnchor) / 2), y: yMid - 11,
+          'text-anchor': 'middle', fill: 'var(--c5)', 'font-size': '11', 'font-weight': '600'
+        }, '专家前缀 ρ (不回传梯度)'));
+      }
+
+      // Start & Goal nodes
+      svg.appendChild(el('circle', {
+        cx: x0, cy: yMid, r: 6.5, fill: 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': '1.6'
+      }));
+      svg.appendChild(el('circle', {
+        cx: xEnd, cy: yMid, r: 7, fill: 'var(--ok-soft)', stroke: 'var(--ok)', 'stroke-width': '1.8'
+      }));
+
+      // Right readout column inside lane
+      var st = statsFromWins(group.wins);
+      var hasGrad = M < K && group.wins > 0 && group.wins < G;
+      var rx = 604;
+      svg.appendChild(el('text', {
+        x: rx, y: yMid - 17, 'class': 'm', 'font-weight': '600',
+        fill: hasGrad ? 'var(--ok)' : 'var(--bad)', 'font-size': '12.5'
+      }, M === K ? '后缀长度 0 (无生成)' : ('命中 ' + group.wins + ' / ' + G + ' 条')));
+
+      svg.appendChild(el('text', {
+        x: rx, y: yMid + 1, 'class': 'm', fill: 'var(--ink-2)', 'font-size': '11.5'
+      }, 'std(R) = ' + (M === K ? '0.000' : st.std.toFixed(3))));
+
+      var gradMsg = '';
+      if (M === K) gradMsg = '提示=100%，无后缀可学';
+      else if (group.wins === 0) gradMsg = '全错 → Â_i ≡ 0 (零梯度)';
+      else if (group.wins === G) gradMsg = '全对 → Â_i ≡ 0 (零方差)';
+      else gradMsg = 'Â: +' + st.aPos.toFixed(2) + ' / ' + st.aNeg.toFixed(2);
+
+      svg.appendChild(el('text', {
+        x: rx, y: yMid + 19, 'class': 'm',
+        fill: hasGrad ? 'var(--c1)' : 'var(--muted)', 'font-size': '11.5',
+        'font-weight': hasGrad ? '600' : '400'
+      }, gradMsg));
+    }
+
+    function render(customLog) {
+      var eps = parseFloat(epsIn.value);
+      var M = parseInt(alphaIn.value, 10);
+      epsOut.textContent = eps.toFixed(2);
+      alphaOut.textContent = (M * 10) + '% (' + M + '/10)';
+
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+      var grpoGroup = sampleGroup(eps, 0, seed + 101);
+      var breadGroup = M === 0 ? grpoGroup : sampleGroup(eps, M, seed + 200 + M * 17);
+
+      drawLane(8, 126, '纯 GRPO', 'α = 0% · 全程 10 段自生成', 0, grpoGroup, false);
+      drawLane(144, 126, 'BREAD', 'α = ' + (M * 10) + '% · 专家 ' + M + ' 段 + 分支 ' + (K - M) + ' 段', M, breadGroup, true);
+
+      // Bottom analytical panel: P(0 < sum R < 8) across M = 0..10
+      var yBarTop = 280, hBar = 80;
+      svg.appendChild(el('rect', {
+        x: 8, y: yBarTop, width: 744, height: hBar, rx: 5,
+        fill: 'var(--bg)', stroke: 'var(--line)'
+      }));
+      svg.appendChild(el('text', {
+        x: 20, y: yBarTop + 26, 'class': 't', 'font-size': '12'
+      }, '有效梯度概率'));
+      svg.appendChild(el('text', {
+        x: 20, y: yBarTop + 44, 'class': 'm', fill: 'var(--muted)', 'font-size': '10.8'
+      }, 'P(0 < ∑R < 8)'));
+      svg.appendChild(el('text', {
+        x: 20, y: yBarTop + 61, fill: 'var(--muted)', 'font-size': '10.8'
+      }, '随锚点位置变化'));
+
+      var x0 = 138, xEnd = 588, stepW = (xEnd - x0) / K;
+      var maxColH = 42, yBase = yBarTop + 62;
+
+      for (var m = 0; m <= K; m++) {
+        var pg = pGradAnalytical(eps, m);
+        var xm = x0 + m * stepW;
+        var bh = Math.max(2, pg * maxColH);
+        var isCur = m === M;
+        svg.appendChild(el('rect', {
+          x: xm - 10, y: yBase - bh, width: 20, height: bh, rx: 2.5,
+          fill: isCur ? 'var(--c1)' : (pg > 0.5 ? 'var(--c1s)' : 'var(--surface-2)'),
+          stroke: isCur ? 'var(--c1)' : (pg > 0.5 ? 'var(--c1)' : 'var(--line-2)'),
+          'stroke-width': isCur ? '1.6' : '1'
+        }));
+        svg.appendChild(el('text', {
+          x: xm, y: yBase - bh - 4, 'text-anchor': 'middle', 'class': 'm',
+          fill: isCur ? 'var(--c1)' : 'var(--muted)',
+          'font-weight': isCur ? '600' : '400', 'font-size': '10'
+        }, Math.round(pg * 100) + '%'));
+        svg.appendChild(el('text', {
+          x: xm, y: yBarTop + 75, 'text-anchor': 'middle', 'class': 'm',
+          fill: isCur ? 'var(--ink)' : 'var(--muted)',
+          'font-weight': isCur ? '600' : '400', 'font-size': '10'
+        }, (m * 10) + '%'));
+      }
+
+      svg.appendChild(el('text', {
+        x: 604, y: yBarTop + 33, fill: 'var(--ink-2)', 'font-size': '11.5'
+      }, '甜点区：p(α) ∈ [15%, 85%]'));
+      svg.appendChild(el('text', {
+        x: 604, y: yBarTop + 52, fill: 'var(--muted)', 'font-size': '11'
+      }, 'EAS 自动锁定绿色高方差带'));
+
+      var p0 = Math.pow(eps, K);
+      var pM = M >= K ? 1 : Math.pow(eps, K - M);
+      var pgCur = pGradAnalytical(eps, M);
+      var pg0 = pGradAnalytical(eps, 0);
+
+      readEl.innerHTML =
+        '<span>独立解题率 p(0)=ε¹⁰: <b>' + (p0 * 100).toFixed(2) + '%</b></span>' +
+        '<span>纯 GRPO 有效梯度率: <b>' + (pg0 * 100).toFixed(1) + '%</b></span>' +
+        '<span>分支续写率 p(α)=ε¹⁰⁻ᴹ: <b>' + (pM * 100).toFixed(1) + '%</b></span>' +
+        '<span>BREAD 有效梯度率: <b>' + (pgCur * 100).toFixed(1) + '%</b></span>';
+
+      if (customLog) {
+        logEl.innerHTML = customLog;
+      } else {
+        logEl.innerHTML = '当前状态：单步成功率 <b>ε = ' + eps.toFixed(2) + '</b>，专家提供前 <b>' + M + '</b> 段锚点前缀，学生同策略续写剩余 <b>' + (K - M) + '</b> 段。可点击「<b>EAS 二分寻锚</b>」或「<b>模拟训练退火 (α → 0)</b>」。';
+      }
+    }
+
+    function stopAnneal() {
+      if (annealTimer) {
+        clearInterval(annealTimer);
+        annealTimer = null;
+        btnAnneal.textContent = '模拟训练退火 (α → 0)';
+      }
+    }
+
+    epsIn.addEventListener('input', function () { stopAnneal(); render(); });
+    alphaIn.addEventListener('input', function () { stopAnneal(); render(); });
+
+    btnResample.addEventListener('click', function () {
+      stopAnneal();
+      seed = (seed + 37) % 100000;
+      render('已更换随机采样批次（seed = ' + seed + '）。');
+    });
+
+    btnEas.addEventListener('click', function () {
+      stopAnneal();
+      var eps = parseFloat(epsIn.value);
+      var res = runEasSearch(eps, seed);
+      alphaIn.value = res.M;
+      render('<b>EAS 二分检索轨迹：</b>' + res.trace.join(' → '));
+    });
+
+    btnAnneal.addEventListener('click', function () {
+      if (annealTimer) { stopAnneal(); return; }
+      // Start from a challenging student capability if already maxed out
+      if (parseFloat(epsIn.value) >= 0.84) {
+        epsIn.value = '0.58';
+        seed = 42;
+      }
+      var round = 0;
+      btnAnneal.textContent = '停止退火';
+      var stepFn = function () {
+        round++;
+        var eps = parseFloat(epsIn.value);
+        var res = runEasSearch(eps, seed + round * 13);
+        alphaIn.value = res.M;
+        render('<b>课程退火第 ' + round + ' 轮：</b>ε = ' + eps.toFixed(2) + ' → EAS 选定锚点 <b>α = ' + (res.M * 10) + '%</b> (' + res.trace.join(' → ') + ')');
+        if (res.M === 0 && sampleGroup(eps, 0, seed + round * 13 + 101).wins >= 2) {
+          stopAnneal();
+          logEl.innerHTML = '<b>退火完成（第 ' + round + ' 轮）：</b>学生单步能力提升至 <b>ε = ' + eps.toFixed(2) + '</b>（独立解题率 <b>' + (Math.pow(eps, K) * 100).toFixed(1) + '%</b>），常规采样直接命中正样本，<b>专家提示退火至 α = 0%</b>。';
+          return;
+        }
+        var nextEps = Math.min(0.89, eps + 0.045);
+        epsIn.value = nextEps.toFixed(2);
+      };
+      stepFn();
+      annealTimer = setInterval(stepFn, 950);
+    });
+
+    V4U.onTheme(function () { render(); });
+    render();
+  })();
+
+  /* =====================================================================
+   * Chart 2 (Static Proportional SVG): Exact Table 2 Benchmark Results
+   * ===================================================================== */
+  (function initTable2Chart() {
+    var svg = $('tbl2-svg');
+    if (!svg) return;
+
+    var groups = [
+      {
+        label: 'Qwen2.5-1.5B · MATH',
+        note: 'EAS 按需前缀',
+        distill: 0.818,
+        bars: [
+          { name: 'BREAD', val: 0.788, col: 'var(--c1)', hi: true },
+          { name: 'SFT(full)+GRPO', val: 0.774, col: 'var(--c2)' },
+          { name: 'SFT(random)+GRPO', val: 0.712, col: 'var(--c4)' },
+          { name: 'SFT(selected)+GRPO', val: 0.706, col: 'var(--c5)' },
+          { name: 'GRPO', val: 0.590, col: 'var(--c3)' }
+        ]
+      },
+      {
+        label: 'Qwen2.5-3B · MATH',
+        note: '仅调用 19.1% 专家轨迹',
+        distill: null,
+        bars: [
+          { name: 'BREAD', val: 0.843, col: 'var(--c1)', hi: true },
+          { name: 'SFT(full)+GRPO', val: 0.846, col: 'var(--c2)' },
+          { name: 'SFT(selected)+GRPO', val: 0.794, col: 'var(--c5)' },
+          { name: 'SFT(random)+GRPO', val: 0.735, col: 'var(--c4)' },
+          { name: 'GRPO', val: 0.681, col: 'var(--c3)' }
+        ]
+      },
+      {
+        label: 'Qwen2.5-1.5B · NuminaMath',
+        note: '全文/难集 SFT 严重负迁移',
+        distill: 0.368,
+        bars: [
+          { name: 'BREAD', val: 0.361, col: 'var(--c1)', hi: true },
+          { name: 'SFT(random)+GRPO', val: 0.356, col: 'var(--c4)' },
+          { name: 'GRPO', val: 0.347, col: 'var(--c3)' },
+          { name: 'SFT(full)+GRPO', val: 0.242, col: 'var(--c2)' },
+          { name: 'SFT(selected)+GRPO', val: 0.234, col: 'var(--c5)' }
+        ]
+      },
+      {
+        label: 'Qwen2.5-3B · NuminaMath',
+        note: '仅调用 36.7% 专家轨迹',
+        distill: null,
+        bars: [
+          { name: 'BREAD', val: 0.647, col: 'var(--c1)', hi: true },
+          { name: 'SFT(full)+GRPO*', val: 0.537, col: 'var(--c2)' },
+          { name: 'SFT(random)+GRPO', val: 0.519, col: 'var(--c4)' },
+          { name: 'SFT(selected)+GRPO', val: 0.502, col: 'var(--c5)' },
+          { name: 'GRPO', val: 0.475, col: 'var(--c3)' }
+        ]
+      }
+    ];
+
+    var xLeft = 200, xRight = 706, plotW = xRight - xLeft;
+    var yStart = 28, groupGap = 104;
+
+    // X-axis grid lines (0% .. 100%)
+    [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(function (tick) {
+      var xt = xLeft + tick * plotW;
+      svg.appendChild(el('line', {
+        x1: xt, y1: 18, x2: xt, y2: 432,
+        stroke: 'var(--line)', 'stroke-dasharray': tick === 0 ? '' : '3 3'
+      }));
+      svg.appendChild(el('text', {
+        x: xt, y: 13, 'text-anchor': 'middle', 'class': 'm',
+        fill: 'var(--muted)', 'font-size': '11'
+      }, Math.round(tick * 100) + '%'));
+    });
+
+    groups.forEach(function (g, gi) {
+      var yg = yStart + gi * groupGap;
+      if (gi > 0) {
+        svg.appendChild(el('line', {
+          x1: 12, y1: yg - 10, x2: 748, y2: yg - 10, stroke: 'var(--line)'
+        }));
+      }
+      svg.appendChild(el('text', {
+        x: 14, y: yg + 24, 'class': 't', 'font-size': '13'
+      }, g.label));
+      svg.appendChild(el('text', {
+        x: 14, y: yg + 43, fill: 'var(--muted)', 'font-size': '11.5'
+      }, g.note));
+
+      g.bars.forEach(function (b, bi) {
+        var yb = yg + bi * 17;
+        var bw = Math.max(2, b.val * plotW);
+        svg.appendChild(el('rect', {
+          x: xLeft, y: yb, width: bw, height: 13, rx: 2,
+          fill: b.col, opacity: b.hi ? '1' : '0.78'
+        }));
+        svg.appendChild(el('text', {
+          x: xLeft + bw + 6, y: yb + 10.5, 'class': 'm',
+          fill: b.hi ? 'var(--ink)' : 'var(--muted)',
+          'font-weight': b.hi ? '600' : '400', 'font-size': '11'
+        }, (b.val * 100).toFixed(1) + '%'));
+      });
+
+      // Reference marker for DeepSeek-R1-Distill (800k samples) where reported
+      if (g.distill !== null) {
+        var xd = xLeft + g.distill * plotW;
+        svg.appendChild(el('line', {
+          x1: xd, y1: yg - 2, x2: xd, y2: yg + 84,
+          stroke: 'var(--ink-2)', 'stroke-width': '1.5', 'stroke-dasharray': '4 3'
+        }));
+        svg.appendChild(el('text', {
+          x: xd + 5, y: yg + 81, 'class': 'm',
+          fill: 'var(--ink-2)', 'font-size': '10.5'
+        }, 'R1-Distill ' + (g.distill * 100).toFixed(1) + '%'));
+      }
+    });
+  })();
+
+  /* =====================================================================
+   * Interactive 3: Empirical Training Curves (Figures 7a, 8a, 8b)
+   * Vector-extracted exact points from original arXiv PDF figures
+   * ===================================================================== */
+  (function initCurveExplorer() {
+    var svg = $('cur-svg');
+    var segEl = $('cur-seg');
+    var titleEl = $('cur-title'), subEl = $('cur-sub');
+    var legEl = $('cur-legend'), readEl = $('cur-read'), capEl = $('cur-cap');
+    if (!svg || !segEl) return;
+
+    var VIEWS = {
+      full: {
+        title: 'NuminaMath-CoT 全量训练曲线（原文 Figure 7a · Qwen2.5-3B）',
+        sub: '0 – 300 训练步 · 灰色虚线为最强基线峰值 61.4%',
+        xDom: [0, 300], xTicks: [0, 50, 100, 150, 200, 250, 300], xLabel: 'Training step',
+        yDom: [0.43, 0.66], yTicks: [0.45, 0.50, 0.55, 0.60, 0.65], yLabel: 'Test accuracy',
+        refLine: { y: 0.614, label: '最强基线峰值 61.4% (BREAD ~86 步超越)' },
+        cap: '图 7（对应原文 Figure 7a）：<code>Qwen2.5-3B-Instruct</code> 在 <code>NuminaMath-CoT</code> 上的测试准确率曲线。BREAD 约 85–90 步即超越两阶段 <code>SFT+GRPO</code> 300 步的最高点（61.4%），最终稳定在 64.2%–64.7%；而在长解答难题子集上做 SFT（<code>SFT(Difficult)</code>）使准确率从 48.5% 退化至 44.3%，并导致后续 <code>SFT(Difficult)+GRPO</code> 全程锁死在 ~44.5%。',
+        series: [
+          { name: 'BREAD', col: 'var(--c1)', w: 2.7, pts: [[0,0.4942],[10,0.5386],[20,0.5593],[30,0.5740],[40,0.5847],[50,0.6017],[60,0.6123],[70,0.6043],[80,0.6054],[90,0.6246],[100,0.6279],[110,0.6284],[120,0.6351],[130,0.6425],[140,0.6472],[150,0.6470],[170,0.6454],[180,0.6465],[190,0.6427],[200,0.6451],[210,0.6407],[220,0.6472],[230,0.6460],[240,0.6416],[250,0.6440],[260,0.6418],[270,0.6434],[280,0.6431],[290,0.6354],[300,0.6423]] },
+          { name: 'SFT + GRPO', col: 'var(--c2)', w: 2.0, pts: [[0,0.5372],[10,0.5517],[20,0.5661],[30,0.5715],[40,0.5851],[50,0.5835],[60,0.5866],[70,0.5822],[80,0.5919],[90,0.5938],[100,0.5881],[110,0.5912],[120,0.5977],[130,0.5977],[140,0.6011],[150,0.5999],[160,0.6049],[170,0.6076],[180,0.6047],[190,0.6078],[200,0.6108],[210,0.6112],[220,0.6083],[230,0.6119],[240,0.6077],[250,0.6108],[260,0.6122],[270,0.6121],[280,0.6125],[290,0.6140],[300,0.6092]] },
+          { name: 'GRPO w/ Expert Trace', col: 'var(--c4)', w: 1.9, pts: [[0,0.4876],[10,0.5153],[20,0.5435],[30,0.5556],[40,0.5599],[50,0.5653],[60,0.5786],[70,0.5741],[80,0.5797],[90,0.5799],[100,0.5872],[110,0.5892],[120,0.5876],[130,0.5884],[140,0.5986],[150,0.5963],[160,0.5979],[170,0.6040],[180,0.6008],[190,0.5981],[200,0.5901],[210,0.5896],[220,0.5956],[230,0.5905],[240,0.5865],[250,0.5833],[260,0.5840],[270,0.5813],[280,0.5880],[290,0.5901],[300,0.5846]] },
+          { name: 'SFT', col: 'var(--c5)', w: 1.8, pts: [[0,0.4874],[10,0.4916],[20,0.4902],[30,0.4875],[40,0.4958],[50,0.4981],[60,0.5022],[70,0.5042],[80,0.5127],[90,0.5119],[100,0.5047],[110,0.5070],[120,0.5126],[130,0.5126],[140,0.5181],[150,0.5139],[160,0.5183],[170,0.5173],[180,0.5140],[190,0.5205],[200,0.5235],[210,0.5268],[220,0.5222],[230,0.5286],[240,0.5403],[250,0.5385],[260,0.5361],[270,0.5260],[280,0.5345],[290,0.5426],[300,0.5372]] },
+          { name: 'GRPO', col: 'var(--c3)', w: 1.8, pts: [[0,0.4763],[10,0.4835],[20,0.4826],[30,0.4776],[40,0.4800],[50,0.4795],[60,0.4815],[70,0.4829],[80,0.4759],[90,0.4753],[100,0.4834],[110,0.4793],[120,0.4826],[130,0.4750],[140,0.4795],[150,0.4822],[160,0.4773],[170,0.4845],[180,0.4840],[190,0.4753],[200,0.4753],[210,0.4804],[220,0.4844],[230,0.4788],[240,0.4772],[250,0.4792],[260,0.4753],[270,0.4772],[280,0.4794],[290,0.4800],[300,0.4773]] },
+          { name: 'SFT(Difficult)', col: 'var(--c6)', w: 1.6, dash: '4 3', pts: [[0,0.4850],[10,0.4772],[20,0.4740],[30,0.4691],[40,0.4768],[50,0.4721],[60,0.4720],[70,0.4674],[80,0.4738],[90,0.4697],[100,0.4579],[110,0.4582],[120,0.4620],[130,0.4601],[140,0.4622],[150,0.4567],[160,0.4606],[170,0.4586],[180,0.4533],[190,0.4511],[200,0.4532],[210,0.4527],[220,0.4492],[230,0.4498],[240,0.4440],[250,0.4428],[260,0.4467],[270,0.4404],[280,0.4379],[290,0.4416],[300,0.4430]] },
+          { name: 'SFT(Difficult)+GRPO', col: 'var(--bad)', w: 1.7, pts: [[0,0.4424],[10,0.4497],[20,0.4492],[30,0.4443],[40,0.4470],[50,0.4465],[60,0.4486],[70,0.4499],[80,0.4431],[90,0.4425],[100,0.4505],[110,0.4465],[120,0.4500],[130,0.4424],[140,0.4469],[150,0.4496],[160,0.4448],[170,0.4520],[180,0.4515],[190,0.4429],[200,0.4429],[210,0.4481],[220,0.4520],[230,0.4465],[240,0.4448],[250,0.4469],[260,0.4430],[270,0.4449],[280,0.4471],[290,0.4477],[300,0.4450]] }
+        ]
+      },
+      hard: {
+        title: '500 道 pass@3 = 0 极难题切片测试准确率（原文 Figure 8a）',
+        sub: '400 题训练 / 100 题测试 · Qwen2.5-3B-Instruct',
+        xDom: [5, 40], xTicks: [5, 10, 15, 20, 25, 30, 35, 40], xLabel: 'Training step',
+        yDom: [-0.005, 0.155], yTicks: [0.00, 0.04, 0.08, 0.12, 0.14], yLabel: 'Test accuracy',
+        refLine: null,
+        cap: '图 7（对应原文 Figure 8a）：在 SFT 后 3 次独立生成均失败（<code>pass@3 = 0</code>）的 500 道极难题子集上重新训练。常规 <code>SFT</code>、<code>GRPO</code> 与 <code>SFT+GRPO</code> 全程停留在 0%–4% 无法取得实质突破；<code>GRPO w/ Expert Trace</code> 升至 8% 后饱和；BREAD 持续上升至 <strong>14.0%</strong>。',
+        series: [
+          { name: 'BREAD', col: 'var(--c1)', w: 2.7, pts: [[5,0.05],[10,0.07],[15,0.10],[20,0.09],[25,0.12],[30,0.13],[35,0.13],[40,0.14]] },
+          { name: 'GRPO w/ Expert Trace', col: 'var(--c4)', w: 2.0, pts: [[5,0.03],[10,0.07],[15,0.06],[20,0.07],[25,0.06],[30,0.09],[35,0.07],[40,0.08]] },
+          { name: 'GRPO', col: 'var(--c3)', w: 1.8, pts: [[5,0.02],[10,0.00],[15,0.06],[20,0.02],[25,0.03],[30,0.02],[35,0.03],[40,0.04]] },
+          { name: 'SFT', col: 'var(--c5)', w: 1.8, pts: [[5,0.00],[10,0.01],[15,0.01],[20,0.00],[25,0.03],[30,0.04],[35,0.02],[40,0.03]] },
+          { name: 'SFT + GRPO', col: 'var(--c2)', w: 1.8, pts: [[5,0.00],[10,0.01],[15,0.00],[20,0.00],[25,0.00],[30,0.00],[35,0.00],[40,0.01]] }
+        ]
+      },
+      none: {
+        title: '极难题 8 条采样全错占比 Solve-none Ratio（原文 Figure 8b · 越低越好）',
+        sub: '对比纯 GRPO、BREAD (EAS 介入前常规采样) 与 BREAD (EAS 注入锚点后)',
+        xDom: [5, 40], xTicks: [5, 10, 15, 20, 25, 30, 35, 40], xLabel: 'Training step',
+        yDom: [0.10, 1.04], yTicks: [0.20, 0.40, 0.60, 0.80, 1.00], yLabel: 'Solve-none ratio',
+        refLine: null,
+        cap: '图 7（对应原文 Figure 8b）：极难题上 8 条采样全错的题目比例（越低说明获得非零奖励梯度的样本越多）。纯 <code>GRPO</code> 全错率长期高达 88.3%–98.4%；BREAD 经 EAS 注入专家前缀后（<code>after EAS</code>）将全错率压低至 <strong>18.0%</strong>，并带动无提示常规采样全错率（<code>before EAS</code>）从 93.8% 稳步下降至 <strong>76.6%</strong>。',
+        series: [
+          { name: 'GRPO (无提示)', col: 'var(--c3)', w: 2.0, pts: [[5,0.9687],[10,0.9844],[15,0.9453],[20,0.9687],[25,0.9375],[30,0.9141],[35,0.9609],[40,0.8828]] },
+          { name: 'BREAD (before EAS，无提示初采)', col: 'var(--c2)', w: 2.1, pts: [[5,0.9375],[10,0.9453],[15,0.8672],[20,0.8125],[25,0.7812],[30,0.8359],[35,0.7265],[40,0.7656]] },
+          { name: 'BREAD (after EAS，注入前缀后)', col: 'var(--c1)', w: 2.7, pts: [[5,0.5547],[10,0.3985],[15,0.2266],[20,0.2656],[25,0.1641],[30,0.2188],[35,0.2031],[40,0.1797]] }
+        ]
+      }
+    };
+
+    var curKey = 'full';
+    var pad = { l: 58, r: 24, t: 20, b: 42 };
+    var W = 760, H = 330;
+    var pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+    function interpAt(pts, x) {
+      if (x <= pts[0][0]) return pts[0][1];
+      if (x >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+      for (var i = 0; i < pts.length - 1; i++) {
+        if (x >= pts[i][0] && x <= pts[i + 1][0]) {
+          var t = (x - pts[i][0]) / (pts[i + 1][0] - pts[i][0] || 1);
+          return pts[i][1] + t * (pts[i + 1][1] - pts[i][1]);
+        }
+      }
+      return pts[pts.length - 1][1];
+    }
+
+    function drawView(hoverStep) {
+      var v = VIEWS[curKey];
+      titleEl.textContent = v.title;
+      subEl.textContent = v.sub;
+      capEl.innerHTML = v.cap;
+
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+      var X = function (x) { return pad.l + ((x - v.xDom[0]) / (v.xDom[1] - v.xDom[0])) * pw; };
+      var Y = function (y) { return pad.t + (1 - (y - v.yDom[0]) / (v.yDom[1] - v.yDom[0])) * ph; };
+
+      // Grid & axes
+      v.yTicks.forEach(function (yt) {
+        var py = Y(yt);
+        svg.appendChild(el('line', {
+          x1: pad.l, y1: py, x2: W - pad.r, y2: py,
+          stroke: 'var(--line)', 'stroke-dasharray': '3 3'
+        }));
+        svg.appendChild(el('text', {
+          x: pad.l - 8, y: py + 4, 'text-anchor': 'end', 'class': 'm',
+          fill: 'var(--muted)', 'font-size': '11'
+        }, (yt * 100).toFixed(0) + '%'));
+      });
+
+      v.xTicks.forEach(function (xt) {
+        var px = X(xt);
+        svg.appendChild(el('line', {
+          x1: px, y1: pad.t, x2: px, y2: H - pad.b,
+          stroke: 'var(--line)', 'stroke-dasharray': '2 4'
+        }));
+        svg.appendChild(el('text', {
+          x: px, y: H - pad.b + 17, 'text-anchor': 'middle', 'class': 'm',
+          fill: 'var(--muted)', 'font-size': '11'
+        }, String(xt)));
+      });
+
+      svg.appendChild(el('line', { x1: pad.l, y1: H - pad.b, x2: W - pad.r, y2: H - pad.b, stroke: 'var(--line-2)' }));
+      svg.appendChild(el('line', { x1: pad.l, y1: pad.t, x2: pad.l, y2: H - pad.b, stroke: 'var(--line-2)' }));
+      svg.appendChild(el('text', {
+        x: pad.l + pw / 2, y: H - 6, 'text-anchor': 'middle',
+        fill: 'var(--muted)', 'font-size': '11.5'
+      }, v.xLabel));
+
+      // Optional ceiling dashed line
+      if (v.refLine) {
+        var ry = Y(v.refLine.y);
+        svg.appendChild(el('line', {
+          x1: pad.l, y1: ry, x2: W - pad.r, y2: ry,
+          stroke: 'var(--ink-2)', 'stroke-width': '1.4', 'stroke-dasharray': '6 4'
+        }));
+        svg.appendChild(el('text', {
+          x: W - pad.r - 4, y: ry - 6, 'text-anchor': 'end', 'class': 'm',
+          fill: 'var(--ink-2)', 'font-size': '10.8'
+        }, v.refLine.label));
+      }
+
+      // Series polylines
+      v.series.forEach(function (s) {
+        var d = s.pts.map(function (p, i) {
+          return (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1);
+        }).join(' ');
+        var attrs = {
+          d: d, fill: 'none', stroke: s.col,
+          'stroke-width': String(s.w), 'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+        };
+        if (s.dash) attrs['stroke-dasharray'] = s.dash;
+        svg.appendChild(el('path', attrs));
+
+        if (v.xTicks.length <= 10) {
+          s.pts.forEach(function (p) {
+            svg.appendChild(el('circle', {
+              cx: X(p[0]), cy: Y(p[1]), r: 3.1, fill: s.col
+            }));
+          });
+        }
+      });
+
+      // Hover crosshair
+      var step = hoverStep !== undefined ? hoverStep : v.xDom[1];
+      var hx = X(step);
+      svg.appendChild(el('line', {
+        x1: hx, y1: pad.t, x2: hx, y2: H - pad.b,
+        stroke: 'var(--line-2)', 'stroke-dasharray': '3 2'
+      }));
+
+      var readParts = ['<span>Step: <b>' + step + '</b></span>'];
+      v.series.forEach(function (s) {
+        var val = interpAt(s.pts, step);
+        svg.appendChild(el('circle', {
+          cx: hx, cy: Y(val), r: 3.8,
+          fill: s.col, stroke: 'var(--bg)', 'stroke-width': '1.4'
+        }));
+        readParts.push('<span>' + s.name + ': <b>' + (val * 100).toFixed(1) + '%</b></span>');
+      });
+      readEl.innerHTML = readParts.join('');
+
+      // Legend chips
+      legEl.innerHTML = v.series.map(function (s) {
+        return '<li><i style="background:' + s.col + '"></i>' + s.name + '</li>';
+      }).join('');
+    }
+
+    function pointerToStep(evt) {
+      var v = VIEWS[curKey];
+      var pt = svg.createSVGPoint();
+      pt.x = evt.clientX; pt.y = evt.clientY;
+      var ctm = svg.getScreenCTM();
+      if (!ctm) return v.xDom[1];
+      var loc = pt.matrixTransform(ctm.inverse());
+      var ratio = V4U.clamp((loc.x - pad.l) / pw, 0, 1);
+      var raw = v.xDom[0] + ratio * (v.xDom[1] - v.xDom[0]);
+      var snap = curKey === 'full' ? 10 : 5;
+      return V4U.clamp(Math.round(raw / snap) * snap, v.xDom[0], v.xDom[1]);
+    }
+
+    svg.addEventListener('pointermove', function (e) { drawView(pointerToStep(e)); });
+    svg.addEventListener('pointerdown', function (e) { drawView(pointerToStep(e)); });
+
+    V4U.seg(segEl, function (val) {
+      curKey = val;
+      drawView(VIEWS[curKey].xDom[1]);
+    });
+    V4U.onTheme(function () { drawView(VIEWS[curKey].xDom[1]); });
+  })();
+});
+</script>
+</body>
+</html>

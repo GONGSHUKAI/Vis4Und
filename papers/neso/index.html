@@ -1,0 +1,1834 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>Neso：用可验证物理进度强化学习高效解锁大模型原生控臂能力 · Vis4Und</title>
+<meta name="description" content="Neso (arXiv:2612.02557) 中文学术精读：在零专家示教、零外部感知工具的 Codex+MCP 六原语接口下，通过可验证物理进度引导策略优化（PGPO）、树状子任务课程与三阶段退火早停，仅用约 1,000 H100 等效 GPU 小时将 27B 模型在 LIBERO-Spatial 的成功率从 0.2% 提升至 70.6%，并蒸馏出反超教师模型（71.6%）且节省 48.7% Token 的 Neso-4B。">
+<style>
+.neso-pair{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:18px 0;
+}
+@media (max-width:640px){.neso-pair{grid-template-columns:1fr}}
+.neso-pane{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:12px 14px;
+  min-width:0;
+}
+.neso-pane-h{
+  font:500 12.5px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin:0 0 6px;
+  padding-bottom:6px;
+  border-bottom:1px solid var(--line);
+}
+.neso-pane pre{
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  font:400 11.8px/1.58 var(--f-mono);
+  color:var(--ink-2);
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.neso-turn-note{
+  padding:10px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font:400 14px/1.65 var(--f-serif);
+  color:var(--ink-2);
+}
+.neso-turn-note code{font-size:.86em}
+.neso-chk{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  cursor:pointer;
+  user-select:none;
+}
+.neso-chk input{accent-color:var(--accent);margin:0}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2612.02557" target="_blank" rel="noopener">arXiv:2612.02557</a>
+      <span>·</span>
+      <span>MolinX Team</span>
+    </p>
+    <h1>Neso：用可验证物理进度强化学习高效解锁大模型原生控臂能力</h1>
+    <p class="blog-subtitle">在零人类示教与零外部视觉模块的 Codex + MCP 统一接口下，利用仿真器特权物理进度差分（PGPO）、树状子任务课程与三阶段退火早停，仅耗约 1,000 H100 等效 GPU 小时训出可跨本体零样本迁移的 Neso-27B，并以 18K 成功轨迹蒸馏出域内反超教师且推理开销减半的 Neso-4B。</p>
+    <p class="blog-byline">Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning · Kehan Li, Kun Xiang, Zesen Cheng, Pengchong Qiao, Minghao Zhu, Bohan Hou, Xin Li 等 · <a href="https://molinx.com/research/neso/" target="_blank" rel="noopener">Project</a> · <a href="https://github.com/molinx-ai/Neso" target="_blank" rel="noopener">GitHub</a> · <a href="https://huggingface.co/collections/molinx-ai/neso" target="_blank" rel="noopener">HuggingFace</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/neso-training-overview.jpg" alt="Neso 训练流程、能力迁移与核心实验结果总览">
+      <figcaption>图 1（原文 Figure 1）：Neso 训练与泛化能力总览。上半部分展示五阶段训练管线：先通过三阶段 Neso-RL（进度引导冷启动 → 上下文退火 → 轨迹级精炼）训练 <code>Neso-27B</code>，再筛选成功轨迹蒸馏并继续 RL 得到端侧可部署的 <code>Neso-4B</code>；下半部分展示基于“观测—推理—执行”闭环的跨任务、跨仿真器、跨双臂本体与真机零样本迁移表现。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>PGPO 破解零示教稀疏奖励冷启动</strong>：仅用仿真器后台特权物理状态（对策略严格隐藏）构建四阶段可验证任务进度 $p_s\in[0,1]$，以逐轮进度差分 $p_{s,t}-p_{s,t-1}$ 的无折扣蒙特卡洛回报修正组内优势，配合树状课程与 20 轮停滞早停，仅用约 <strong>1,000 H100 等效 GPU 小时</strong>将 <code>Qwen3.8-27B</code> 在 LIBERO-Spatial 的成功率从 <strong>0.2%</strong> 拉升至 <strong>70.6%</strong>（同预算下 GRPO 仅约 6%，DAPO 前 813 小时零更新）。</li>
+          <li><strong>18K 轨迹蒸馏让 4B 反超 27B 并省半数 Token</strong>：从 27B 训练期产生的逾 4 万条成功轨迹中筛出无压缩、平稳推进的 <code>Neso-18K</code> 监督微调 <code>Qwen3.5-4B</code>，再经 30 步在线 RL 得到 <code>Neso-4B</code>，在 LIBERO-Spatial 达到 <strong>71.6%</strong>，单步生成压缩至 <strong>200 tokens</strong>、整局均耗 <strong>21,564 tokens</strong>（较 27B 减少 <strong>48.7%</strong>）。</li>
+          <li><strong>抗扰动与跨平台、跨双臂真机零样本迁移</strong>：在 LIBERO-PRO-Spatial 强扰动下，<code>Neso-27B</code> 仅跌 <strong>2.4 个百分点</strong>至 <strong>68.2%</strong>（专家示教 VLA $\pi_{0.5}$ 暴跌 30.2 点至 68.0%，Fast-WAM 跌 49.9 点）；尽管仅在单臂 Franka 仿真中训练，仍零样本迁移至双臂 RoboDojo（General Pick-up <strong>60.0%</strong>）与物理双臂 OpenArm（4 项未见任务 <strong>12/40 = 30.0%</strong>，叠碗 5/10 超过 GPT-6 Astra 的 2/5）。</li>
+          <li><strong>标准 Codex + MCP 接口与零重训插件热插拔</strong>：核心策略仅靠 RGB 与实测末端位姿控臂，通用基准几乎不退化（LiveCodeBench v6 在 27B/4B 上反升 <strong>+0.75 / +7.68 点</strong>）；部署期无需重训，挂载双目三角化或 RGB-D 几何定位插件即可将 RoboDojo 6 任务平均成功率从 <strong>11.7%</strong> 推升至 <strong>19.2%</strong> 与 <strong>31.7%</strong>（General Pick-up 达 <strong>100.0%</strong>）。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>将通用大语言/多模态模型（LLM/VLM）的常识与空间推理能力引入机器人闭环控制，目前面临“重示教过拟合”“重外挂锁死能力”与“纯强化学习算力高昂”的三重矛盾：</p>
+      <ul>
+        <li><strong>专家示教 VLA / WAM 的分布外脆弱性</strong>：$\pi_0$、$\pi_{0.5}$、OpenVLA 与 Fast-WAM 依赖昂贵的遥操作轨迹微调。一旦遭遇视觉、空间或指令扰动（如 LIBERO-PRO），或面对需要场景关系推理的全新任务（如 LIBERO-Enhance）与异构双臂动作空间，动作分布便急剧崩塌。</li>
+        <li><strong>重型外部工具架（Harness）的能力上限瓶颈</strong>：既有开源机器人使用智能体（Robot-Use Agent, RUA）常将冻结 VLM 包裹在外部深度反投影、SAM 分割或底层 VLA 技能策略之上。论文在附录 B.3 对 RoboRSI 与 <code>uni-robot-agent</code> 的消融（原文 Table 7–8）表明，一旦移除深度与相机标定，这类系统成功率瞬间归零或跌去 12.5 个百分点，且操作自由度受限于预置模块。</li>
+        <li><strong>纯稀疏结果奖励 RL 的冷启动死锁</strong>：闭源模型（如 GPT-6 Astra）证明了直接从视觉反馈输出末端控制指令的可行性，而在开源权重模型（如初始成功率仅 0.2% 的 <code>Qwen3.8-27B</code>）上直接运行纯二值结果奖励强化学习（如 PEAR 采用的异步 DAPO/GRPO），会遭遇两个致命障碍——<strong>奖励极度稀疏</strong>（成功抓起碗但放偏的轨迹与从未碰到碗的轨迹同获 $0$ 分，采样组往往全败无梯度对比）与<strong>长程上下文膨胀</strong>（每轮新增多视角图像、推理文本与状态反馈，卡死在死循环中的废轨迹持续吞噬 KV-cache 显存与物理仿真时间）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/robot-policy-comparison.jpg" alt="四类机器人控制范式对比与 Neso 的原生观测-推理-执行闭环">
+        <figcaption>图 2（原文 Figure 2）：四类机器人控制范式对比。（a）端到端 VLA/WAM 直接输出高频动作块；（b）Code as Policy 生成调用感知与控制原语的程序；（c）工具增强智能体将执行委派给外部感知工具或底层 VLA；（d）Neso 采用原生直接控制闭环：通过标准 MCP 接口读取多视角 RGB 与实测机械臂位姿，在上下文中生成思维链并发出末端位姿或夹爪指令，同时保留在部署期无缝挂载外部工具的扩展性。</figcaption>
+      </figure>
+
+      <p>Neso 旨在回答一个核心工程与算法问题：<strong>如何在不依赖人类示教、不绑定外部感知/动作模块的前提下，以千卡时量级的轻量算力高效解锁开源 LLM 的原生控臂能力，并进一步压缩至端侧 4B 规模？</strong></p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>1. Codex CLI + MCP 六原语闭环交互架构</h3>
+      <p>Neso 将机器人操作建模为 ReAct 风格的多轮工具调用过程。底层交互框架构建在 <strong>Codex CLI</strong> 之上，完全复用 Codex 原生系统提示词，仅通过用户指令交代任务目标；不同仿真器（MuJoCo LIBERO、Isaac Sim RoboDojo）与真实机器人（双臂 OpenArm）则统一封装为遵循 <strong>Model Context Protocol (MCP)</strong> 的服务端，向策略暴露六个标准工具：<code>init</code>、<code>get_environment_info</code>、<code>get_observation</code>、<code>move_by</code>、<code>move_to</code> 与 <code>set_gripper</code>。</p>
+      <p>这一接口有三个关键设计细节：</p>
+      <ol>
+        <li><strong>多模态图像块与物理实测状态分离</strong>：所有动作工具执行完毕后均直接返回最新多模态 <code>observation</code>。RGB 相机帧（如 LIBERO 的 <code>256×256</code> 外部 <code>main</code> 视角与腕部 <code>wrist</code> 视角，或真机 OpenArm 的四路视角）作为独立的 MCP <code>image</code> 内容块直通 VLM 视觉编码器，避免 Base64 字符串污染文本上下文；文本 JSON 仅携带<strong>传感器实测</strong>的末端三维坐标（米，<code>m</code>）、固定轴 XYZ 右手系欧拉角（度，<code>deg</code>）与夹爪指间开合度，使模型能通过“请求目标 vs. 实测位姿”的偏差自主识别碰撞阻挡或逆运动学（IK）失败。</li>
+        <li><strong>明确坐标系声明与相对姿态矩阵合成</strong>：<code>init</code> 返回的 <code>environment_info</code> 显式声明各平台原点约定（LIBERO 以机械臂安装底座为原点，RoboDojo 与真机采用共享世界系）。<code>move_to</code> 使用绝对位姿，而 <code>move_by</code> 在调用入口基于当前实测位姿一次性解算目标——平移增量直接相加，旋转增量通过<strong>相对旋转矩阵</strong>作用于当前姿态（而非逐分量直接累加欧拉角），缺省字段自动保持入口实测值。</li>
+        <li><strong>单双臂 Schema 自动衍生与测试期插件解耦</strong>：单臂使用无前缀字段（<code>eef_position</code>），双臂自动生成 <code>left_</code> 与 <code>right_</code> 前缀字段，支持单轮单臂或双臂协同下发。训练期核心配置<strong>不使用深度图、相机标定、外部分割检测器或底层动作策略</strong>；测试期则可利用 Codex 的插件机制零重训挂载两步验证式 <code>RGB-D grounding</code>（先标点回传放大局部裁剪图核验，确认后再按绑定帧深度反投影 3D 坐标）或极线搜索带引导的 <code>RGB triangulation</code> 双目三角化插件。</li>
+      </ol>
+
+      <div class="neso-pair">
+        <div class="neso-pane">
+          <div class="neso-pane-h">MCP 多模态观测返回信封（原文 Appendix B.2）</div>
+          <pre>{
+  "content": [
+    {"type": "text", "text": "{
+      \"state\": {
+        \"eef_position\": [0.42, -0.08, 0.21],
+        \"eef_rotation_deg\": [180.0, 0.0, 90.0],
+        \"gripper\": 0.032
+      },
+      \"images\": {
+        \"main\":  {\"mimeType\": \"image/png\", \"width\": 256, \"height\": 256},
+        \"wrist\": {\"mimeType\": \"image/png\", \"width\": 256, \"height\": 256}
+      }
+    }"},
+    {"type": "image", "mimeType": "image/png", "data": "&lt;main PNG&gt;"},
+    {"type": "image", "mimeType": "image/png", "data": "&lt;wrist PNG&gt;"}
+  ],
+  "isError": false
+}</pre>
+        </div>
+        <div class="neso-pane">
+          <div class="neso-pane-h">策略单轮推理与工具调用输出（原文 Fig. 2d）</div>
+          <pre>&lt;thinking&gt;
+The gripper closed on the bowl rim (measured opening
+0.032 m &gt; 0). I need to lift the bowl up by 0.20 m
+to clear the tabletop before moving over the plate.
+&lt;/thinking&gt;
+&lt;answer&gt;
+Grasped. Lifting up...
+&lt;/answer&gt;
+
+mcp__robot.move_by({
+  "eef_position_delta": [0.0, 0.0, 0.2]
+})</pre>
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>展开原文 Table 6：MCP 机器人交互服务端六原语完整规范</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>工具名</th>
+                  <th>单臂参数（<code>?</code> 表可选）</th>
+                  <th>返回负载</th>
+                  <th>核心执行语义</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>init</code></td>
+                  <td class="num"><code>{}</code></td>
+                  <td><code>environment_info</code> + 初始 <code>observation</code></td>
+                  <td>每局首轮必须且只能调用一次，重复调用报错拒绝。</td>
+                </tr>
+                <tr>
+                  <td><code>get_environment_info</code></td>
+                  <td class="num"><code>{}</code></td>
+                  <td><code>environment_info</code></td>
+                  <td>只读查询；返回机器人构型、相机描述、单位（<code>m</code> / <code>deg</code>）与坐标系定义。</td>
+                </tr>
+                <tr>
+                  <td><code>get_observation</code></td>
+                  <td class="num"><code>{}</code></td>
+                  <td>多模态 <code>observation</code></td>
+                  <td>只读查询；读取实测位姿与图像块，不推进物理仿真步。</td>
+                </tr>
+                <tr>
+                  <td><code>move_by</code></td>
+                  <td><code>eef_position_delta?</code>, <code>eef_rotation_delta_deg?</code></td>
+                  <td>多模态 <code>observation</code></td>
+                  <td>相对入口实测位姿计算单次目标（至少填一项）；平滑插值执行，无内置避障。</td>
+                </tr>
+                <tr>
+                  <td><code>move_to</code></td>
+                  <td><code>eef_position?</code>, <code>eef_rotation_deg?</code></td>
+                  <td>多模态 <code>observation</code></td>
+                  <td>声明参考系下的绝对末端位姿目标（至少填一项）；保持既有夹爪设定值。</td>
+                </tr>
+                <tr>
+                  <td><code>set_gripper</code></td>
+                  <td><code>gripper: "open" | "close"</code></td>
+                  <td>多模态 <code>observation</code></td>
+                  <td>离散二值夹爪开合指令，执行期间保持当前末端位姿不变。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>2. PGPO：可验证物理进度与逐轮差分信贷分配</h3>
+      <p>标准 GRPO 对同一初始状态 $s_0$ 采样 $K=8$ 条轨迹 $\{\tau_i\}_{i=1}^K$，仅凭轨迹终局奖励做组内归一化并将同一标量优势广播给轨迹内的所有 token。面对长程操作，这种粗糙信贷既无法区分“已抬起物体但放偏”与“原地乱动”的失败轨迹，也无法在单条轨迹的数十个决策轮次间分辨哪一轮推进了任务、哪一轮导致滑脱。Neso-RL 据此提出<strong>进度引导策略优化（Progress-Guided Policy Optimization, PGPO）</strong>。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/training-pipeline.jpg" alt="Neso-27B 与 Neso-4B 五阶段训练管线、树状课程解锁与逐轮物理进度示意图">
+        <figcaption>图 3（原文 Figure 3）：<code>Neso-27B</code> 与 <code>Neso-4B</code> 的五阶段训练管线。Stage 1–3 在仿真中通过 Neso-RL 训练 27B 策略；Stage 4 过滤成功轨迹监督蒸馏至 4B 学生模型；Stage 5 对 4B 继续在线强化学习。左下 Panel A 展示树状课程由子节点达标逐步解锁父节点；右下 Panel B 展示抓取、滑脱与重抓过程中的逐轮物理进度差分。</figcaption>
+      </figure>
+
+      <p><strong>四阶段可验证物理进度函数 $p_s$。</strong>仿真器评估后端（独立于前端 MCP，策略完全不可见）利用特权物理状态与几何测量，将抓取放置任务拆解为有向任务图节点集 $\mathcal{V}$，加权计算状态 $s$ 下的归一化进度 $p_s = \sum_{v\in\mathcal{V}} w_v c_{v,s} \in [0, 1]$（满足 $\sum_{v} w_v = 1$，任务验证成功时直接置 $p_s = 1$）。在单物体抓放分支上，四个阶段及其物理谓词设计如下（原文 Appendix C.2）：</p>
+      <ul>
+        <li><strong>靠近（Approaching，$w = 0.2$）</strong>：度量夹爪参考点到目标抓取环带（如碗沿下方半个碗高处的环形区域）的距离接近度、腕部相机目标可见性与姿态对齐度（容差 $15^\circ$），按 $3:1:1$ 归一化融合，引导视觉对齐的预抓取姿态。</li>
+        <li><strong>抓握（Grasping，$w = 0.2$）</strong>：通过仿真器物理接触检测连续判定二值抓握得分，杜绝在物体旁空合夹爪骗分。</li>
+        <li><strong>抬升（Lifting，$w = 0.2$）</strong>：要求保持有效抓握、物体垂直抬升超过 $h_{\mathrm{lift}} = 0.05\,\mathrm{m}$ 且脱离与桌面等非机器人几何体的支撑接触（区分真抬起与平推）。一旦达成，赋予<strong>里程碑保留信用（retained binary milestone credit）</strong>，使后续向目标盘下降放置时不会倒扣已获得的抬升进度。</li>
+        <li><strong>放置（Placing，$w = 0.4$）</strong>：以水平容差 $\epsilon_{xy} = 0.03\,\mathrm{m}$ 与塑形尺度 $\ell_{\mathrm{place}} = 0.15\,\mathrm{m}$ 计算相对目标的平滑接近分（仅计脱离初始支撑后的净增益），并在与目标盘产生物理接触时翻倍。若未对准便提前松开夹爪，会立刻<strong>丧失抓握阶段的 $0.2$ 信用且拿不到放置完成分</strong>，产生显著净进度跌落以惩罚偏心抛放。</li>
+      </ul>
+
+      <p><strong>轨迹级奖励与逐轮势能差分奖励。</strong>设第 $i$ 条轨迹含 $T_i$ 个决策轮次，$z_i \in \{0, 1\}$ 表示终局是否成功，$s_{i,t-1}$ 与 $s_{i,t}$ 分别为第 $t$ 轮前后的环境状态。轨迹级总奖励结合了终局成败、任务进度与成功效率加成：</p>
+      $$R_i = z_i + \alpha_p \cdot p_{s_{i,T_i}} + \alpha_e \cdot e_i, \qquad e_i = z_i \cdot \left(1 - \min\left(\frac{T_i}{b}, 1\right)\right)$$
+      <p>其中进度权重 $\alpha_p = 0.5$，效率权重 $\alpha_e = 0.05$，参考轮数预算 $b = 64$。用 $z_i$ 门控效率项 $e_i$ 确保只有真正完成任务的轨迹才会因步数更短而获益，绝不诱导失败轨迹提前自杀结束。在轮次粒度上，第 $t$ 轮即时奖励定义为单轮净进度增量加上终局成功奖励：</p>
+      $$r_{i,t} = \alpha_p \cdot \big(p_{s_{i,t}} - p_{s_{i,t-1}}\big) + \mathbf{1}_{t=T_i} \cdot z_i$$
+      <p>由于采用前后状态势能差分，任意多轮之间的进度变化满足严格裂项相消 $\sum_{t=1}^{T_i}(p_{s_{i,t}} - p_{s_{i,t-1}}) = p_{s_{i,T_i}} - p_{s_{i,0}}$：策略即便反复靠近又退回、反复抓起又松开，正向增益也会被随后的回撤完全抵消，从根源上封堵了周期性刷分回路。</p>
+
+      <p><strong>双层优势融合与非对称裁剪目标。</strong>由于当前轮的动作既影响即时进度也决定后续能否成功，PGPO 对第 $t$ 轮计算无折扣蒙特卡洛回报 $G_{i,t}$，并在同组 $K$ 条轨迹汇集的全部 $N = \sum_{i=1}^K T_i$ 个决策轮次上做池化标准化，得到轮次级优势修正项 $A_{i,t}^{\mathrm{turn}}$：</p>
+      $$G_{i,t} = \sum_{u=t}^{T_i} r_{i,u}, \quad \bar{G} = \frac{1}{N}\sum_{i=1}^{K}\sum_{t=1}^{T_i} G_{i,t}, \quad A_{i,t}^{\mathrm{turn}} = \frac{G_{i,t} - \bar{G}}{\max(\sigma_G, \sigma_{\min})}$$
+      <p>其中标准差下界 $\sigma_{\min} = 0.01$ 防止微小回报差异被过度放大。最终赋予第 $t$ 轮所有策略生成 token（含 <code>&lt;thinking&gt;</code> 推理与 MCP 工具调用 token；提示词、环境图像、工具返回与上下文压缩摘要全部 mask 置零）的合成优势为：</p>
+      $$A_{i,t} = A_i^{\mathrm{traj}} + \lambda A_{i,t}^{\mathrm{turn}}$$
+      <p>策略优化沿用 DAPO 的 <strong>Clip-Higher 非对称裁剪目标</strong>（下界 $\varepsilon_{\mathrm{low}} = 0.2$，上界放宽至 $\varepsilon_{\mathrm{high}} = 0.28$ 以鼓励低概率正向探索 token 抬升，重要性比率截断上限设为 $2$，不加 KL 或熵正则）：</p>
+      $$\mathcal{L}(\theta) = -\mathbb{E}\Big[\min\Big(\rho_{i,t,j}(\theta) A_{i,t},\ \operatorname{clip}\big(\rho_{i,t,j}(\theta),\, 1-\varepsilon_{\mathrm{low}},\, 1+\varepsilon_{\mathrm{high}}\big) A_{i,t}\Big)\Big]$$
+
+      <!-- Interactive Visualization 1: PGPO Simulator -->
+      <figure class="blog-figure viz" id="viz-pgpo">
+        <div class="viz-h">
+          <b>交互模拟 1：PGPO 逐轮物理进度差分、20 轮停滞早停与 λ → 0 奖励退火</b>
+          <span>Eq. (1–4) &amp; Table 10 · 点击任意轮次查看精确信贷分解</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="pgpo-scene-seg" role="group" aria-label="轨迹场景">
+            <button type="button" data-v="drop" aria-pressed="true">滑脱再重抓 (Fig.3B)</button>
+            <button type="button" data-v="hack" aria-pressed="false">往复刷分试探</button>
+            <button type="button" data-v="stall" aria-pressed="false">停滞 20 轮早停</button>
+            <button type="button" data-v="ok" aria-pressed="false">稳步完成 (z=1)</button>
+          </div>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="pgpo-stage-seg" role="group" aria-label="训练阶段预设">
+            <button type="button" data-v="s1" aria-pressed="true">Stage 1 冷启动</button>
+            <button type="button" data-v="s2" aria-pressed="false">Stage 2 退火+早停</button>
+            <button type="button" data-v="s3" aria-pressed="false">Stage 3 精炼 (λ=0)</button>
+          </div>
+          <label>
+            <span>步级权重 $\lambda$</span>
+            <input type="range" id="pgpo-lam" min="0" max="1" step="0.1" value="1">
+            <output id="pgpo-lam-val">1.0</output>
+          </label>
+          <label class="neso-chk">
+            <input type="checkbox" id="pgpo-peak">
+            <span>轨迹用峰值进度 $\max_t p_{s,t}$</span>
+          </label>
+          <label class="neso-chk">
+            <input type="checkbox" id="pgpo-es">
+            <span>20 轮停滞早停</span>
+          </label>
+        </div>
+        <div class="viz-stage">
+          <svg id="pgpo-svg" viewBox="0 0 780 350" role="img" aria-label="PGPO 逐轮物理进度曲线与合成优势分布图"></svg>
+        </div>
+        <div class="viz-read" id="pgpo-read"></div>
+        <div class="neso-turn-note" id="pgpo-explain"></div>
+        <figcaption>上栏绘制当前轨迹在各轮后的可验证物理进度 $p_{s,t}\in[0,1]$（实线）与运行最高进度 $\max_{u\le t}p_{s,u}$（虚线）；下栏对比每一轮的即时差分奖励 $r_{i,t}$（细柱）与同组 $K=8$ 条采样轨迹池化归一化后的最终合成优势 $A_{i,t}=A_i^{\mathrm{traj}}+\lambda A_{i,t}^{\mathrm{turn}}$（宽柱）。切换训练阶段或拖动 $\lambda$ 可直观看到 PGPO 如何在早期为失败轨迹提供精准单步梯度，并在后期退火为纯轨迹级结果导向以杜绝代理奖励黑客。</figcaption>
+      </figure>
+
+      <h3>3. 树状子任务课程与三阶段上下文/奖励退火</h3>
+      <p>即便有了密集进度信号，让初始成功率仅 0.2% 的基座模型直接探索完整抓放任务依然低效。Neso-RL 结合了两项结构化训练调度：</p>
+      <p><strong>树状课程学习（Tree-Structured Curriculum Learning）。</strong>作者将 LIBERO-Spatial 的完整任务（根节点，500 个规则合成并经 IK 校验的初始态，与测试集严格不相交）递归拆解为两个独立可训的叶节点子任务：<strong>碗抓举（bowl grasping-and-lifting，500 态）</strong>与<strong>持碗放置（placement，500 态）</strong>，共 1,500 个训练实例；子任务在各自活跃子图上将进度权重重新归一化为 $1$。训练仅从叶节点起步：对节点 $n$ 的第 $j$ 个样本采样 $K=8$ 条轨迹，若组成功率 $q_{n,j} > \tau = 0.25$（即至少 $3/8$ 成功，严格看真实二值完成而非中间进度分），该不同初始态计入节点合格计数 $c_n$。只有当<strong>所有直接子节点均积累至少 $c_{\mathrm{unlock}} = 2$ 个不同合格样本</strong>时，父节点才解锁进入均匀采样池；但叶节点不会立刻移除，而是继续与完整任务并行混训直至合格数达到退役阈值 $c_{\mathrm{complete}} = 5$，从而在习得技能拼接的同时持续巩固基础动作。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/neso-training-progress-ema75.png" alt="Neso-27B 在三阶段退火训练过程中的成功率与平均峰值进度动态">
+        <figcaption>图 4（原文 Figure 4）：<code>Neso-27B</code> 在 132 个训练步（每步 512 条轨迹）上的训练动态。左图为训练批次成功率，右图为平均峰值进度增益。第 30 步切入 Stage 2 关闭上下文压缩并开启 20 轮早停时出现短暂适应性回落，依托保留的 $\lambda=1$ 密集监督在 20 步内迅速恢复；第 50 步切入 Stage 3（$\lambda=0$ + 峰值进度）后持续攀升至约 48%–50% 训练批次成功率。</figcaption>
+      </figure>
+
+      <p><strong>三阶段退火策略（Staged Annealing Strategy）。</strong>早期基座输出冗长推理，需要宽松上下文与强密集引导；若全程保留，不仅长上下文注意力与 KV-cache 开销沉重，后期策略还会钻代理进度函数的空子。因此，<code>Neso-27B</code> 在 32 张 NVIDIA H20 GPU 上分三阶段共 132 个采样批（每批 $64\times 8 = 512$ 条轨迹，全局更新批大小 128，即每批做 4 次 PPO 更新）逐步撤除拐杖：</p>
+      <ul>
+        <li><strong>Stage 1：进度引导冷启动（30 步）</strong>——上下文窗口 65,536 tokens，达到 57,344 tokens 时允许触发 Codex 原生上下文压缩摘要（每局最多 2 次）以避免物理环境重置；启用完整逐轮优势（$\lambda = 1$）与轨迹终局进度（<code>Final</code>），不设停滞早停。</li>
+        <li><strong>Stage 2：上下文退火与停滞早停（20 步）</strong>——<strong>彻底关闭上下文压缩（允许次数置 0）</strong>，倒逼模型在单个 64K 窗口内用紧凑推理完成任务，同时保留 $\lambda = 1$ 辅助快速适应；引入<strong>20 轮进度停滞早停</strong>（若运行最大任务进度连续 20 个决策轮次未严格刷新，立即终止该轨迹，记成功奖励 $z_i=0$ 并保留已获进度），将无效死循环耗时砍去，<strong>整体训练效率提升约 50%</strong>。</li>
+        <li><strong>Stage 3：结果导向精炼（82 步）</strong>——保持无压缩短上下文与 20 轮早停，<strong>将步级权重置为 $\lambda = 0$</strong>（彻底移除 $A_{i,t}^{\mathrm{turn}}$ 局部塑形激励，释放策略探索非刻板最优路径的自由度），同时将轨迹级奖励中的终局进度 $p_{s_{i,T_i}}$ 替换为<strong>整局峰值进度 $\max_t p_{s_{i,t}}$</strong>，使后期不慎失误跌落的轨迹仍能按曾抵达的最高进展获得合理排序。</li>
+      </ul>
+
+      <h3>4. Neso-18K 轨迹蒸馏与 Neso-4B 在线续训</h3>
+      <p>为支持算力受限的本地端侧闭环部署，作者无需额外采集任何数据，直接复用 <code>Neso-27B</code> 在 RL 训练过程中积累的 <strong>40,000 余条已验证成功的完整多轮交互轨迹</strong>（包含多视角图像、思维链、MCP 工具调用与环境实测反馈），经过五道质量过滤构建开源数据集 <code>Neso-18K</code>（约 18,000 条）：（1）验证终局成功 $z_i=1$；（2）完整未压缩交互历史装入 64K tokens 以内（零上下文压缩）；（3）剔除含状态错误、格式错误或进度剧烈回撤的轨迹；（4）对相同或近邻初始状态去重，优先保留进度稳步上升的样本；（5）对低频稀缺场景放宽中间平滑度过滤（仍严守终局成功与 64K 长度约束）以维持场景均衡。</p>
+      <p><strong>Stage 4（监督蒸馏）</strong>以 <code>Neso-18K</code> 对 <code>Qwen3.5-4B</code> 做 2 个 epoch 的监督微调（仅对 assistant 输出算交叉熵损失，学习率 $2\times 10^{-6}$，全局批大小 64）；随后在 <strong>Stage 5（继续 RL）</strong>中，在 500 个完整 LIBERO-Spatial 任务实例上沿用 Stage 3 同款配置（$\lambda=0$、峰值进度、20 轮早停）继续在线强化学习 30 步，使小模型在自身动作分布上完成闭环校准，产出最终的 <code>Neso-4B</code>。</p>
+
+      <details class="fold">
+        <summary>展开原文 Table 9、Table 10 与 Table 11：Neso-RL 与蒸馏完整超参数配置</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>配置项（原文 Table 10 阶段退火表）</th>
+                  <th>Stage 1 (Bootstrapping)</th>
+                  <th>Stage 2 (Annealing)</th>
+                  <th>Stage 3 / Stage 5 (Refinement)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>上下文窗口（tokens）</td>
+                  <td class="num">65,536</td>
+                  <td class="num">65,536</td>
+                  <td class="num">65,536</td>
+                </tr>
+                <tr>
+                  <td>自动压缩触发阈值 / 每局上限</td>
+                  <td class="num">57,344 / 2 次</td>
+                  <td class="num">禁用 (0 次)</td>
+                  <td class="num">禁用 (0 次)</td>
+                </tr>
+                <tr>
+                  <td>步级优势修正权重 $\lambda$</td>
+                  <td class="num">1</td>
+                  <td class="num">1</td>
+                  <td class="num">0</td>
+                </tr>
+                <tr>
+                  <td>轨迹奖励进度口径</td>
+                  <td>终局进度 (Final)</td>
+                  <td>终局进度 (Final)</td>
+                  <td>峰值进度 (Peak $\max_t p_{s,t}$)</td>
+                </tr>
+                <tr>
+                  <td>进度停滞早停上限（连续无新高轮数）</td>
+                  <td>禁用</td>
+                  <td class="num">20 轮</td>
+                  <td class="num">20 轮</td>
+                </tr>
+                <tr>
+                  <td>训练更新批数（每批 512 轨迹）</td>
+                  <td class="num">30</td>
+                  <td class="num">20</td>
+                  <td class="num">82 (27B) / 30 (4B Stage 5)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模块（原文 Table 9 &amp; Table 11）</th>
+                  <th>关键参数与数值</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>分布式推理与采样</td>
+                  <td><code>slime</code> + Ray；8 个 SGLang 引擎（每引擎 TP=4，并发请求 32）；最大并发仿真环境 256；每批 64 任务组 $\times$ $K=8$ 轨迹 $=512$ 轨迹；温度 $1.0$，top-$p=1.0$，无 top-$k$；单轮最大回复 16,384 tokens（思考预算 8,192，<code>medium</code> 档位）。</td>
+                </tr>
+                <tr>
+                  <td>27B 策略优化（32×H20）</td>
+                  <td>TP=4, PP=2, CP=1（4 DP 副本）+ 序列并行 + 全层激活重计算；全局批大小 128（每采样批 4 次更新）；Adam 恒定学习率 $10^{-6}$，$(\beta_1,\beta_2)=(0.9,0.98)$；裁剪阈值 $\varepsilon_{\mathrm{low}}=0.2, \varepsilon_{\mathrm{high}}=0.28$，重要性权重上限 $2$；KL 与熵系数均为 $0$。</td>
+                </tr>
+                <tr>
+                  <td>奖励与树状课程参数</td>
+                  <td>成功/失败奖励 $1/0$；$\alpha_p=0.5, \alpha_e=0.05, b=64$ 轮，$\sigma_{\min}=0.01$；课程合格阈值 $\tau=0.25$（$\ge 3/8$），解锁数 $c_{\mathrm{unlock}}=2$，退役数 $c_{\mathrm{complete}}=5$。</td>
+                </tr>
+                <tr>
+                  <td>4B 蒸馏（Stage 4）与评测解码</td>
+                  <td>SFT：<code>Neso-18K</code>（$\approx 18\text{k}$ 轨迹），Adam 恒定学习率 $2\times 10^{-6}$，全局批 64，微批 1，2 epochs，BF16。评测解码：温度 $1.0$，top-$p=0.95$，top-$k=20$；动作上限 LIBERO 200 步 / RoboDojo 250 步。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="experiments">实验与结果</h2>
+      <p>所有后训练数据<strong>100% 来自单臂 LIBERO-Spatial 仿真衍生实例</strong>。评测横跨六个基准：域内检验采用 LIBERO-Spatial 的 Origin、Plus 与 PRO 三子集；分布外（OOD）零样本检验涵盖新目标集 LIBERO-Goal（Origin/Plus/PRO）、作者新建的三级新物体与场景关系推理基准 <strong>LIBERO-Enhance</strong>（15 个任务共 75 集：Level 1 新物体与新目标盘、Level 2 重排杂乱布局、Level 3 早餐摆盘补全/茶客配饼干/托盘镜像对称/方孔最大容碗等几何语义推理）、跨仿真器双臂基准 <strong>RoboDojo</strong>（Isaac Sim + 双臂 ARX X5）以及物理双臂真机 <strong>OpenArm</strong>（双 7-DoF 机械臂，四路 RGB 相机，4 项未见日常操作任务共 40 次真机试验）。</p>
+
+      <!-- Interactive Visualization 2: 27B -> 18K -> 4B & Cross-Benchmark Explorer -->
+      <figure class="blog-figure viz" id="viz-bench">
+        <div class="viz-h">
+          <b>交互对照 2：27B 零示教 PGPO → 18K 蒸馏 4B 反超与跨场景/算力效率全景</b>
+          <span>原文 Table 1–5 &amp; Fig. 8 · 切换评测维度核查精确指标</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="bench-view-seg" role="group" aria-label="评测维度切换">
+            <button type="button" data-v="spatial" aria-pressed="true">Spatial 域内与抗扰动</button>
+            <button type="button" data-v="ood" aria-pressed="false">Enhance &amp; Goal 零样本</button>
+            <button type="button" data-v="transfer" aria-pressed="false">双臂 RoboDojo &amp; 真机</button>
+            <button type="button" data-v="efficiency" aria-pressed="false">Token 与 RL 算力效率</button>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="bench-svg" viewBox="0 0 780 365" role="img" aria-label="Neso-27B 与 Neso-4B 跨基准定量对比图"></svg>
+        </div>
+        <div class="viz-read" id="bench-read"></div>
+        <figcaption id="bench-cap">数据严格引自原文 Table 1–5 及 Figure 8。在域内 LIBERO-Spatial Origin 与分布外 LIBERO-Enhance Level 2 上，经 18K 轨迹蒸馏加 30 步 RL 的 <code>Neso-4B</code>（71.6% / 68.0%）均反超 <code>Neso-27B</code>（70.6% / 64.0%），且每局 Token 开销降低 48.7%；而在跨仿真器双臂迁移（RoboDojo）与高阶几何推理（Enhance Level 3）上，27B 大模型基座展现出明显更强的零样本外推容量。</figcaption>
+      </figure>
+
+      <h3>1. 域内反超、扰动鲁棒性与 OOD 场景推理（原文 Table 1）</h3>
+      <p>从原文 Table 1 可以提炼出三条清晰的定量规律：</p>
+      <ul>
+        <li><strong>千卡时纯 RL 跃迁与 4B 学生反超</strong>：在 LIBERO-Spatial Origin 上，基座 <code>Qwen3.8-27B</code>（0.2%）与 <code>Qwen3.5-4B</code>（0.0%）几乎完全无法控臂，大参数开源模型 <code>DeepSeek-V4.1-Flash</code> 也仅有 6.0%；经 Neso-RL 后，<code>Neso-27B</code> 跃升至 <strong>70.6%</strong>，而 <code>Neso-4B</code> 更进一步达到 <strong>71.6%</strong>，以十余分之一的参数量逼近闭源前沿模型 GPT-6 Astra（82.6%）。</li>
+        <li><strong>面对视觉/空间/语言扰动的极低衰减</strong>：专家示教微调策略在同分布 Origin 上接近饱和（$\pi_{0.5}$ 98.2%，Fast-WAM 96.6%），但在 LIBERO-Plus 与 LIBERO-PRO 扰动下剧烈跳水——$\pi_{0.5}$ 分别跌去 8.8 与 <strong>30.2 个百分点</strong>（至 68.0%），Fast-WAM 暴跌 25.3 与 <strong>49.9 个百分点</strong>（至 46.7%）。反观通过闭环反馈动态修正动作的 <code>Neso-27B</code>，在 Plus 与 PRO 上分别取得 <strong>67.8%</strong> 与 <strong>68.2%</strong>，衰减仅 <strong>2.8 与 2.4 个百分点</strong>，在 PRO 上正式反超 $\pi_{0.5}$。</li>
+        <li><strong>全新物体与场景关系推理碾压专家 VLA</strong>：在从未见过的 LIBERO-Enhance 三个难度层级上，Fast-WAM 全线归零（0.0%），$\pi_{0.5}$ 在需要视觉关系与几何尺寸推理的 Level 3 跌至 <strong>4.0%</strong>；而从未见过这些餐具、托盘与规则的 <code>Neso-27B</code> 在 Level 1–3 分别达到 <strong>64.0% / 64.0% / 36.0%</strong>，<code>Neso-4B</code> 亦达到 <strong>60.0% / 68.0% / 20.0%</strong>，全面压倒 <code>DeepSeek-V4.1-Flash</code>（48.0% / 48.0% / 12.0%）。</li>
+      </ul>
+
+      <h3>2. 训练与推理效率分析（原文 Figure 8 &amp; Table 5）</h3>
+      <p>图 5（原文 Figure 8）正面对比了在相同 H100 等效 GPU 小时预算下，<code>Neso-27B</code>（PGPO + 课程 + 退火早停）与纯结果奖励 GRPO 及动态采样 DAPO 的训练效率差距。对于标准 GRPO，早期极低的完整成功率令绝大多数采样组呈现“8 条全 0 分”，组内方差为零、梯度完全消失，跑满约 1,060 GPU 小时成功率仅爬至 6.0%，累计有效梯度轨迹不足千条；DAPO 虽通过动态采样过滤全败组，却不得不空耗海量仿真采样凑齐非均匀混合批次，导致<strong>前 813 GPU 小时内未能完成首次有效拉升</strong>。相比之下，PGPO 利用部分完成轨迹的物理进度差从第 1 步起即持续产生有效训练信号，配合 Stage 2 切入的 20 轮停滞早停，在 ~1,000 GPU 小时内累计收获逾 5 万条有效梯度轨迹与逾 2 万条完整成功轨迹。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/neso-training-efficiency.png" alt="Neso-27B 与 GRPO、DAPO 在相同算力预算下的训练成功率与累计有效轨迹数对比">
+        <figcaption>图 5（原文 Figure 8）：<code>Neso-27B</code> 训练效率对比。左图为随 H100 等效 GPU 小时演进的训练成功率，右图为对数纵轴下的累计轨迹计数（同时展示具有非零训练信号的有效轨迹数与完整成功轨迹数）。在 ~1,000 GPU 小时内，Neso-RL 积累的有效梯度轨迹较 GRPO 与 DAPO 高出约两个数量级。</figcaption>
+      </figure>
+
+      <p>在推理侧（原文 Table 5），<code>Neso-4B</code> 在 LIBERO-Spatial 成功轨迹上的步均输出仅 <strong>200 tokens/step</strong>（<code>Neso-27B</code> 为 450，GPT-6 Astra 为 266，<code>DeepSeek-V4.1-Flash</code> 高达 2,254），且完成任务的平均交互步数从 27B 的 <strong>42 步</strong>缩短至 <strong>25 步</strong>（这得益于 <code>Neso-18K</code> 优先筛选稳步推进轨迹的去噪蒸馏效应），使单局总生成量从 42,001 tokens 降至 <strong>21,564 tokens</strong>（节省 <strong>48.7%</strong>，仅为 DeepSeek-V4.1-Flash 114,940 tokens 的 18.8%）。</p>
+
+      <h3>3. 跨本体双臂真机迁移、零重训几何插件与涌现行为（原文 Table 2–4 &amp; Fig. 5–7）</h3>
+      <p>最具挑战性的零样本检验是将<strong>仅在单臂 MuJoCo Franka 抓碗任务上训练</strong>的模型直接放到异构双臂平台上：</p>
+      <ul>
+        <li><strong>RoboDojo 双臂跨仿真器迁移（原文 Table 2）</strong>：面对 Isaac Sim 物理引擎与双臂 ARX X5 机器人，$\pi_{0.5}$ 与 Fast-WAM 因动作空间失配全部得 <strong>0.0%</strong>；<code>Neso-27B</code> 在不改权重的情况下取得 General Pick-up <strong>60.0%</strong>（基座 26.7%）、Solve Equation <strong>11.3%</strong>（基座与 DeepSeek 均 0.0%）、Stack Bowls <strong>4.0%</strong>，三项平均成功率达 <strong>25.1%</strong>（开源模型第一）。</li>
+        <li><strong>OpenArm 物理双臂真机零样本部署（原文 Table 3 &amp; Figure 5）</strong>：在未做任何真机微调的物理双臂 OpenArm 上，基座 <code>Qwen3.8-27B</code> 20 次试验全部为 <strong>0%</strong> 成功与 <strong>0%</strong> 进度；<code>Neso-27B</code> 在四类未见任务共 40 次试验中达成 <strong>12/40（30.0%）</strong> 成功率与 <strong>38.8%</strong> 平均任务进度，其中在 <strong>Bowl Stacking（叠碗）</strong> 上取得 <strong>5/10（50.0%）成功率与 60% 进度</strong>，反超闭源 GPT-6 Astra（2/5 = 40.0% 成功率，40% 进度）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/realrobot_category_fit_selection.jpg" alt="Neso-27B 在物理双臂 OpenArm 真机上完成水果按类别归位任务的完整闭环轨迹">
+        <figcaption>图 6（原文 Figure 5）：<code>Neso-27B</code> 在双臂 OpenArm 真机上零样本执行 Category Matching（抓取桌面橙子并放入已装有橙子的碗中）的 8 个关键轮次。注意第 4–5 轮：模型收到向下运动 IK 失败的实测反馈后没有盲目重试，而是直接闭合夹爪并通过抬升后的视觉图像确认橙子已被稳固抓起，随后平移对准目标碗上方松爪落碗。</figcaption>
+      </figure>
+
+      <p><strong>测试期零重训挂载几何定位插件（原文 Table 4 &amp; Table 7–8）。</strong>为了验证经过纯 RGB 强化学习后的 <code>Neso-27B</code> 是否仍能理解并调用训练期从未见过的新工具，作者在 RoboDojo 的 6 任务 120 集子集上热插拔了两类三维几何定位插件。下方按原文 Table 4 精确比例重绘的对比图显示：挂载无深度双目极线三角化（<code>+Calibration</code>）即可将平均成功率从 <strong>11.7%</strong> 推升至 <strong>19.2%</strong>（General Pick-up 从 55.0% 跃至 90.0%）；挂载两步验证式深度反投影（<code>+Depth</code>）更将平均成功率翻了近三倍至 <strong>31.7%</strong>，其中 General Pick-up 达到 <strong>100.0%</strong>，Solve Equation 从 10.0% 飙升至 <strong>50.0%</strong>（同时挂载两者时 Solve Equation 与 Stack Bowls 进一步升至 <strong>55.0%</strong> 与 <strong>30.0%</strong>）。</p>
+
+      <!-- Static Proportional SVG Chart 1: Table 4 Geometric Plugins + Figure 9 General Benchmarks -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>定量比例图：测试期零重训几何插件增益（Table 4）与通用基准能力保持（Figure 9）</b>
+          <span>左：RoboDojo 120 集零样本插件消融 · 右：后训练前后四项通用能力对比</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 780 318" role="img" aria-label="原文 Table 4 几何插件增益与 Figure 9 通用基准保持比例图">
+            <!-- Left Panel: Table 4 -->
+            <text x="16" y="22" class="t" style="font-size:13px">A. RoboDojo 6 任务零重训挂载几何插件 (Table 4, SR %)</text>
+            <line x1="16" y1="30" x2="372" y2="30" stroke="var(--line)"/>
+
+            <!-- Sub-bars for 4 configs: Avg, Pick-up, Solve Eq, Stack Bowls -->
+            <!-- Axis ticks 0, 50, 100 at x=122..336 (width 214) -->
+            <text x="122" y="46" class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="middle">0</text>
+            <text x="229" y="46" class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="middle">50%</text>
+            <text x="336" y="46" class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="middle">100%</text>
+            <line x1="122" y1="52" x2="122" y2="278" stroke="var(--line-2)"/>
+            <line x1="229" y1="52" x2="229" y2="278" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="336" y1="52" x2="336" y2="278" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- Group 1: 6-Task Average -->
+            <text x="16" y="72" style="font-size:12px;font-weight:600;fill:var(--ink)">6 任务平均</text>
+            <text x="16" y="87" class="m" style="font-size:10.5px;fill:var(--muted)">120 集均值</text>
+            <rect x="122" y="57" width="25.0" height="9" rx="2" fill="var(--c3)"/>
+            <text x="151" y="65" class="m" style="font-size:10.5px">11.7% (纯 RGB)</text>
+            <rect x="122" y="69" width="41.1" height="9" rx="2" fill="var(--c2)"/>
+            <text x="167" y="77" class="m" style="font-size:10.5px">19.2% (+Calib)</text>
+            <rect x="122" y="81" width="67.8" height="9" rx="2" fill="var(--c1)"/>
+            <text x="194" y="89" class="m" style="font-size:10.5px;font-weight:600;fill:var(--c1)">31.7% (+Depth)</text>
+            <rect x="122" y="93" width="65.9" height="9" rx="2" fill="var(--c4)"/>
+            <text x="192" y="101" class="m" style="font-size:10.5px">30.8% (+Both)</text>
+
+            <!-- Group 2: General Pick-up -->
+            <text x="16" y="130" style="font-size:12px;font-weight:600;fill:var(--ink)">General Pick-up</text>
+            <rect x="122" y="115" width="117.7" height="9" rx="2" fill="var(--c3)"/>
+            <text x="244" y="123" class="m" style="font-size:10.5px">55.0%</text>
+            <rect x="122" y="127" width="192.6" height="9" rx="2" fill="var(--c2)"/>
+            <text x="319" y="135" class="m" style="font-size:10.5px">90.0%</text>
+            <rect x="122" y="139" width="214.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="340" y="147" class="m" style="font-size:10.5px;font-weight:600;fill:var(--c1)">100%</text>
+            <rect x="122" y="151" width="171.2" height="9" rx="2" fill="var(--c4)"/>
+            <text x="297" y="159" class="m" style="font-size:10.5px">80.0%</text>
+
+            <!-- Group 3: Solve Equation -->
+            <text x="16" y="188" style="font-size:12px;font-weight:600;fill:var(--ink)">Solve Equation</text>
+            <rect x="122" y="173" width="21.4" height="9" rx="2" fill="var(--c3)"/>
+            <text x="147" y="181" class="m" style="font-size:10.5px">10.0%</text>
+            <rect x="122" y="185" width="53.5" height="9" rx="2" fill="var(--c2)"/>
+            <text x="180" y="193" class="m" style="font-size:10.5px">25.0%</text>
+            <rect x="122" y="197" width="107.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="233" y="205" class="m" style="font-size:10.5px">50.0%</text>
+            <rect x="122" y="209" width="117.7" height="9" rx="2" fill="var(--c4)"/>
+            <text x="244" y="217" class="m" style="font-size:10.5px;font-weight:600;fill:var(--c4)">55.0%</text>
+
+            <!-- Group 4: Stack Bowls -->
+            <text x="16" y="246" style="font-size:12px;font-weight:600;fill:var(--ink)">Stack Bowls</text>
+            <rect x="122" y="231" width="10.7" height="9" rx="2" fill="var(--c3)"/>
+            <text x="137" y="239" class="m" style="font-size:10.5px">5.0%</text>
+            <rect x="122" y="243" width="1.5" height="9" rx="1" fill="var(--c2)"/>
+            <text x="128" y="251" class="m" style="font-size:10.5px">0.0% (Score 7.5)</text>
+            <rect x="122" y="255" width="42.8" height="9" rx="2" fill="var(--c1)"/>
+            <text x="169" y="263" class="m" style="font-size:10.5px">20.0%</text>
+            <rect x="122" y="267" width="64.2" height="9" rx="2" fill="var(--c4)"/>
+            <text x="190" y="275" class="m" style="font-size:10.5px;font-weight:600;fill:var(--c4)">30.0%</text>
+
+            <!-- Legend Left -->
+            <rect x="16" y="294" width="9" height="9" rx="2" fill="var(--c3)"/><text x="29" y="302" style="font-size:11px;fill:var(--muted)">纯 RGB</text>
+            <rect x="82" y="294" width="9" height="9" rx="2" fill="var(--c2)"/><text x="95" y="302" style="font-size:11px;fill:var(--muted)">+Calibration</text>
+            <rect x="178" y="294" width="9" height="9" rx="2" fill="var(--c1)"/><text x="191" y="302" style="font-size:11px;fill:var(--muted)">+Depth</text>
+            <rect x="248" y="294" width="9" height="9" rx="2" fill="var(--c4)"/><text x="261" y="302" style="font-size:11px;fill:var(--muted)">+Depth+Calib</text>
+
+            <!-- Center Divider -->
+            <line x1="392" y1="12" x2="392" y2="306" stroke="var(--line)"/>
+
+            <!-- Right Panel: Figure 9 General Benchmarks (0..100 mapped to x=518..728, width 210) -->
+            <text x="410" y="22" class="t" style="font-size:13px">B. 通用多模态与代码基准保持 (原文 Figure 9, %)</text>
+            <line x1="410" y1="30" x2="766" y2="30" stroke="var(--line)"/>
+            <text x="518" y="46" class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="middle">0</text>
+            <text x="623" y="46" class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="middle">50</text>
+            <text x="728" y="46" class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="middle">100</text>
+            <line x1="518" y1="52" x2="518" y2="278" stroke="var(--line-2)"/>
+            <line x1="623" y1="52" x2="623" y2="278" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="728" y1="52" x2="728" y2="278" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- ERQA -->
+            <text x="410" y="72" style="font-size:12px;font-weight:600;fill:var(--ink)">ERQA</text>
+            <text x="410" y="86" style="font-size:10.5px;fill:var(--muted)">具身空间问答</text>
+            <rect x="518" y="56" width="126.6" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="649" y="63" class="m" style="font-size:10px;fill:var(--muted)">27B 基座 60.3</text>
+            <rect x="518" y="66" width="119.7" height="8" rx="2" fill="var(--c1)"/>
+            <text x="642" y="74" class="m" style="font-size:10px">Neso-27B 57.0</text>
+            <rect x="518" y="79" width="113.4" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="636" y="86" class="m" style="font-size:10px;fill:var(--muted)">4B 基座 54.0</text>
+            <rect x="518" y="89" width="106.1" height="8" rx="2" fill="var(--c2)"/>
+            <text x="629" y="97" class="m" style="font-size:10px">Neso-4B 50.5</text>
+
+            <!-- RealWorldQA -->
+            <text x="410" y="128" style="font-size:12px;font-weight:600;fill:var(--ink)">RealWorldQA</text>
+            <text x="410" y="142" style="font-size:10.5px;fill:var(--muted)">真实世界视觉</text>
+            <rect x="518" y="113" width="174.3" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="696" y="120" class="m" style="font-size:10px;fill:var(--muted)">83.0</text>
+            <rect x="518" y="123" width="170.7" height="8" rx="2" fill="var(--c1)"/>
+            <text x="693" y="131" class="m" style="font-size:10px">81.3</text>
+            <rect x="518" y="136" width="167.0" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="689" y="143" class="m" style="font-size:10px;fill:var(--muted)">79.5</text>
+            <rect x="518" y="146" width="157.9" height="8" rx="2" fill="var(--c2)"/>
+            <text x="680" y="154" class="m" style="font-size:10px">75.2</text>
+
+            <!-- IFBench -->
+            <text x="410" y="186" style="font-size:12px;font-weight:600;fill:var(--ink)">IFBench</text>
+            <text x="410" y="200" style="font-size:10.5px;fill:var(--muted)">指令遵循</text>
+            <rect x="518" y="170" width="162.8" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="685" y="177" class="m" style="font-size:10px;fill:var(--muted)">77.5</text>
+            <rect x="518" y="180" width="162.1" height="8" rx="2" fill="var(--c1)"/>
+            <text x="684" y="188" class="m" style="font-size:10px">77.2 (−0.3)</text>
+            <rect x="518" y="193" width="124.3" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="647" y="200" class="m" style="font-size:10px;fill:var(--muted)">59.2</text>
+            <rect x="518" y="203" width="122.4" height="8" rx="2" fill="var(--c2)"/>
+            <text x="645" y="211" class="m" style="font-size:10px">58.3 (−0.9)</text>
+
+            <!-- LiveCodeBench v6 -->
+            <text x="410" y="243" style="font-size:12px;font-weight:600;fill:var(--ink)">LiveCodeBench</text>
+            <text x="410" y="257" style="font-size:10.5px;fill:var(--muted)">v6 代码生成</text>
+            <rect x="518" y="227" width="189.6" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="712" y="234" class="m" style="font-size:10px;fill:var(--muted)">90.3</text>
+            <rect x="518" y="237" width="191.3" height="8" rx="2" fill="var(--c1)"/>
+            <text x="713" y="245" class="m" style="font-size:10px;font-weight:600;fill:var(--c1)">91.1 (+0.75)</text>
+            <rect x="518" y="250" width="117.2" height="8" rx="2" fill="var(--line-2)"/>
+            <text x="639" y="257" class="m" style="font-size:10px;fill:var(--muted)">55.8</text>
+            <rect x="518" y="260" width="133.4" height="8" rx="2" fill="var(--c2)"/>
+            <text x="656" y="268" class="m" style="font-size:10px;font-weight:600;fill:var(--c2)">63.5 (+7.68)</text>
+
+            <!-- Legend Right -->
+            <rect x="410" y="294" width="9" height="9" rx="2" fill="var(--line-2)"/><text x="423" y="302" style="font-size:11px;fill:var(--muted)">Qwen 原始基座</text>
+            <rect x="525" y="294" width="9" height="9" rx="2" fill="var(--c1)"/><text x="538" y="302" style="font-size:11px;fill:var(--muted)">Neso-27B</text>
+            <rect x="615" y="294" width="9" height="9" rx="2" fill="var(--c2)"/><text x="628" y="302" style="font-size:11px;fill:var(--muted)">Neso-4B</text>
+          </svg>
+        </div>
+        <figcaption>左栏按原文 Table 4 绘制固定 <code>Neso-27B</code> 权重在 RoboDojo 120 集子集上零样本挂载三维几何插件的表现；右栏按原文 Figure 9 精确数值重绘机器人后训练前后的通用基准分数——两款模型在 ERQA/RealWorldQA 上波动均控制在 4.34 点以内、IFBench 波动小于 1 点，且 LiveCodeBench v6 代码能力在 4B 上显著提升 7.68 个百分点。</figcaption>
+      </figure>
+
+      <p><strong>为什么单臂训练能涌现出双臂泛化？</strong>作者在 RoboDojo 轨迹定性剖析中归纳出四类由物理反馈塑造的高阶具身推理模式（图 7、图 8）：（1）<strong>跨臂接力换手（Hand-switching）</strong>——在 Solve Equation 任务（$7 + 2 = \square$）中，模型先算出缺失数字为 <code>9</code> 并用左臂抓起左侧工作区的数字块 <code>9</code>，发现左臂运动学半径够不到右侧空槽后，主动将数字块平稳放到双臂交界桌面、撤回左臂，再调度右臂重新抓起放入等式空位；（2）<strong>跨轮空间记忆（Spatial memory）</strong>——当底座碗离开当前局部视野时，直接检索前序轮次记录的三维坐标 $(-0.035, -0.167)\,\mathrm{m}$ 导航；（3）<strong>视觉反思纠错（Self-reflection）</strong>——靠近后通过近景图像发现把手表误判成了巧克力，立即修正目标并改写规划；（4）<strong>风险预判与主动清障（Risk &amp; obstacle avoidance）</strong>——预判当前位置松爪会导致手链掉出篮外，主动抬高退后重对准；发现双臂工作空间干涉时，先移开闲置右臂腾出通道再驱动左臂操作。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/dojo_fullsuccess.jpg" alt="Neso-27B 在双臂 RoboDojo Solve Equation 任务中自发涌现左右臂换手接力的完整轨迹">
+        <figcaption>图 7（原文 Figure 6）：<code>Neso-27B</code> 在 RoboDojo Solve Equation 任务上的零样本完整成功轨迹与思维链节选。尽管训练期仅操控过单臂 Franka，模型在第 4–6 轮识别出左臂无法触及右侧填空格位后，自主规划了“左臂放到中间过渡区并撤离 → 右臂接力重抓并放入槽位 → 复位确认等式 $7+2=9$”的双臂协同序列。</figcaption>
+      </figure>
+
+      <figure class="blog-figure">
+        <img src="fig/robodojo_reasoning_abcd.jpg" alt="Neso 在操作中展现的四类高阶推理行为：空间记忆、视觉反思、风险规避与主动避障">
+        <figcaption>图 8（原文 Figure 7）：物理闭环中涌现的四类高阶机器人使用模式。（a）空间记忆：存储目标底座碗坐标并在后续轮次跨视野复用；（b）自我反思：利用近景反馈推翻把手表误认作巧克力的初始判断；（c）风险规避：预判直接开爪会令手链跌落桌沿，主动退回重调正上方姿态；（d）障碍清理：识别左右臂干涉风险，先移开右臂腾出安全空间再执行左臂抓取。</figcaption>
+      </figure>
+
+      <!-- Collapsible Raw Data Tables -->
+      <details class="fold">
+        <summary>展开原文 Table 1 原始数据：LIBERO 域内（Spatial）与分布外（Goal / Enhance）成功率（%）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th>Spatial Origin</th>
+                  <th>Spatial Plus</th>
+                  <th>Spatial PRO</th>
+                  <th>Goal Origin</th>
+                  <th>Goal Plus</th>
+                  <th>Goal PRO</th>
+                  <th>Enhance L1</th>
+                  <th>Enhance L2</th>
+                  <th>Enhance L3</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GPT-6 Astra (闭源)</td>
+                  <td class="num">82.6</td>
+                  <td class="num">79.4</td>
+                  <td class="num">93.6</td>
+                  <td class="num">80.2</td>
+                  <td class="num">69.6</td>
+                  <td class="num">79.2</td>
+                  <td class="num">80.0</td>
+                  <td class="num">92.0</td>
+                  <td class="num">84.0</td>
+                </tr>
+                <tr>
+                  <td>$\pi_{0.5}$ (VLA)</td>
+                  <td class="num">98.2</td>
+                  <td class="num">89.4</td>
+                  <td class="num">68.0</td>
+                  <td class="num">97.8</td>
+                  <td class="num">77.7</td>
+                  <td class="num">53.4</td>
+                  <td class="num">28.0</td>
+                  <td class="num">32.0</td>
+                  <td class="num">4.0</td>
+                </tr>
+                <tr>
+                  <td>Fast-WAM (WAM)</td>
+                  <td class="num">96.6</td>
+                  <td class="num">71.3</td>
+                  <td class="num">46.7</td>
+                  <td class="num">94.7</td>
+                  <td class="num">65.3</td>
+                  <td class="num">34.2</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                </tr>
+                <tr>
+                  <td>DeepSeek-V4.1-Flash</td>
+                  <td class="num">6.0</td>
+                  <td class="num">10.1</td>
+                  <td class="num">6.0</td>
+                  <td class="num">22.0</td>
+                  <td class="num">14.5</td>
+                  <td class="num">10.0</td>
+                  <td class="num">48.0</td>
+                  <td class="num">48.0</td>
+                  <td class="num">12.0</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.5-4B (基座)</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.8-27B (基座)</td>
+                  <td class="num">0.2</td>
+                  <td class="num">1.0</td>
+                  <td class="num">0.2</td>
+                  <td class="num">3.0</td>
+                  <td class="num">4.2</td>
+                  <td class="num">3.0</td>
+                  <td class="num">12.0</td>
+                  <td class="num">12.0</td>
+                  <td class="num">0.0</td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-4B</strong></td>
+                  <td class="num"><strong>71.6</strong></td>
+                  <td class="num">63.6</td>
+                  <td class="num">59.2</td>
+                  <td class="num">26.6</td>
+                  <td class="num">23.0</td>
+                  <td class="num">20.8</td>
+                  <td class="num">60.0</td>
+                  <td class="num"><strong>68.0</strong></td>
+                  <td class="num">20.0</td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-27B</strong></td>
+                  <td class="num">70.6</td>
+                  <td class="num"><strong>67.8</strong></td>
+                  <td class="num"><strong>68.2</strong></td>
+                  <td class="num"><strong>30.4</strong></td>
+                  <td class="num"><strong>26.5</strong></td>
+                  <td class="num"><strong>24.4</strong></td>
+                  <td class="num"><strong>64.0</strong></td>
+                  <td class="num">64.0</td>
+                  <td class="num"><strong>36.0</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>展开原文 Table 2、Table 3、Table 4 与 Table 5 原始数据：RoboDojo、真机 OpenArm、几何插件与推理效率</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>原文 Table 2：RoboDojo 零样本</th>
+                  <th>Solve Equation SR / Score</th>
+                  <th>General Pick-up SR / Score</th>
+                  <th>Stack Bowls SR / Score</th>
+                  <th>Average SR / Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GPT-6 Astra (闭源)</td>
+                  <td class="num">40.0 / 40.0</td>
+                  <td class="num">84.0 / 84.0</td>
+                  <td class="num">62.0 / 66.5</td>
+                  <td class="num">62.0 / 63.5</td>
+                </tr>
+                <tr>
+                  <td>$\pi_{0.5}$ / Fast-WAM</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">0.0 / 0.0</td>
+                </tr>
+                <tr>
+                  <td>DeepSeek-V4.1-Flash</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">30.0 / 30.0</td>
+                  <td class="num">0.0 / 3.0</td>
+                  <td class="num">10.0 / 11.0</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.5-4B</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">0.0 / 0.0</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.8-27B</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">26.7 / 26.7</td>
+                  <td class="num">0.0 / 1.1</td>
+                  <td class="num">8.9 / 9.3</td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-4B</strong></td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">8.7 / 8.8</td>
+                  <td class="num">0.0 / 0.0</td>
+                  <td class="num">2.9 / 2.9</td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-27B</strong></td>
+                  <td class="num"><strong>11.3 / 11.3</strong></td>
+                  <td class="num"><strong>60.0 / 60.8</strong></td>
+                  <td class="num"><strong>4.0 / 5.7</strong></td>
+                  <td class="num"><strong>25.1 / 25.9</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>原文 Table 3：OpenArm 真机</th>
+                  <th>Bowl Stacking (SR / Prog.)</th>
+                  <th>Object Lifting (SR / Prog.)</th>
+                  <th>Category Matching (SR / Prog.)</th>
+                  <th>Container Selection (SR / Prog.)</th>
+                  <th>Overall (SR / Prog.)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GPT-6 Astra</td>
+                  <td class="num">2/5 / 40%</td>
+                  <td class="num">2/5 / 40%</td>
+                  <td class="num">3/5 / 70%</td>
+                  <td class="num">3/5 / 70%</td>
+                  <td class="num">10/20 (50%) / 55%</td>
+                </tr>
+                <tr>
+                  <td>DeepSeek-V4.1-Flash</td>
+                  <td class="num">0/5 / 0%</td>
+                  <td class="num">1/5 / 20%</td>
+                  <td class="num">0/5 / 20%</td>
+                  <td class="num">0/5 / 0%</td>
+                  <td class="num">1/20 (5%) / 10%</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.8-27B</td>
+                  <td class="num">0/5 / 0%</td>
+                  <td class="num">0/5 / 0%</td>
+                  <td class="num">0/5 / 0%</td>
+                  <td class="num">0/5 / 0%</td>
+                  <td class="num">0/20 (0%) / 0%</td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-27B</strong></td>
+                  <td class="num"><strong>5/10 / 60%</strong></td>
+                  <td class="num">2/10 / 20%</td>
+                  <td class="num">3/10 / 40%</td>
+                  <td class="num">2/10 / 35%</td>
+                  <td class="num"><strong>12/40 (30%) / 38.8%</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>原文 Table 4：RoboDojo 120 集插件</th>
+                  <th>Solve Eq</th>
+                  <th>Gen Pick-up</th>
+                  <th>Stack Bowls</th>
+                  <th>Classify Lang</th>
+                  <th>Classify Obj</th>
+                  <th>Put Bottles</th>
+                  <th>Average</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Neso-27B (纯 RGB)</td>
+                  <td class="num">10.0 (10.0)</td>
+                  <td class="num">55.0 (55.0)</td>
+                  <td class="num">5.0 (8.8)</td>
+                  <td class="num">0.0 (3.5)</td>
+                  <td class="num">0.0 (3.0)</td>
+                  <td class="num">0.0 (6.8)</td>
+                  <td class="num">11.7 (14.5)</td>
+                </tr>
+                <tr>
+                  <td>+Calibration</td>
+                  <td class="num">25.0 (25.0)</td>
+                  <td class="num">90.0 (90.0)</td>
+                  <td class="num">0.0 (7.5)</td>
+                  <td class="num">0.0 (6.5)</td>
+                  <td class="num">0.0 (5.3)</td>
+                  <td class="num">0.0 (8.8)</td>
+                  <td class="num">19.2 (23.8)</td>
+                </tr>
+                <tr>
+                  <td>+Depth</td>
+                  <td class="num">50.0 (50.0)</td>
+                  <td class="num"><strong>100.0 (100.0)</strong></td>
+                  <td class="num">20.0 (29.0)</td>
+                  <td class="num">5.0 (11.0)</td>
+                  <td class="num"><strong>10.0</strong> (24.0)</td>
+                  <td class="num"><strong>5.0 (18.8)</strong></td>
+                  <td class="num"><strong>31.7 (38.8)</strong></td>
+                </tr>
+                <tr>
+                  <td>+Depth+Calibration</td>
+                  <td class="num"><strong>55.0 (55.0)</strong></td>
+                  <td class="num">80.0 (80.0)</td>
+                  <td class="num"><strong>30.0 (37.5)</strong></td>
+                  <td class="num"><strong>10.0 (19.0)</strong></td>
+                  <td class="num"><strong>10.0 (24.3)</strong></td>
+                  <td class="num">0.0 (15.5)</td>
+                  <td class="num">30.8 (38.5)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>原文 Table 5：LIBERO-Spatial 推理效率</th>
+                  <th>Tokens / step</th>
+                  <th>Tokens / trajectory</th>
+                  <th>Average steps</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GPT-6 Astra</td>
+                  <td class="num">266</td>
+                  <td class="num">49,087</td>
+                  <td class="num">35</td>
+                </tr>
+                <tr>
+                  <td>DeepSeek-V4.1-Flash</td>
+                  <td class="num">2,254</td>
+                  <td class="num">114,940</td>
+                  <td class="num">51</td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-4B</strong></td>
+                  <td class="num"><strong>200</strong></td>
+                  <td class="num"><strong>21,564</strong></td>
+                  <td class="num"><strong>25</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Neso-27B</strong></td>
+                  <td class="num">450</td>
+                  <td class="num">42,001</td>
+                  <td class="num">42</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>展开原文 Table 7 &amp; Table 8：既有外部工具架（RoboRSI 与 uni-robot-agent）组件剥离消融（40 集 LIBERO）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>RoboRSI 移除模块（Table 7）</th>
+                  <th>SR (%)</th>
+                  <th>$\Delta$ (pp)</th>
+                  <th>uni-robot-agent 移除模块（Table 8）</th>
+                  <th>SR (%)</th>
+                  <th>$\Delta$ (pp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>无移除（参考完整版）</td>
+                  <td class="num">12.5</td>
+                  <td class="num">Ref.</td>
+                  <td>无移除（参考完整版）</td>
+                  <td class="num">15.0</td>
+                  <td class="num">Ref.</td>
+                </tr>
+                <tr>
+                  <td>移除 Depth + calibration</td>
+                  <td class="num">0.0</td>
+                  <td class="num">−12.5</td>
+                  <td>仅移除 Depth（保留双目三角化）</td>
+                  <td class="num">10.0</td>
+                  <td class="num">−5.0</td>
+                </tr>
+                <tr>
+                  <td>移除 Detector (OWLv2)</td>
+                  <td class="num">2.5</td>
+                  <td class="num">−10.0</td>
+                  <td>移除 Depth + calibration</td>
+                  <td class="num">2.5</td>
+                  <td class="num">−12.5</td>
+                </tr>
+                <tr>
+                  <td>移除 Segmentation (SAM)</td>
+                  <td class="num">5.0</td>
+                  <td class="num">−7.5</td>
+                  <td>移除 Segmentation (SAM)</td>
+                  <td class="num">7.5</td>
+                  <td class="num">−7.5</td>
+                </tr>
+                <tr>
+                  <td>移除 Detector + segmentation</td>
+                  <td class="num">0.0</td>
+                  <td class="num">−12.5</td>
+                  <td>移除 Reusable skill library</td>
+                  <td class="num">10.0</td>
+                  <td class="num">−5.0</td>
+                </tr>
+                <tr>
+                  <td>移除 Geometry + OWLv2 + SAM</td>
+                  <td class="num">0.0</td>
+                  <td class="num">−12.5</td>
+                  <td>移除 Geometry + SAM + skills</td>
+                  <td class="num">5.0</td>
+                  <td class="num">−10.0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights">关键洞察</h2>
+      <p><strong>1. 特权状态“只做训练期裁判、不进推理期输入”是非对称信息利用的最佳落点。</strong>既有具身智能体往往在“推理期依赖深度与分割外挂”和“训练期仅用二值结果奖励硬熬几万卡时”之间二选一。Neso 采用了强化学习中经典的非对称评估器思想：仿真器天然拥有零噪声接触力、精确几何距离与离桌高度等特权物理状态，把它们封装在后台计算 $p_s\in[0,1]$，既让策略在推理期保持纯 RGB + 本体状态的极简通用性，又把冷启动所需算力压到了纯稀疏奖励路线的数十分之一。</p>
+      <p><strong>2. “势能差分 + 后期 $\lambda\to 0$ 退火”化解了过程奖励的两难死结。</strong>在机器人强化学习中，手工密集奖励历来容易诱发刷分黑客。Neso-RL 用两道保险彻底消解了这一风险：第一道是数学结构上的<strong>前后轮进度差 $p_{s,t}-p_{s,t-1}$</strong>（加上松爪偏心即扣除抓握信用的状态退回机制），令周期性往复运动的净累积严格归零；第二道是课程时间轴上的<strong>先扶后放</strong>——前 50 步用 $\lambda=1$ 帮模型跨越探索荒漠，后 82 步果断切回 $\lambda=0$ 与峰值进度，确保收敛终点只对齐真实任务目标而非人为塑形偏好。</p>
+      <p><strong>3. 为什么 4B 学生能在域内反超 27B 教师，却在跨本体迁移上大幅落后？</strong><code>Neso-4B</code> 在 LIBERO-Spatial（71.6% vs. 70.6%）与 Enhance Level 2（68.0% vs. 64.0%）上超过 <code>Neso-27B</code>，步数更从 42 步降到 25 步。这并非小模型空间能力更强，而是因为 <code>Neso-18K</code> 对教师的 4 万余条成功轨迹执行了严苛的“去回撤、去压缩、同初态选最稳”过滤——学生直接模仿的是教师最优子分布，省去了大量试探性微调动作，再经 30 步在线 RL 对齐自身策略分布，因此在同构平台上既快又准。然而一旦跨入从未见过的双臂 RoboDojo，<code>Neso-4B</code> 平均成功率仅 2.9%（远低于 <code>Neso-27B</code> 的 25.1%，甚至低于未微调 <code>Qwen3.8-27B</code> 基座的 8.9%），清晰揭示出<strong>窄域蒸馏能高效压缩操作技能，但零样本跨本体涌现（如自动左右臂换手接力）高度仰赖大模型基座自身的通用世界知识与符号空间外推容量</strong>。</p>
+      <p><strong>4. 原生控臂内化与外部几何插件并非互斥，而是正交可叠加。</strong>Table 4 证明，用纯 RGB 训练出的原生闭环策略在测试期挂载 <code>+Depth</code> 插件后，RoboDojo General Pick-up 直接冲上 100.0%，Solve Equation 从 10.0% 跃至 50.0%。原因在于纯 RGB RL 已经教会了模型“何时该观察、如何理解三维坐标系、抓空或受阻后如何闭环修正”，此时补入精确三维点反投影刚好消除了单目深度尺度歧义，两者形成强互补。</p>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>论文自述局限（Section 5）：</strong></p>
+      <ul>
+        <li><strong>训练环境与本体单一</strong>：受算力限制，全部 RL 训练仅在单臂 LIBERO-Spatial 单一任务套件（1,500 个抓碗/放碗实例）上完成，尚未扩展至多仿真器、多本体联合训练或真机在线强化学习。</li>
+        <li><strong>基座未做具身感知预训练</strong>：27B 与 4B 基座均为通用视觉语言模型，缺乏针对第一视角空间定位与三维几何理解的前置持续预训练。</li>
+        <li><strong>多轮文本推理延迟限制高频灵巧操作</strong>：每步操作均需经过多模态编码与数百 token 的自回归推理，难以应对快速动态或高接触富力控任务；作者提出未来可探索“System 2 高层推理规划 + System 1 高频视觉运动策略”双系统架构。</li>
+      </ul>
+
+      <p><strong>独立审视与技术疑点：</strong></p>
+      <ul>
+        <li><span class="interp">解读</span><strong>特权进度函数与课程初始态的手工工程门槛</strong>：PGPO 的核心驱动力来自 Appendix C.2 为抓放任务精心编写的四阶段物理谓词（例如“碗沿下方半个碗高处的环形抓取带”“$3:1:1$ 距离/视野/朝向配比”“脱离初始支撑接触且抬高 $>5\,\mathrm{cm}$”）以及基于规则合成并经 IK 过滤的子任务初始态。一旦推广到柔性物体折叠、铰接门抽屉操作、擦拭倾倒或工具串接等开放任务集，为每类任务手工定义无漏洞的可验证进度图与合法中间态生成器将带来可观的领域工程成本。</li>
+        <li><span class="interp">解读</span><strong>端到端墙钟控制延迟（Wall-clock Latency）缺失与单步直控效率瓶颈</strong>：原文 Table 5 披露了每步与整局 Token 数，但<strong>原文未披露</strong>单步推理与整局执行的实际墙钟秒数。即便 <code>Neso-4B</code> 将整局压缩至 25 步、21,564 生成 tokens，每步仍需经历一次多图重编码与 200 tokens 解码；相比将连续多步运动打包为可执行 Python 代码块的 Code-as-Action 路线（单局往往仅需数轮调用、总生成一两千 tokens），逐轮单步 JSON 调用在通信往返与重编码开销上仍有近一个数量级的压缩空间。</li>
+        <li><span class="interp">解读</span><strong>标准 LIBERO 其余套件缺席与 LIBERO-Enhance Level 3 判定放宽</strong>：论文在 LIBERO 上仅评测了 Spatial（ID）与 Goal（OOD），未报告同属标准四套件的 <code>LIBERO-Object</code> 与长程组合套件 <code>LIBERO-Long / LIBERO-10</code> 的成绩；此外，原文附录 D 坦承新建的 LIBERO-Enhance Level 3（每级仅 25 集）在自动判成时仅校验“目标物体与目标支撑面的接触及水平距离阈值（$<6\,\mathrm{cm}$ 或 $<3\,\mathrm{cm}$）”，并未严格强制校验完整摆盘对称性、器皿正立朝向或碗口完全落入方孔内部，可能在一定程度上高估了复杂几何约束下的真实物理完成质量。</li>
+        <li><span class="interp">解读</span><strong>真机样本量较小且试验次数不对称，且未测 Neso-4B 上机</strong>：原文 Table 3 中 <code>Neso-27B</code> 在每项真机任务上运行了 10 次（共 40 次），而对比基线 GPT-6 Astra、DeepSeek-V4.1-Flash 与 Qwen3.8-27B 每项仅运行 5 次（共 20 次），小样本二项分布置信区间较宽；同时论文主打端侧本地部署的 <code>Neso-4B</code> 并未出现在 OpenArm 真机评测表中（原文未披露其真机成功率与本地板载芯片实测帧率）。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <p><strong>RUA（Robot-Use Agent，机器人使用智能体）</strong>：不依赖底层独立动作网络，直接由多模态大模型在多轮闭环中观察环境图像与本体状态、生成思维链并调用末端位姿/夹爪控制接口完成物理操作的智能体范式。</p>
+          <p><strong>MCP（Model Context Protocol，模型上下文协议）</strong>：标准化大模型与外部环境或工具交互的 JSON-RPC 协议；Neso 用其封装不同仿真器与真机的六项观测控制原语及多模态图像返回块。</p>
+          <p><strong>PGPO（Progress-Guided Policy Optimization，进度引导策略优化）</strong>：Neso-RL 的核心策略梯度算法，利用仿真器后台可验证物理进度计算逐轮势能差分与无折扣蒙特卡洛回报，通过池化轮次优势 $A_{i,t}^{\mathrm{turn}}$ 精细修正 GRPO 的轨迹级优势 $A_i^{\mathrm{traj}}$。</p>
+          <p><strong>Tree-Structured Curriculum（树状子任务课程）</strong>：将完整长程任务递归分解为带先决依赖的技能树，从叶子基础技能（如抓举、放置）开始采样训练，达到真实成功率门槛 $c_{\mathrm{unlock}}$ 后逐级解锁父节点并在 $c_{\mathrm{complete}}$ 前并行混训巩固。</p>
+          <p><strong>Context &amp; Supervision Annealing（上下文与监督退火）</strong>：随策略能力成熟分阶段撤除训练辅助——先关闭长上下文自动压缩并开启 20 轮进度停滞早停以削减算力，再将步级权重 $\lambda$ 退火至 $0$ 并改用整局峰值进度以消除局部代理奖励黑客。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  /* =========================================================================
+     Interactive Visualization 1: PGPO Turn-Level Progress Differential & Annealing
+     Exact implementation of Eq. (1)-(4) & Table 10 on K=8 group rollouts
+     ========================================================================= */
+  const PGPO_SCENES = {
+    drop: {
+      title: '滑脱再重抓（原文 Fig. 3B 失败局诊断）',
+      z: 0,
+      b: 64,
+      // Background K-1 = 7 sibling trajectories in the sampled group (finalP, peakP, z, turnPs)
+      siblings: [
+        { z: 0, ps: [0.05, 0.08, 0.08, 0.06, 0.06, 0.05] },
+        { z: 0, ps: [0.12, 0.18, 0.18, 0.15, 0.15, 0.14] },
+        { z: 0, ps: [0.15, 0.36, 0.20, 0.18, 0.18, 0.18] },
+        { z: 0, ps: [0.18, 0.40, 0.55, 0.48, 0.42, 0.40] },
+        { z: 0, ps: [0.10, 0.12, 0.10, 0.10, 0.09, 0.09] },
+        { z: 1, ps: [0.20, 0.40, 0.60, 0.78, 0.92, 1.00] },
+        { z: 0, ps: [0.14, 0.20, 0.20, 0.19, 0.19, 0.18] }
+      ],
+      turns: [
+        { lbl: '靠近碗沿', p: 0.15, note: '接近环形抓取带并满足腕部视野对齐（Approaching +0.15）。' },
+        { lbl: '抓稳微抬', p: 0.45, note: '物理接触闭合生效（Grasping +0.20）并初步离桌（+0.10）。' },
+        { lbl: '中途滑脱', p: 0.20, note: '碗从指间滑落失去接触：扣除抓握信用，产生 −0.25 净进度回撤！' },
+        { lbl: '重新抓起', p: 0.55, note: '视觉反馈发现滑脱后重新下探抓稳并抬离桌面 >5cm（+0.35，锁定抬升里程碑）。' },
+        { lbl: '移近盘沿', p: 0.68, note: '持碗平移靠近目标餐盘上方，放置水平距离收敛（Placing 接近分 +0.13）。' },
+        { lbl: '偏心松爪', p: 0.42, note: '未对准餐盘中心即提前开爪：痛失 0.20 抓握分且未达成放置，净跌 −0.26！' }
+      ],
+      summary: (lam, usePeak) => lam > 0
+        ? `二值 GRPO 对整条失败轨迹全给 0 分；PGPO（λ=${lam.toFixed(1)}）则精准惩罚 T3 滑脱与 T6 偏心松爪（负优势），同时正向强化 T1/T2/T4/T5 的有效推进与重抓恢复。`
+        : `Stage 3（λ=0，${usePeak ? '峰值进度 max p = 0.68' : '终局进度 p = 0.42'}）：关闭单步塑形后，轨迹所有轮次共享统一的组内轨迹优势，凭曾达到的 0.68 高峰值排在同组普通失败轨迹之前。`
+    },
+    hack: {
+      title: '往复抓放刷分试探（裂项相消防奖励黑客）',
+      z: 0,
+      b: 64,
+      siblings: [
+        { z: 0, ps: [0.14, 0.18, 0.20, 0.20, 0.20, 0.20] },
+        { z: 0, ps: [0.18, 0.38, 0.58, 0.62, 0.64, 0.60] },
+        { z: 0, ps: [0.08, 0.10, 0.10, 0.10, 0.10, 0.10] },
+        { z: 1, ps: [0.20, 0.40, 0.60, 0.80, 0.90, 1.00] },
+        { z: 0, ps: [0.16, 0.36, 0.36, 0.35, 0.35, 0.35] },
+        { z: 0, ps: [0.12, 0.15, 0.15, 0.14, 0.14, 0.14] },
+        { z: 0, ps: [0.15, 0.38, 0.55, 0.55, 0.52, 0.50] }
+      ],
+      turns: [
+        { lbl: '靠近目标', p: 0.18, note: '首次靠近碗沿建立预抓取对齐（Δp = +0.18）。' },
+        { lbl: '首次抓握', p: 0.38, note: '闭合夹爪产生物理接触（Δp = +0.20）。' },
+        { lbl: '故意松爪', p: 0.18, note: '企图松开夹爪以便下一轮再次骗取抓握分——立刻吃 Δp = −0.20 负差分！' },
+        { lbl: '二次重抓', p: 0.38, note: '再次闭合夹爪（Δp = +0.20），但仅填平上一轮亏损，累计净增为 0。' },
+        { lbl: '再次松爪', p: 0.18, note: '再次松开（Δp = −0.20），后续蒙特卡洛回报 Gt 直接跌为负值。' },
+        { lbl: '第三次抓', p: 0.38, note: '六轮折腾后总进度停留在 0.38（ΣΔp = 0.38 − 0 = 0.38），往复刷分完全无效！' }
+      ],
+      summary: () => `裂项相消定理：Σ(p_t − p_{t−1}) = p_T − p_0 = 0.38。无论抓放循环多少次，中间正负增量严格抵消；且每次故意松爪后至终局的累计回报 G_t 更低，在组内池化归一化下直接获得负优势惩罚。`
+    },
+    stall: {
+      title: '卡死循环与 20 轮进度停滞早停（Stage 2/3 省 ~50% 算力）',
+      z: 0,
+      b: 64,
+      earlyStopTurnIdx: 4, // Represents turn 24 (20 turns after Turn 4 reached peak 0.40)
+      turnNumbers: [2, 4, 10, 17, 24, 32],
+      siblings: [
+        { z: 0, ps: [0.15, 0.35, 0.35, 0.35, 0.35, 0.35] },
+        { z: 1, ps: [0.20, 0.40, 0.60, 0.80, 1.00] },
+        { z: 0, ps: [0.18, 0.40, 0.58, 0.66, 0.62] },
+        { z: 0, ps: [0.10, 0.14, 0.14, 0.14, 0.14] },
+        { z: 0, ps: [0.16, 0.38, 0.56, 0.56, 0.54] },
+        { z: 0, ps: [0.06, 0.08, 0.08, 0.08, 0.08] },
+        { z: 1, ps: [0.20, 0.40, 0.60, 0.85, 1.00] }
+      ],
+      turns: [
+        { lbl: '第2轮 靠近', p: 0.20, note: '第 2 轮完成靠近对齐，运行最高进度刷新至 0.20。' },
+        { lbl: '第4轮 抓稳', p: 0.40, note: '第 4 轮成功抓握碗沿，运行最高进度刷新至 0.40（停滞计时归零）。' },
+        { lbl: '第10轮 原地抖', p: 0.38, note: '第 10 轮（连续 6 轮无新高）：卡在桌沿微幅抖动，未脱离桌面支撑。' },
+        { lbl: '第17轮 仍未抬', p: 0.40, note: '第 17 轮（连续 13 轮无严格新高）：平推碗体未达 5cm 离桌高度。' },
+        { lbl: '第24轮 满20轮', p: 0.39, note: '第 24 轮：距第 4 轮峰值 0.40 已满 20 轮无严格新高！开启早停时在此立刻截断终止。' },
+        { lbl: '第32轮 空耗窗', p: 0.36, note: '第 25–32+ 轮：若未开早停（Stage 1），废轨迹继续堆积图像与 KV-cache 直至耗尽步数预算。' }
+      ],
+      summary: (lam, usePeak, useEs) => useEs
+        ? `已开启 20 轮停滞早停（Stage 2/3）：轨迹在第 4 轮达峰值 0.40 后连续 20 轮无严格新高，于第 24 轮立即强制终止（记 z=0、保留已获进度），砍掉后续无效上下文膨胀，整体训练提速约 50%。`
+        : `当前未开启早停（Stage 1 模式）：第 4 轮后再无进展的卡死轨迹仍会一路跑到步数上限（第 32+ 轮），白白吞噬多模态注意力显存与仿真器时间。勾选“20 轮停滞早停”查看截断效果。`
+    },
+    ok: {
+      title: '稳步完成与效率加成（终局 z = 1 主导全局信贷）',
+      z: 1,
+      b: 64,
+      totalTurnsForEff: 24,
+      siblings: [
+        { z: 0, ps: [0.15, 0.38, 0.55, 0.62, 0.58, 0.40] },
+        { z: 0, ps: [0.18, 0.40, 0.40, 0.38, 0.38, 0.38] },
+        { z: 1, ps: [0.20, 0.40, 0.60, 0.75, 0.88, 1.00], T: 44 },
+        { z: 0, ps: [0.12, 0.16, 0.16, 0.15, 0.15, 0.15] },
+        { z: 0, ps: [0.16, 0.35, 0.58, 0.70, 0.68, 0.65] },
+        { z: 0, ps: [0.08, 0.10, 0.10, 0.10, 0.10, 0.10] },
+        { z: 1, ps: [0.18, 0.38, 0.60, 0.76, 0.90, 1.00], T: 38 }
+      ],
+      turns: [
+        { lbl: '视觉对齐', p: 0.20, note: '主视角粗定位结合腕部视角精调，满额拿到 Approaching 0.20 进度。' },
+        { lbl: '接触抓稳', p: 0.40, note: 'set_gripper("close") 建立有效物理接触，累计进度升至 0.40。' },
+        { lbl: '垂直抬升', p: 0.60, note: '上提 >5cm 脱离桌面接触，永久锁定 Lifting 0.20 里程碑信用（累计 0.60）。' },
+        { lbl: '平移对盘', p: 0.76, note: '平稳移至目标餐盘正上方，水平偏差进入 15cm 塑形区（累计 0.76）。' },
+        { lbl: '缓降接触', p: 0.92, note: '碗底平稳接触餐盘中心（偏差 <3cm），接触翻倍机制推升进度至 0.92。' },
+        { lbl: '开爪完成', p: 1.00, note: '松开夹爪并通过成功谓词校验（z=1，p=1.00），叠加短步数效率奖 e_i！' }
+      ],
+      summary: (lam) => `成功轨迹同时拿到 z=1、满进度 0.5×1.0 与步数效率奖 0.05×(1−24/64)=+0.031（总 R_i=1.531）。${lam > 0 ? '无折扣蒙特卡洛回报 G_{i,t} 将终局 z=1 的大奖无衰减回传给前序每一轮有效动作。' : 'Stage 3（λ=0）下，紧凑高效的成功轨迹比拖沓成功轨迹（44 步，R=1.516）获得更高的轨迹级优势 A_i^{traj}。'}`
+    }
+  };
+
+  let curPgScene = 'drop';
+  let curTurnIdx = 2; // Default inspect Turn 3 (slippage / key event)
+  const pgLamInput = document.getElementById('pgpo-lam');
+  const pgLamVal = document.getElementById('pgpo-lam-val');
+  const pgPeakChk = document.getElementById('pgpo-peak');
+  const pgEsChk = document.getElementById('pgpo-es');
+  const pgSvg = document.getElementById('pgpo-svg');
+  const pgRead = document.getElementById('pgpo-read');
+  const pgExplain = document.getElementById('pgpo-explain');
+  const stageBtns = [...document.querySelectorAll('#pgpo-stage-seg button')];
+
+  function computeTrajectoryStats(ps, z, usePeak, effTurns = 36, b = 64) {
+    const alphaP = 0.5, alphaE = 0.05;
+    const T = ps.length;
+    const finalP = ps[T - 1];
+    const peakP = Math.max(...ps);
+    const progTerm = usePeak ? peakP : finalP;
+    const eTerm = z ? (1 - Math.min(effTurns / b, 1)) : 0;
+    const R = z + alphaP * progTerm + alphaE * eTerm;
+    const r = [];
+    let prev = 0;
+    for (let t = 0; t < T; t++) {
+      r.push(alphaP * (ps[t] - prev) + (t === T - 1 ? z : 0));
+      prev = ps[t];
+    }
+    const G = new Array(T).fill(0);
+    for (let t = T - 1; t >= 0; t--) {
+      G[t] = r[t] + (t + 1 < T ? G[t + 1] : 0);
+    }
+    return { R, r, G, finalP, peakP };
+  }
+
+  function renderPgpo() {
+    const sc = PGPO_SCENES[curPgScene];
+    const lam = parseFloat(pgLamInput.value);
+    const usePeak = pgPeakChk.checked;
+    const useEs = pgEsChk.checked;
+    pgLamVal.textContent = lam.toFixed(1);
+
+    // Determine active turns (if stall scene & early stop enabled, truncate after earlyStopTurnIdx)
+    const cutIdx = (curPgScene === 'stall' && useEs && sc.earlyStopTurnIdx !== undefined)
+      ? sc.earlyStopTurnIdx
+      : sc.turns.length - 1;
+    const activeTurns = sc.turns.slice(0, cutIdx + 1);
+    if (curTurnIdx > cutIdx) curTurnIdx = cutIdx;
+
+    const mainPs = activeTurns.map((t) => t.p);
+    const mainEffT = sc.totalTurnsForEff || (curPgScene === 'stall' ? (useEs ? 24 : 32) : 36);
+    const mainStats = computeTrajectoryStats(mainPs, sc.z, usePeak, mainEffT, sc.b);
+
+    // Compute exact group normalization across K=8 trajectories (1 focal + 7 siblings)
+    const allStats = [
+      mainStats,
+      ...sc.siblings.map((sib) => computeTrajectoryStats(sib.ps, sib.z, usePeak, sib.T || 36, sc.b))
+    ];
+    const allR = allStats.map((s) => s.R);
+    const meanR = allR.reduce((a, b) => a + b, 0) / allR.length;
+    const stdR = Math.max(0.01, Math.sqrt(allR.reduce((a, v) => a + (v - meanR) ** 2, 0) / allR.length));
+    const Atraj = (mainStats.R - meanR) / stdR;
+
+    const pooledG = allStats.flatMap((s) => s.G);
+    const meanG = pooledG.reduce((a, b) => a + b, 0) / pooledG.length;
+    const stdG = Math.max(0.01, Math.sqrt(pooledG.reduce((a, v) => a + (v - meanG) ** 2, 0) / pooledG.length));
+    const Aturn = mainStats.G.map((g) => (g - meanG) / stdG);
+    const Acomb = Aturn.map((at) => Atraj + lam * at);
+
+    // Clear SVG
+    pgSvg.innerHTML = '';
+    const W = 780, H = 350;
+    const L = 62, R = 28;
+    const nAll = sc.turns.length;
+    const plotW = W - L - R;
+    const colW = plotW / nAll;
+    const X = (idx) => L + (idx + 0.5) * colW;
+
+    // Top chart: Progress p_{s,t} in [0, 1] -> y in [24, 152]
+    const topY0 = 24, topY1 = 152, topH = topY1 - topY0;
+    const Yp = (p) => topY1 - p * topH;
+
+    pgSvg.appendChild(el('text', { x: L, y: 15, class: 't', style: 'font-size:12px' },
+      '可验证物理进度 p_{s,t} ∈ [0, 1]（实线）与运行最高进度 max p（虚线）'));
+
+    // Stage threshold gridlines (0, 0.2, 0.4, 0.6, 1.0)
+    [
+      [0.0, '0.0'],
+      [0.2, '0.2 靠近'],
+      [0.4, '0.4 抓握'],
+      [0.6, '0.6 抬升'],
+      [1.0, '1.0 完成']
+    ].forEach(([v, lbl]) => {
+      const y = Yp(v);
+      pgSvg.appendChild(el('line', {
+        x1: L, x2: W - R, y1: y, y2: y,
+        stroke: v === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': v === 0 || v === 1 ? '' : '3 3'
+      }));
+      pgSvg.appendChild(el('text', {
+        x: L - 6, y: y + 4, 'text-anchor': 'end', class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, lbl));
+    });
+
+    // Selected turn vertical highlight band
+    pgSvg.appendChild(el('rect', {
+      x: L + curTurnIdx * colW + 3, y: topY0 - 4,
+      width: colW - 6, height: H - topY0 - 20, rx: 4,
+      fill: 'var(--surface-2)', opacity: '0.75'
+    }));
+
+    // If truncated by early stopping, shade skipped region
+    if (cutIdx < nAll - 1) {
+      const cutX = L + (cutIdx + 1) * colW;
+      pgSvg.appendChild(el('rect', {
+        x: cutX, y: topY0, width: (nAll - 1 - cutIdx) * colW, height: topH,
+        fill: 'var(--bad-soft)', opacity: '0.45'
+      }));
+      pgSvg.appendChild(el('line', {
+        x1: cutX, x2: cutX, y1: topY0 - 2, y2: 318,
+        stroke: 'var(--bad)', 'stroke-width': '1.6', 'stroke-dasharray': '4 3'
+      }));
+      pgSvg.appendChild(el('text', {
+        x: cutX + 6, y: topY0 + 18, class: 'm',
+        style: 'font-size:10.5px;font-weight:600;fill:var(--bad)'
+      }, '✂ 满 20 轮停滞早停'));
+      pgSvg.appendChild(el('text', {
+        x: cutX + 6, y: topY0 + 34,
+        style: 'font-size:10.5px;fill:var(--bad)'
+      }, '省去后续 KV 与仿真耗时'));
+    }
+
+    // Running peak path & actual progress path
+    let runMax = 0;
+    const peakPts = [[L, Yp(0)]];
+    const progPts = [[L, Yp(0)]];
+    activeTurns.forEach((t, i) => {
+      runMax = Math.max(runMax, t.p);
+      peakPts.push([X(i), Yp(runMax)]);
+      progPts.push([X(i), Yp(t.p)]);
+    });
+
+    pgSvg.appendChild(el('path', {
+      d: 'M' + peakPts.map((pt) => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' L'),
+      fill: 'none', stroke: 'var(--c5)', 'stroke-width': '1.6', 'stroke-dasharray': '4 3'
+    }));
+    pgSvg.appendChild(el('path', {
+      d: 'M' + progPts.map((pt) => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' L'),
+      fill: 'none', stroke: 'var(--c1)', 'stroke-width': '2.6', 'stroke-linejoin': 'round'
+    }));
+
+    // Ghost skipped points if early stopped
+    if (cutIdx < nAll - 1) {
+      for (let i = cutIdx + 1; i < nAll; i++) {
+        pgSvg.appendChild(el('circle', {
+          cx: X(i), cy: Yp(sc.turns[i].p), r: 4,
+          fill: 'none', stroke: 'var(--muted)', 'stroke-dasharray': '2 2'
+        }));
+      }
+    }
+
+    // Progress dots & delta labels
+    activeTurns.forEach((t, i) => {
+      const prevP = i === 0 ? 0 : activeTurns[i - 1].p;
+      const dp = t.p - prevP;
+      const cx = X(i), cy = Yp(t.p);
+      const col = dp < -1e-6 ? 'var(--bad)' : dp > 1e-6 ? 'var(--ok)' : 'var(--muted)';
+      pgSvg.appendChild(el('circle', {
+        cx, cy, r: i === curTurnIdx ? 6.5 : 5,
+        fill: col, stroke: 'var(--bg)', 'stroke-width': '2'
+      }));
+      const sign = dp >= 0 ? '+' : '−';
+      const labelY = cy < topY0 + 18 ? cy + 16 : cy - 9;
+      pgSvg.appendChild(el('text', {
+        x: cx, y: labelY, 'text-anchor': 'middle', class: 'm',
+        style: `font-size:10.8px;font-weight:600;fill:${col}`
+      }, `${sign}${Math.abs(dp).toFixed(2)}`));
+    });
+
+    // Bottom chart: Diverging bar chart for r_{i,t} and combined advantage A_{i,t}
+    const botTop = 186, botBot = 304, botMid = 246;
+    const maxAbsA = Math.max(1.8, ...Acomb.map((a) => Math.abs(a)), ...mainStats.r.map((v) => Math.abs(v) * 2.2));
+    const scaleA = (botBot - botMid - 6) / maxAbsA;
+
+    pgSvg.appendChild(el('text', { x: L, y: 175, class: 't', style: 'font-size:12px' },
+      `单轮差分奖励 r_{i,t}（窄柱）与组内合成优势 A_{i,t} = A^{traj} + λ·A^{turn}（宽柱，A^{traj} = ${Atraj >= 0 ? '+' : ''}${Atraj.toFixed(2)}）`));
+
+    pgSvg.appendChild(el('line', { x1: L, x2: W - R, y1: botMid, y2: botMid, stroke: 'var(--ink-2)', 'stroke-width': '1' }));
+    pgSvg.appendChild(el('text', { x: L - 6, y: botMid + 4, 'text-anchor': 'end', class: 'm', style: 'font-size:10px;fill:var(--muted)' }, '0'));
+
+    // Trajectory baseline reference dashed line
+    const yTraj = botMid - Atraj * scaleA;
+    pgSvg.appendChild(el('line', {
+      x1: L, x2: L + (cutIdx + 1) * colW, y1: yTraj, y2: yTraj,
+      stroke: 'var(--c4)', 'stroke-width': '1.3', 'stroke-dasharray': '5 3'
+    }));
+    pgSvg.appendChild(el('text', {
+      x: W - R, y: Math.max(botTop + 10, Math.min(botBot - 4, yTraj - 4)),
+      'text-anchor': 'end', class: 'm', style: 'font-size:10px;fill:var(--c4)'
+    }, `A^{traj}=${Atraj >= 0 ? '+' : ''}${Atraj.toFixed(2)}`));
+
+    sc.turns.forEach((t, i) => {
+      const cx = X(i);
+      const tNum = sc.turnNumbers ? `T${sc.turnNumbers[i]}` : `T${i + 1}`;
+      const isSkipped = i > cutIdx;
+
+      if (!isSkipped) {
+        const rv = mainStats.r[i] * 2.0; // scaled visually onto same axis, exact value labeled
+        const rh = Math.max(2, Math.abs(rv) * scaleA);
+        const ry = mainStats.r[i] >= 0 ? botMid - rh : botMid;
+        pgSvg.appendChild(el('rect', {
+          x: cx - 22, y: ry, width: 11, height: rh, rx: 2,
+          fill: 'var(--c3)', opacity: '0.82'
+        }));
+
+        const av = Acomb[i];
+        const ah = Math.max(2, Math.abs(av) * scaleA);
+        const ay = av >= 0 ? botMid - ah : botMid;
+        const acol = av >= 0 ? 'var(--c1)' : 'var(--bad)';
+        pgSvg.appendChild(el('rect', {
+          x: cx - 7, y: ay, width: 28, height: ah, rx: 2.5,
+          fill: acol
+        }));
+
+        const valY = av >= 0 ? ay - 5 : ay + ah + 12;
+        pgSvg.appendChild(el('text', {
+          x: cx + 7, y: valY, 'text-anchor': 'middle', class: 'm',
+          style: `font-size:10.8px;font-weight:600;fill:${acol}`
+        }, `${av >= 0 ? '+' : '−'}${Math.abs(av).toFixed(2)}`));
+      }
+
+      // X-axis turn label
+      pgSvg.appendChild(el('text', {
+        x: cx, y: 334, 'text-anchor': 'middle',
+        style: `font-size:11.5px;font-weight:${i === curTurnIdx ? '600' : '400'};fill:${isSkipped ? 'var(--muted)' : 'var(--ink)'}`
+      }, `${tNum} ${t.lbl.replace(/^第\d+轮\s*/, '')}`));
+
+      // Interactive click overlay for each turn column
+      if (!isSkipped) {
+        const hit = el('rect', {
+          x: L + i * colW, y: topY0, width: colW, height: H - topY0 - 10,
+          fill: 'transparent', style: 'cursor:pointer'
+        });
+        hit.addEventListener('click', () => {
+          curTurnIdx = i;
+          renderPgpo();
+        });
+        pgSvg.appendChild(hit);
+      }
+    });
+
+    // Update numeric readout & turn explanation
+    const selT = activeTurns[curTurnIdx];
+    const selNum = sc.turnNumbers ? `T${sc.turnNumbers[curTurnIdx]}` : `T${curTurnIdx + 1}`;
+    const prevP = curTurnIdx === 0 ? 0 : activeTurns[curTurnIdx - 1].p;
+    const dp = selT.p - prevP;
+
+    pgRead.innerHTML =
+      `<span>选中轮次：<b>${selNum}（${selT.lbl}）</b></span>` +
+      `<span>进度 p_t：<b>${selT.p.toFixed(2)}（Δp = ${dp >= 0 ? '+' : ''}${dp.toFixed(2)}）</b></span>` +
+      `<span>即时奖励 r_t：<b>${mainStats.r[curTurnIdx] >= 0 ? '+' : ''}${mainStats.r[curTurnIdx].toFixed(3)}</b></span>` +
+      `<span>后续回报 G_t：<b>${mainStats.G[curTurnIdx] >= 0 ? '+' : ''}${mainStats.G[curTurnIdx].toFixed(3)}</b></span>` +
+      `<span>整局 R_i：<b>${mainStats.R.toFixed(3)}</b></span>` +
+      `<span>合成优势 A_{i,t}：<b>${Acomb[curTurnIdx] >= 0 ? '+' : ''}${Acomb[curTurnIdx].toFixed(2)}</b></span>`;
+
+    pgExplain.innerHTML = `<strong>${selNum} 物理诊断：</strong>${selT.note}<br>${sc.summary(lam, usePeak, useEs)}`;
+  }
+
+  function syncStagePreset(v) {
+    stageBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'));
+    if (v === 's1') {
+      pgLamInput.value = '1';
+      pgPeakChk.checked = false;
+      pgEsChk.checked = false;
+    } else if (v === 's2') {
+      pgLamInput.value = '1';
+      pgPeakChk.checked = false;
+      pgEsChk.checked = true;
+    } else if (v === 's3') {
+      pgLamInput.value = '0';
+      pgPeakChk.checked = true;
+      pgEsChk.checked = true;
+    }
+    renderPgpo();
+  }
+
+  const clearPresetHighlight = () => {
+    const lam = parseFloat(pgLamInput.value);
+    const pk = pgPeakChk.checked;
+    const es = pgEsChk.checked;
+    const match = (lam === 1 && !pk && !es) ? 's1'
+      : (lam === 1 && !pk && es) ? 's2'
+      : (lam === 0 && pk && es) ? 's3' : '';
+    stageBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === match ? 'true' : 'false'));
+  };
+
+  V4U.seg(document.getElementById('pgpo-scene-seg'), (v) => {
+    curPgScene = v;
+    curTurnIdx = v === 'drop' ? 2 : v === 'hack' ? 2 : v === 'stall' ? 4 : 5;
+    if (v === 'stall' && !pgEsChk.checked) {
+      syncStagePreset('s2');
+      return;
+    }
+    renderPgpo();
+  });
+  stageBtns.forEach((b) => b.addEventListener('click', () => syncStagePreset(b.dataset.v)));
+  pgLamInput.addEventListener('input', () => { clearPresetHighlight(); renderPgpo(); });
+  pgPeakChk.addEventListener('change', () => { clearPresetHighlight(); renderPgpo(); });
+  pgEsChk.addEventListener('change', () => { clearPresetHighlight(); renderPgpo(); });
+  V4U.onTheme(renderPgpo);
+  renderPgpo();
+
+  /* =========================================================================
+     Interactive Visualization 2: 27B -> 18K -> 4B & Cross-Benchmark Explorer
+     Exact numbers from Table 1, Table 2, Table 3, Table 4, Table 5 & Figure 8
+     ========================================================================= */
+  const FIG8_CURVES = {
+    neso: [[11.7,3.3],[42.7,3.3],[90.4,9.2],[121.1,14.4],[169.7,17.2],[204.5,19.3],[262.7,9.6],[299.8,11.1],[334.4,22.9],[384.4,20.3],[425.2,23.6],[486.2,24.8],[526.9,30.9],[550.9,13.9],[572.0,18.6],[612.3,17.8],[647.4,25.6],[671.7,29.9],[707.4,34.2],[742.7,35.9],[783.0,40.8],[818.5,43.5],[869.9,43.8],[916.9,46.3],[959.2,48.6],[996.1,50.6],[1034.3,43.5],[1059.7,50.0]],
+    dapo: [[0.0,0.0],[813.0,0.0],[813.0,12.2],[1060.0,12.2]],
+    grpo: [[0.0,0.6],[75.0,0.2],[175.0,1.0],[275.0,1.8],[400.0,2.4],[525.0,3.0],[625.0,4.0],[750.0,4.0],[875.0,4.6],[1000.0,5.6],[1060.0,6.0]]
+  };
+
+  const benchSvg = document.getElementById('bench-svg');
+  const benchRead = document.getElementById('bench-read');
+  let curBenchView = 'spatial';
+
+  function drawGroupedBars(cfg) {
+    benchSvg.innerHTML = '';
+    const { title, groups, series, maxVal, unit, noteRight } = cfg;
+    benchSvg.appendChild(el('text', { x: 16, y: 22, class: 't', style: 'font-size:13px' }, title));
+    if (noteRight) {
+      benchSvg.appendChild(el('text', { x: 764, y: 22, 'text-anchor': 'end', class: 'm', style: 'font-size:11px;fill:var(--muted)' }, noteRight));
+    }
+    benchSvg.appendChild(el('line', { x1: 16, y1: 30, x2: 764, y2: 30, stroke: 'var(--line)' }));
+
+    // Legend
+    let lx = 16;
+    series.forEach((s) => {
+      benchSvg.appendChild(el('rect', { x: lx, y: 40, width: 10, height: 10, rx: 2, fill: s.color }));
+      benchSvg.appendChild(el('text', { x: lx + 15, y: 49, style: 'font-size:11.5px;fill:var(--ink-2)' }, s.name));
+      lx += 15 + s.name.length * 7.8 + 18;
+    });
+
+    const L = 148, R = 64, topY = 66, botY = 338;
+    const plotW = 780 - L - R;
+    const ticks = [0, 0.25, 0.5, 0.75, 1.0].map((f) => Math.round(maxVal * f));
+    ticks.forEach((tv) => {
+      const tx = L + (tv / maxVal) * plotW;
+      benchSvg.appendChild(el('line', {
+        x1: tx, x2: tx, y1: topY, y2: botY,
+        stroke: tv === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': tv === 0 ? '' : '3 3'
+      }));
+      benchSvg.appendChild(el('text', {
+        x: tx, y: botY + 16, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10.5px;fill:var(--muted)'
+      }, `${tv}${unit}`));
+    });
+
+    const gH = (botY - topY) / groups.length;
+    const barGap = 2.5;
+    const barH = Math.min(13, (gH - 14 - (series.length - 1) * barGap) / series.length);
+
+    groups.forEach((g, gi) => {
+      const gy = topY + gi * gH;
+      if (gi > 0) {
+        benchSvg.appendChild(el('line', { x1: 16, x2: 764, y1: gy, y2: gy, stroke: 'var(--line)', opacity: '0.6' }));
+      }
+      benchSvg.appendChild(el('text', {
+        x: 16, y: gy + gH / 2 - (g.sub ? 3 : -4),
+        style: 'font-size:12.5px;font-weight:600;fill:var(--ink)'
+      }, g.label));
+      if (g.sub) {
+        benchSvg.appendChild(el('text', {
+          x: 16, y: gy + gH / 2 + 13,
+          style: 'font-size:10.8px;fill:var(--muted)'
+        }, g.sub));
+      }
+
+      const blockH = series.length * barH + (series.length - 1) * barGap;
+      const startY = gy + (gH - blockH) / 2;
+      series.forEach((s, si) => {
+        const val = g.vals[si];
+        const by = startY + si * (barH + barGap);
+        if (val === null) {
+          benchSvg.appendChild(el('text', {
+            x: L + 6, y: by + barH - 1.5, class: 'm',
+            style: 'font-size:10px;fill:var(--muted)'
+          }, '未测'));
+          return;
+        }
+        const bw = Math.max(1.5, (val / maxVal) * plotW);
+        benchSvg.appendChild(el('rect', {
+          x: L, y: by, width: bw, height: barH, rx: 2,
+          fill: s.color
+        }));
+        const extra = g.tags && g.tags[si] ? ` ${g.tags[si]}` : '';
+        benchSvg.appendChild(el('text', {
+          x: L + bw + 6, y: by + barH - 1.5, class: 'm',
+          style: `font-size:10.5px;font-weight:${s.bold ? '600' : '400'};fill:${s.bold ? s.color : 'var(--ink-2)'}`
+        }, `${val.toFixed(1)}${unit}${extra}`));
+      });
+    });
+  }
+
+  function drawEfficiencyView() {
+    benchSvg.innerHTML = '';
+    // Left half: Inference Token Efficiency (Table 5)
+    benchSvg.appendChild(el('text', { x: 16, y: 22, class: 't', style: 'font-size:13px' }, 'A. 单局推理 Token 与交互步数 (Table 5)'));
+    benchSvg.appendChild(el('line', { x1: 16, y1: 30, x2: 374, y2: 30, stroke: 'var(--line)' }));
+
+    const models = [
+      { name: 'Neso-4B', sub: '25 步 · 200 tok/步', traj: 21564, step: 200, col: 'var(--c1)', hi: true },
+      { name: 'Neso-27B', sub: '42 步 · 450 tok/步', traj: 42001, step: 450, col: 'var(--c2)', hi: true },
+      { name: 'GPT-6 Astra', sub: '35 步 · 266 tok/步', traj: 49087, step: 266, col: 'var(--c3)', hi: false },
+      { name: 'DeepSeek-V4.1', sub: '51 步 · 2,254 tok/步', traj: 114940, step: 2254, col: 'var(--c5)', hi: false }
+    ];
+    const maxTraj = 120000, lx = 118, lw = 186;
+    models.forEach((m, i) => {
+      const y = 56 + i * 62;
+      benchSvg.appendChild(el('text', {
+        x: 16, y: y + 12,
+        style: `font-size:12px;font-weight:${m.hi ? '600' : '500'};fill:var(--ink)`
+      }, m.name));
+      benchSvg.appendChild(el('text', {
+        x: 16, y: y + 27, class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, m.sub));
+
+      const bw = Math.max(2, (m.traj / maxTraj) * lw);
+      benchSvg.appendChild(el('rect', {
+        x: lx, y: y + 3, width: bw, height: 18, rx: 3, fill: m.col
+      }));
+      benchSvg.appendChild(el('text', {
+        x: lx + bw + 6, y: y + 16, class: 'm',
+        style: `font-size:10.8px;font-weight:${m.hi ? '600' : '400'};fill:${m.hi ? m.col : 'var(--ink-2)'}`
+      }, `${(m.traj / 1000).toFixed(1)}k`));
+    });
+
+    benchSvg.appendChild(el('rect', {
+      x: 16, y: 304, width: 356, height: 46, rx: 5,
+      fill: 'var(--bg)', stroke: 'var(--line)'
+    }));
+    benchSvg.appendChild(el('text', { x: 26, y: 323, style: 'font-size:11.5px;font-weight:600;fill:var(--c1)' },
+      'Neso-4B 较 Neso-27B 省 48.7% 总 Token（21,564 vs. 42,001）'));
+    benchSvg.appendChild(el('text', { x: 26, y: 340, style: 'font-size:11px;fill:var(--muted)' },
+      '步均生成减半（200 vs 450）且完成步数从 42 步缩减至 25 步'));
+
+    // Center divider
+    benchSvg.appendChild(el('line', { x1: 392, x2: 392, y1: 12, y2: 352, stroke: 'var(--line)' }));
+
+    // Right half: Training Efficiency Curve vs GPU Hours (Figure 8 Left)
+    benchSvg.appendChild(el('text', { x: 410, y: 22, class: 't', style: 'font-size:13px' }, 'B. 训练成功率 vs H100 等效卡时 (Fig. 8)'));
+    benchSvg.appendChild(el('line', { x1: 410, y1: 30, x2: 766, y2: 30, stroke: 'var(--line)' }));
+
+    const rx0 = 446, rx1 = 754, ry0 = 58, ry1 = 274;
+    const Xh = (h) => rx0 + (h / 1060) * (rx1 - rx0);
+    const Ys = (sr) => ry1 - (sr / 60) * (ry1 - ry0);
+
+    [0, 20, 40, 60].forEach((sr) => {
+      const y = Ys(sr);
+      benchSvg.appendChild(el('line', {
+        x1: rx0, x2: rx1, y1: y, y2: y,
+        stroke: sr === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': sr === 0 ? '' : '3 3'
+      }));
+      benchSvg.appendChild(el('text', {
+        x: rx0 - 6, y: y + 4, 'text-anchor': 'end', class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, `${sr}%`));
+    });
+    [0, 250, 500, 750, 1000].forEach((h) => {
+      const x = Xh(h);
+      benchSvg.appendChild(el('text', {
+        x, y: ry1 + 15, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, `${h}h`));
+    });
+
+    // Stage transition lines at ~527h and ~643h
+    [527, 643].forEach((sh) => {
+      benchSvg.appendChild(el('line', {
+        x1: Xh(sh), x2: Xh(sh), y1: ry0, y2: ry1,
+        stroke: 'var(--line-2)', 'stroke-dasharray': '4 3'
+      }));
+    });
+    benchSvg.appendChild(el('text', { x: Xh(260), y: ry0 + 12, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--muted)' }, 'Stage 1'));
+    benchSvg.appendChild(el('text', { x: Xh(585), y: ry0 + 12, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--muted)' }, 'S2'));
+    benchSvg.appendChild(el('text', { x: Xh(850), y: ry0 + 12, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--muted)' }, 'Stage 3'));
+
+    const drawCurve = (pts, col, w, dash = '') => {
+      const d = 'M' + pts.map((p) => `${Xh(p[0]).toFixed(1)},${Ys(p[1]).toFixed(1)}`).join(' L');
+      benchSvg.appendChild(el('path', {
+        d, fill: 'none', stroke: col, 'stroke-width': w,
+        'stroke-dasharray': dash, 'stroke-linejoin': 'round'
+      }));
+    };
+    drawCurve(FIG8_CURVES.grpo, 'var(--bad)', '1.8', '4 3');
+    drawCurve(FIG8_CURVES.dapo, 'var(--c3)', '2.0', '6 3');
+    drawCurve(FIG8_CURVES.neso, 'var(--c1)', '2.5');
+
+    // Legend + DAPO callout
+    benchSvg.appendChild(el('text', {
+      x: Xh(813) - 6, y: Ys(12.2) - 6, 'text-anchor': 'end', class: 'm',
+      style: 'font-size:10px;fill:var(--c3)'
+    }, 'DAPO 空采 813h 才首次跳升'));
+
+    [
+      ['Neso-RL (~50% 训练批 / 70.6% 评测)', 'var(--c1)', 410, 314],
+      ['DAPO 动态采样 (12.2%)', 'var(--c3)', 410, 334],
+      ['GRPO 稀疏 0/1 (6.0%)', 'var(--bad)', 592, 334]
+    ].forEach(([lbl, col, x, y]) => {
+      benchSvg.appendChild(el('rect', { x, y: y - 8, width: 10, height: 10, rx: 2, fill: col }));
+      benchSvg.appendChild(el('text', { x: x + 14, y, style: 'font-size:11px;fill:var(--ink-2)' }, lbl));
+    });
+  }
+
+  function renderBench() {
+    if (curBenchView === 'spatial') {
+      drawGroupedBars({
+        title: 'LIBERO-Spatial 域内与扰动鲁棒性对比（原文 Table 1，成功率 %）',
+        noteRight: '仅在 Spatial 训练 · PRO 为强扰动',
+        maxVal: 100,
+        unit: '%',
+        series: [
+          { name: 'Neso-4B', color: 'var(--c1)', bold: true },
+          { name: 'Neso-27B', color: 'var(--c2)', bold: true },
+          { name: 'π0.5 (专家 VLA)', color: 'var(--c4)', bold: false },
+          { name: 'Fast-WAM', color: 'var(--c5)', bold: false },
+          { name: 'GPT-6 Astra', color: 'var(--c3)', bold: false }
+        ],
+        groups: [
+          {
+            label: 'Spatial Origin', sub: '标准测试集 (ID)',
+            vals: [71.6, 70.6, 98.2, 96.6, 82.6],
+            tags: ['(4B 反超!)', '(基座 0.2%)', '', '', '']
+          },
+          {
+            label: 'Spatial Plus', sub: '多维组合扰动',
+            vals: [63.6, 67.8, 89.4, 71.3, 79.4],
+            tags: ['(−8.0)', '(仅 −2.8)', '(−8.8)', '(−25.3)', '']
+          },
+          {
+            label: 'Spatial PRO', sub: '反事实与重度扰动',
+            vals: [59.2, 68.2, 68.0, 46.7, 93.6],
+            tags: ['(−12.4)', '(仅 −2.4，超 π0.5!)', '(骤降 −30.2)', '(骤降 −49.9)', '']
+          }
+        ]
+      });
+      benchRead.innerHTML =
+        `<span>Neso-4B (Origin)：<b>71.6% (+1.0 vs 27B)</b></span>` +
+        `<span>Neso-27B (Origin → PRO)：<b>70.6% → 68.2% (−2.4 pp)</b></span>` +
+        `<span>π0.5 (Origin → PRO)：<b>98.2% → 68.0% (−30.2 pp)</b></span>` +
+        `<span>基座 Qwen3.8-27B / 3.5-4B：<b>0.2% / 0.0%</b></span>`;
+    } else if (curBenchView === 'ood') {
+      drawGroupedBars({
+        title: '分布外新物体、新布局与场景关系推理泛化（原文 Table 1，零样本 SR %）',
+        noteRight: 'Fast-WAM 在 Enhance L1–L3 全为 0.0%',
+        maxVal: 100,
+        unit: '%',
+        series: [
+          { name: 'Neso-4B', color: 'var(--c1)', bold: true },
+          { name: 'Neso-27B', color: 'var(--c2)', bold: true },
+          { name: 'DeepSeek-V4.1', color: 'var(--c5)', bold: false },
+          { name: 'π0.5 (专家 VLA)', color: 'var(--c4)', bold: false },
+          { name: 'GPT-6 Astra', color: 'var(--c3)', bold: false }
+        ],
+        groups: [
+          {
+            label: 'Enhance Level 1', sub: '未见餐具与目标盘',
+            vals: [60.0, 64.0, 48.0, 28.0, 80.0]
+          },
+          {
+            label: 'Enhance Level 2', sub: '重排布局与杂物干扰',
+            vals: [68.0, 64.0, 48.0, 32.0, 92.0],
+            tags: ['(4B 最高!)', '', '', '', '']
+          },
+          {
+            label: 'Enhance Level 3', sub: '关系与几何约束推理',
+            vals: [20.0, 36.0, 12.0, 4.0, 84.0],
+            tags: ['', '(开源第 1)', '', '(VLA 坍塌)', '']
+          },
+          {
+            label: 'Goal Origin', sub: '跨任务目标迁移',
+            vals: [26.6, 30.4, 22.0, 97.8, 80.2],
+            tags: ['', '(PRO 仍保 24.4%)', '', '(含 Goal 示教)', '']
+          }
+        ]
+      });
+      benchRead.innerHTML =
+        `<span>Enhance L1/L2/L3 (Neso-27B)：<b>64.0% / 64.0% / 36.0%</b></span>` +
+        `<span>Enhance L1/L2/L3 (Neso-4B)：<b>60.0% / 68.0% / 20.0%</b></span>` +
+        `<span>Enhance L1/L2/L3 (π0.5)：<b>28.0% / 32.0% / 4.0%</b></span>` +
+        `<span>Goal Origin/Plus/PRO (27B)：<b>30.4% / 26.5% / 24.4%</b></span>`;
+    } else if (curBenchView === 'transfer') {
+      drawGroupedBars({
+        title: '单臂训练 → 双臂跨仿真器（RoboDojo）与双臂真机（OpenArm）零样本迁移',
+        noteRight: 'Table 2, 3 · π0.5 与 Fast-WAM 在双臂为 0%',
+        maxVal: 100,
+        unit: '%',
+        series: [
+          { name: 'Neso-27B', color: 'var(--c1)', bold: true },
+          { name: 'Neso-4B', color: 'var(--c2)', bold: false },
+          { name: 'Qwen3.8-27B 基座', color: 'var(--bad)', bold: false },
+          { name: 'DeepSeek-V4.1', color: 'var(--c5)', bold: false },
+          { name: 'GPT-6 Astra', color: 'var(--c3)', bold: false }
+        ],
+        groups: [
+          {
+            label: 'RoboDojo Pick-up', sub: '双臂 ARX-X5 通用拾取',
+            vals: [60.0, 8.7, 26.7, 30.0, 84.0],
+            tags: ['(+Depth 达 100%!)', '', '', '', '']
+          },
+          {
+            label: 'RoboDojo 3 项均值', sub: 'Eq / Pick-up / Bowls',
+            vals: [25.1, 2.9, 8.9, 10.0, 62.0],
+            tags: ['(Solve Eq 11.3%)', '(跨本体受限)', '', '', '']
+          },
+          {
+            label: 'OpenArm 真机叠碗', sub: 'Bowl Stacking 实测',
+            vals: [50.0, null, 0.0, 0.0, 40.0],
+            tags: ['(5/10，超 Astra!)', '', '(0/5)', '(0/5)', '(2/5)']
+          },
+          {
+            label: 'OpenArm 4 项总计', sub: '双臂真机 40 次盲测',
+            vals: [30.0, null, 0.0, 5.0, 50.0],
+            tags: ['(12/40 · 进度 38.8%)', '', '(0/20)', '(1/20)', '(10/20 · 进度 55%)']
+          }
+        ]
+      });
+      benchRead.innerHTML =
+        `<span>RoboDojo 均值 (27B vs 4B)：<b>25.1% vs 2.9%</b></span>` +
+        `<span>RoboDojo +Depth 插件 (27B)：<b>均值 31.7% · Pick-up 100%</b></span>` +
+        `<span>OpenArm 真机总成功率：<b>12/40 (30.0%) · 进度 38.8%</b></span>` +
+        `<span>真机叠碗 (27B vs GPT-6 Astra)：<b>50.0% (5/10) vs 40.0% (2/5)</b></span>`;
+    } else {
+      drawEfficiencyView();
+      benchRead.innerHTML =
+        `<span>RL 训练总预算：<b>~1,000 H100 等效 GPU-h (32×H20, 132 批)</b></span>` +
+        `<span>Neso-4B 推理开销：<b>200 tok/步 · 25 步 · 21,564 tok/局 (−48.7%)</b></span>` +
+        `<span>Neso-27B 推理开销：<b>450 tok/步 · 42 步 · 42,001 tok/局</b></span>`;
+    }
+  }
+
+  V4U.seg(document.getElementById('bench-view-seg'), (v) => {
+    curBenchView = v;
+    renderBench();
+  });
+  V4U.onTheme(renderBench);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../pyrua-coder/"><span>较新</span>PyRUA-Coder 1.0</a><a class="nx" href="../fast-rua/"><span>较早</span>Fast-RUA</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

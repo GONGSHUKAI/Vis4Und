@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Harness for Robotics · 十五篇精读</title>
+<meta name="description" content="Harness for Robotics 专题：总体设计、上下文架构、持久状态与记忆、结构化执行、评估与反馈五类，共 15 篇论文的中文精读索引与横向对照。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#F1EFEA; --surface:#FBFAF7; --ink:#1D1B18; --ink-2:#47433D; --muted:#706A61;
+  --rule:#D8D3CA; --rule-2:#C2BBAF; --accent:#7A4A1C; --accent-soft:#EFE1D0; --se:#2E6A88; --se-soft:#D8E7EF; --ef:#A2541E; --ef-soft:#F5E1D2; --cx:#3B7537; --cx-soft:#DDEBD8; --me:#7A4790; --me-soft:#ECDFF2; --ov:#3E4C63; --ov-soft:#E0E5EE; --warn:#9A3A2A;
+  --f-disp:"Schibsted Grotesk","Noto Sans SC",system-ui,sans-serif;
+  --f-body:"Noto Sans SC",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#141311; --surface:#1C1A17; --ink:#ECE8E1; --ink-2:#C2BCB2; --muted:#958E84;
+    --rule:#302D28; --rule-2:#423E37; --accent:#E0A46C; --accent-soft:#3A2919; --se:#79B6D4; --se-soft:#17303C; --ef:#EE9A60; --ef-soft:#3C2416; --cx:#8DC487; --cx-soft:#1D2E1B; --me:#C59CDA; --me-soft:#2D2035; --ov:#A9B8D0; --ov-soft:#222A36; --warn:#EE8C78;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#141311; --surface:#1C1A17; --ink:#ECE8E1; --ink-2:#C2BCB2; --muted:#958E84;
+  --rule:#302D28; --rule-2:#423E37; --accent:#E0A46C; --accent-soft:#3A2919; --se:#79B6D4; --se-soft:#17303C; --ef:#EE9A60; --ef-soft:#3C2416; --cx:#8DC487; --cx-soft:#1D2E1B; --me:#C59CDA; --me-soft:#2D2035; --ov:#A9B8D0; --ov-soft:#222A36; --warn:#EE8C78;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 var(--f-body);-webkit-font-smoothing:antialiased}
+img{max-width:100%}
+[hidden]{display:none!important}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+.wrap{max-width:1080px;margin:0 auto;padding-inline:16px}
+@media (min-width:720px){.wrap{padding-inline:32px}}
+header.top{padding-block:56px 36px;border-bottom:1px solid var(--rule)}
+.eyebrow{font:500 12px/1.4 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font:700 clamp(34px,5.4vw,56px)/1.12 var(--f-disp);letter-spacing:-.01em;margin:12px 0 18px;text-wrap:balance}
+.lede{max-width:44em;color:var(--ink-2);margin:0 0 14px;font-size:17px}
+section{padding-block:44px}
+section+section{border-top:1px solid var(--rule)}
+h2{font:700 24px/1.3 var(--f-disp);margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 24px;font-size:14.5px}
+.tag-interp{display:inline-block;font:500 11px/1.6 var(--f-mono);letter-spacing:.06em;color:var(--warn);border:1px solid currentColor;border-radius:3px;padding:0 6px;margin-left:8px;vertical-align:2px}
+/* categories */
+.cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.cats{grid-template-columns:1fr}}
+.cat{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:20px 22px}
+.cat.se{border-top:4px solid var(--se)} .cat.ef{border-top:4px solid var(--ef)} .cat.cx{border-top:4px solid var(--cx)} .cat.me{border-top:4px solid var(--me)} .cat.ov{border-top:4px solid var(--ov)}
+.cat.wide{grid-column:1/-1}
+.cat .no{font:500 12px var(--f-mono);color:var(--muted)}
+.cat h3{font:700 20px/1.3 var(--f-disp);margin:4px 0 8px}
+.cat p{margin:0 0 12px;color:var(--ink-2);font-size:15px}
+.cat ul{margin:0;padding-left:18px;font-size:14.5px;color:var(--ink-2)}
+.cat li{margin-bottom:6px}
+.cat li a{font-weight:600}
+/* map */
+.map{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:14px}
+.map svg{display:block;width:100%;height:auto;min-width:640px}
+.map-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.map text{font-family:var(--f-body);font-size:12.5px;fill:var(--ink-2)}
+.map .m{font-family:var(--f-mono);font-size:11px;fill:var(--muted)}
+.map .n{font-family:var(--f-disp);font-weight:700;font-size:14px;fill:var(--ink)}
+/* timeline */
+.tl{list-style:none;margin:0;padding:0 0 0 28px;position:relative}
+.tl::before{content:"";position:absolute;left:6px;top:22px;bottom:22px;width:2px;background:linear-gradient(180deg,var(--rule-2),var(--accent))}
+.tl li{position:relative;display:grid;grid-template-columns:150px 200px minmax(0,1fr);gap:2px 24px;padding:16px 0;border-top:1px solid var(--rule)}
+.tl li:first-child{border-top:0}
+.tl li::before{content:"";position:absolute;left:-28px;top:22px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--accent)}
+.tl li.cx::before{border-color:var(--cx)} .tl li.me::before{border-color:var(--me)} .tl li.se::before{border-color:var(--se)} .tl li.ef::before{border-color:var(--ef)} .tl li.ov::before{border-color:var(--ov)}
+.tl .d{font:500 12.5px/1.6 var(--f-mono);color:var(--muted);padding-top:2px}
+.tl .n{font:700 18px/1.3 var(--f-disp)}
+.tl .n a{color:var(--ink);text-decoration:none}
+.tl .n a:hover{color:var(--accent);text-decoration:underline}
+.tl .route{font:500 11.5px/1.5 var(--f-mono);letter-spacing:.03em;margin-top:2px}
+.route.cx{color:var(--cx)} .route.me{color:var(--me)} .route.se{color:var(--se)} .route.ef{color:var(--ef)} .route.ov{color:var(--ov)}
+.tl .role{font-weight:700;color:var(--ink);font-size:15px;line-height:1.5;margin:0 0 2px}
+.tl p{margin:0;color:var(--ink-2);font-size:14.5px;line-height:1.7}
+@media (max-width:760px){.tl li{grid-template-columns:1fr;gap:2px}}
+/* lanes: where (1)(2) plug into the policy */
+.lane-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
+.lane{display:grid;grid-template-columns:118px repeat(5,minmax(0,1fr));min-width:960px}
+.lane>div{border-bottom:1px solid var(--rule);padding:10px 8px;position:relative}
+.lane .hd{background:var(--bg);font:700 13.5px/1.35 var(--f-disp);color:var(--ink);padding:12px 10px}
+.lane .hd small{display:block;font:400 11px/1.5 var(--f-mono);color:var(--muted);margin-top:2px}
+.lane .hd:not(:first-child):not(:last-child)::after{content:"→";position:absolute;right:-7px;top:12px;color:var(--rule-2);font:400 14px var(--f-mono);z-index:1}
+.lane .grp{grid-column:1/-1;font:600 12.5px/1.4 var(--f-mono);letter-spacing:.03em;padding:9px 10px;background:var(--bg)}
+.lane .grp.cx{color:var(--cx)} .lane .grp.me{color:var(--me)}
+.lane .rl{font:700 15px/1.3 var(--f-disp);padding-left:12px;border-left:4px solid var(--cx)}
+.lane .rl,.lane .hd:first-child{position:sticky;left:0;z-index:2;background:var(--surface)}
+.lane .hd:first-child{background:var(--bg)}
+.lane .grp{position:sticky;left:0}
+.lane .rl.me{border-left-color:var(--me)}
+.lane .rl a{color:var(--ink);text-decoration:none}
+.lane .rl a:hover{color:var(--accent);text-decoration:underline}
+.lane .rl small{display:block;font:400 11px/1.5 var(--f-mono);color:var(--muted);margin-top:4px}
+.lane .e::before{content:"";position:absolute;left:10px;right:10px;top:50%;border-top:1px dashed var(--rule-2)}
+.lane .k{display:block;font-size:13px;line-height:1.55;color:var(--ink);padding:7px 9px;border-radius:4px;background:var(--cx-soft);border:1px solid color-mix(in srgb,var(--cx) 40%,transparent)}
+.lane .k.me{background:var(--me-soft);border-color:color-mix(in srgb,var(--me) 40%,transparent)}
+.lane .k.quiet{background:transparent;border-style:dashed;color:var(--ink-2)}
+.lane-note{margin:14px 0 0;color:var(--ink-2);font-size:14.5px;max-width:52em}
+.lane.l6{grid-template-columns:112px repeat(6,minmax(0,1fr));min-width:1000px}
+.lane.l6 .hd:not(:first-child):not(:last-child)::after{content:none}
+.lane .grp.ov{color:var(--ov)} .lane .grp.se{color:var(--se)}
+.lane .rl.ov{border-left-color:var(--ov)} .lane .rl.se{border-left-color:var(--se)}
+.lane .k.ov{background:var(--ov-soft);border-color:color-mix(in srgb,var(--ov) 40%,transparent)}
+/* entries */
+.entry{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 32px;padding-block:30px;border-top:1px solid var(--rule)}
+.entry:first-child,.grp-h+.entry{border-top:0;padding-top:12px}
+.meta{font:400 13px/1.7 var(--f-mono);color:var(--muted)}
+.meta b{display:block;font:500 13px/1.5 var(--f-mono);color:var(--ink-2);margin-bottom:4px}
+.meta a{color:var(--muted)}
+.meta .cl{display:inline-block;margin-top:6px;font-size:11.5px;border-radius:3px;padding:0 6px}
+.meta .cl.se{background:var(--se-soft);color:var(--se)} .meta .cl.ef{background:var(--ef-soft);color:var(--ef)} .meta .cl.cx{background:var(--cx-soft);color:var(--cx)} .meta .cl.me{background:var(--me-soft);color:var(--me)} .meta .cl.ov{background:var(--ov-soft);color:var(--ov)}
+.entry h4{font:700 26px/1.2 var(--f-disp);margin:0}
+.entry h4 a{color:var(--ink);text-decoration:none}
+.entry h4 a:hover{color:var(--accent)}
+.grp-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font:700 19px/1.35 var(--f-disp);margin:36px 0 2px;padding-top:14px;border-top:2px solid var(--rule-2)}
+.grp-h:first-child{margin-top:8px}
+.grp-h.cx{border-top-color:var(--cx)} .grp-h.me{border-top-color:var(--me)} .grp-h.se{border-top-color:var(--se)} .grp-h.ef{border-top-color:var(--ef)} .grp-h.ov{border-top-color:var(--ov)}
+.grp-h small{font:500 12.5px var(--f-mono);color:var(--muted)}
+.orig{margin:4px 0 16px;color:var(--muted);font-size:14px;line-height:1.55}
+dl.facts{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:8px 14px;margin:0}
+dl.facts dt{font:500 13px/1.85 var(--f-body);color:var(--muted);letter-spacing:.04em}
+dl.facts dd{margin:0;color:var(--ink-2);max-width:46em}
+dl.facts dd.doubt{color:var(--ink)}
+.num{font-family:var(--f-mono);font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.go{display:inline-flex;align-items:center;gap:8px;margin-top:18px;font:600 15px/1 var(--f-body);color:var(--accent);text-decoration:none;border:1px solid var(--accent);border-radius:4px;padding:10px 14px}
+.go:hover{background:var(--accent-soft)}
+@media (max-width:760px){.entry{grid-template-columns:1fr}.meta b{display:inline;margin-right:10px}}
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:4px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:1000px;font-size:14px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--rule)}
+tr:last-child th,tr:last-child td{border-bottom:0}
+thead th{font:700 15px/1.3 var(--f-disp);color:var(--ink);background:var(--bg)}
+thead th a{color:inherit;text-decoration:none}
+thead th a:hover{color:var(--accent);text-decoration:underline}
+thead th small{display:block;font:500 11.5px var(--f-mono);margin-top:3px}
+thead th small.se{color:var(--se)} thead th small.ef{color:var(--ef)} thead th small.cx{color:var(--cx)} thead th small.me{color:var(--me)} thead th small.ov{color:var(--ov)}
+tbody th{font:500 13px/1.65 var(--f-body);color:var(--muted);white-space:nowrap;width:8.5em}
+td{color:var(--ink-2)}
+footer{padding-block:28px 56px;border-top:1px solid var(--rule);color:var(--muted);font-size:13.5px;line-height:1.75}
+footer p{margin:0 0 8px;max-width:60em}
+.tbl.wide table{min-width:1500px;table-layout:fixed}
+.tbl.wide thead th:first-child{width:7.5em}
+</style>
+<!-- vap:nav-style -->
+<style>
+.vapnav{box-sizing:border-box;width:100%;border-bottom:1px solid color-mix(in srgb,currentColor 13%,transparent);color:inherit}
+.vapnav-in{box-sizing:border-box;max-width:960px;margin:0 auto;min-height:52px;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;font:400 14px/1.4 "Inter","Noto Sans SC",system-ui,-apple-system,"PingFang SC",sans-serif;letter-spacing:0}
+.vapnav a{color:inherit;text-decoration:none;opacity:.72}
+.vapnav a:hover,.vapnav a:focus-visible{opacity:1}
+.vapnav a.vapnav-brand{opacity:1;font-weight:500;display:inline-flex;align-items:center;gap:7px}
+.vapnav a[aria-current="page"]{opacity:1;font-weight:500}
+.vapnav-crumb,.vapnav-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.vapnav-sep{opacity:.35}
+</style>
+<!-- /vap:nav-style -->
+</head>
+<body>
+<!-- vap:nav -->
+<div class="vapnav" role="navigation" aria-label="站点导航"><div class="vapnav-in"><span class="vapnav-crumb"><a class="vapnav-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="vapnav-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a><span class="vapnav-sep" aria-hidden="true">/</span><a aria-current="page" href="./">Harness for Robotics</a></span><span class="vapnav-links"><a href="../../#papers">论文</a><a href="../../#fundamentals">基础知识</a></span></div></div>
+<!-- /vap:nav -->
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">Harness for Robotics · 15 papers</div>
+  <h1>Harness for Robotics</h1>
+  <p class="lede">Harness 指包在模型外面（或模型内部）的那层执行框架：每一步让模型看到什么、跨步记住什么、任务怎么拆、拆完以什么接口交给下一层、执行时用什么信号判断对错、判断之后改什么。本专题按这个视角读机器人基础模型的论文。</p>
+  <p class="lede">本页按五类收录 15 篇：<strong>（1）总体设计</strong>（ASPIRE、PyRUA-Lean）、<strong>（2）上下文架构</strong>（ActiveVLA、TIC-VLA、RA-VLA）、<strong>（3）持久状态与记忆</strong>（MemoryVLA、OptimusVLA、SOMA、HiMe）、<strong>（4）结构化执行</strong>（ACoT-VLA、MotorMind）、<strong>（5）评估与反馈</strong>（TT-VLA、τ₀-WM、RoboTTT、τ₀-VLA）。每篇有单独的精读页，下面是五类的定义、各篇的位置、索引和横向对照。</p>
+</header>
+
+<section id="cats" aria-labelledby="h-cats">
+  <h2 id="h-cats">五类 harness</h2>
+  <p class="sub">分类按专题定义，每篇归入一类，归类取它们的主要贡献。有几篇跨类：SOMA 的记忆要靠一次主动扫描才建得起来，和（2）的「看哪里」耦合；OptimusVLA 的全局记忆其实是跨回合的轨迹检索，机制上接近 RA-VLA；τ₀-VLA 与 MotorMind 都带执行记忆，也沾（3）；RoboTTT 的快权重本身就是跨步的状态，测试时的更新信号是自监督的，显式评价只出现在训练时，同样贴着（3）。</p>
+  <div class="cats">
+    <div class="cat ov wide">
+      <div class="no">（1）</div>
+      <h3>总体设计 Overall Design</h3>
+      <p>把整套 harness 当作一个系统来设计：智能体用什么接口驱动机器人、观测和执行结果怎样回到模型、经验怎样沉淀复用。这一类论文不只改其中一环，（2）–（5）的几个问题在同一个循环里一起回答，比较的对象也是另一套完整的 harness。</p>
+      <ul>
+        <li><a href="../../papers/aspire/">ASPIRE</a>：跨任务的经验沉淀。按任务写机器人程序，执行引擎记录逐原语的多模态 trace，调试加进化搜索修程序；复现过的修复写进技能库，后面的任务当上下文读。</li>
+        <li><a href="../../papers/pyrua-lean/">PyRUA-Lean</a>：回合内的交互接口。机器人暴露成一个 Python 对象，模型每次写一段代码组合原语（VLA 也是原语），自己决定回传哪些图像和状态；同一规划器、同一套原语下和工具调用对比。</li>
+      </ul>
+    </div>
+    <div class="cat cx">
+      <div class="no">（2）</div>
+      <h3>上下文架构 Context Architecture</h3>
+      <p>设计模型每次决策时看到什么、以什么形式看到，包括检索、视觉选择、时序对齐等。</p>
+      <ul>
+        <li><a href="../../papers/activevla/">ActiveVLA</a>：视觉选择。在已重建的点云上挑虚拟视点、放大，决定 VLM 看哪几张图。</li>
+        <li><a href="../../papers/tic-vla/">TIC-VLA</a>：时序对齐。慢 VLM 的结果带着「多旧了、期间走了多远」交给快控制器。</li>
+        <li><a href="../../papers/ra-vla/">RA-VLA</a>：检索。按动作阶段从新任务示范里取片段，喂进动作头。</li>
+      </ul>
+    </div>
+    <div class="cat me">
+      <div class="no">（3）</div>
+      <h3>持久状态与记忆 Persistent State / Memory</h3>
+      <p>在多步任务中持续保存任务状态、空间状态和执行历史，使当前动作不只依赖于当前 observation。</p>
+      <ul>
+        <li><a href="../../papers/memoryvla/">MemoryVLA</a>：执行历史。VLM 与动作头之间按时间累积的特征记忆库。</li>
+        <li><a href="../../papers/optimusvla/">OptimusVLA</a>：执行历史与跨回合先验。检索来的轨迹和已执行的动作块都接在去噪起点上。</li>
+        <li><a href="../../papers/soma/">SOMA</a>：空间状态。视野外的物体写成带 3D 框的物体 token。</li>
+        <li><a href="../../papers/hime/">HiMe</a>：任务状态。策略之外的图文记忆和子任务计划表，由大模型增改删。</li>
+      </ul>
+    </div>
+    <div class="cat se">
+      <div class="no">（4）</div>
+      <h3>结构化执行 Structured Execution</h3>
+      <p>把复杂任务组织为「推理 → 意图/子任务 → 动作」的分层受控执行流程，通过明确的中间接口连接高层决策与低层控制。</p>
+      <ul>
+        <li><a href="../../papers/acot-vla/">ACoT-VLA</a>：接口在模型内部，是一段动作空间里的粗参考轨迹。</li>
+        <li><a href="../../papers/motormind/">MotorMind</a>：接口全在模型外部，是带成功判据的子目标和带数值的中层动作 JSON。</li>
+      </ul>
+    </div>
+    <div class="cat ef">
+      <div class="no">（5）</div>
+      <h3>评估与反馈 Evaluation &amp; Feedback</h3>
+      <p>在执行前或执行后引入显式评价信号，根据结果修正计划、更新状态或适应策略，形成闭环。</p>
+      <ul>
+        <li><a href="../../papers/tt-vla/">TT-VLA</a>：执行后，用进度估计的差分做奖励，在回合内更新策略参数。</li>
+        <li><a href="../../papers/tau0-wm/">τ₀-WM</a>：执行前，在动作块层面。策略先给出 4 个候选，用重去噪一致性筛选；不可靠时由同一视频主干的模拟器想象每个候选的未来并打进度分，再朝最好的未来重新生成。</li>
+        <li><a href="../../papers/robottt/">RoboTTT</a>：执行后，每一步的观测和动作都写进动作头的快权重；训练时用人的纠正（DAgger Distillation）教它怎样根据失败调整。</li>
+        <li><a href="../../papers/tau0-vla/">τ₀-VLA</a>：执行前，用世界模型想象候选子任务的后果、价值模型打分，再提交。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="overall" aria-labelledby="h-overall">
+  <h2 id="h-overall">（1）两篇怎样把一整套 harness 一起定<span class="tag-interp">解读</span></h2>
+  <p class="sub">列是 harness 的几个问题，后四列分别对应（2）–（5）类各自只改的那一环。最后一行是（4）类的 MotorMind，同样让大模型直接驱动机器人、不训练策略，放在这里作参照。按各篇精读页整理，表格可左右滑动。</p>
+  <div class="lane-scroll"><div class="lane l6" role="table" aria-label="总体设计类两篇论文在各个问题上的选择">
+      <div class="hd"><small>论文 · 运行方式</small></div>
+      <div class="hd">怎样驱动机器人<small>接口</small></div>
+      <div class="hd">每次看到什么<small>对应（2）上下文</small></div>
+      <div class="hd">跨步记住什么<small>对应（3）记忆</small></div>
+      <div class="hd">执行怎么组织<small>对应（4）结构化执行</small></div>
+      <div class="hd">用什么信号修正<small>对应（5）评估与反馈</small></div>
+      <div class="hd">大模型的钱花在哪<small>成本</small></div>
+      <div class="grp ov">（1）Overall Design</div>
+      <div class="rl ov"><a href="../../papers/aspire/">ASPIRE</a><small>开发期调试 · 评测时一份程序</small></div>
+      <div><span class="k ov">Python 机器人程序（code-as-policy），一套 API 横跨 LIBERO-Pro、Robosuite、BEHAVIOR-1K；真机经 MCP 工具接入</span></div>
+      <div><span class="k ov">逐原语轨迹：调用、输入输出、返回状态、前后关键帧与叠加图，智能体自己挑着读，不给完整视频</span></div>
+      <div><span class="k ov">跨任务、跨本体的技能库（失败特征、何时用、修复策略、代码草图），检索后当上下文；actor 之间不传聊天记录</span></div>
+      <div><span class="k ov">Coordinator 排课程、派 actor；verifier 复现后才收技能；最后低分任务用完整技能库重跑</span></div>
+      <div><span class="k ov">调试种子上的任务成功率；陷入局部时进化搜索，每轮 K 个候选、参考历史前 3 名</span></div>
+      <div><span class="k ov">开发期：不开进化搜索每任务 $10.8–32.1、约 130–200 次仿真 rollout；LIBERO-Pro / Robosuite 评测时不调大模型</span></div>
+      <div class="rl ov"><a href="../../papers/pyrua-lean/">PyRUA-Lean</a><small>每回合在线 · 无跨回合记忆</small></div>
+      <div><span class="k ov">机器人是一个 Python 对象 <code>robo</code>，每次 LLM 调用写一个 cell；原语与工具调用基线是同一份实现（π0.5、LingBot-VLA、RLDX-1 也是原语）</span></div>
+      <div><span class="k ov">只有 cell 里 print 的内容和 <code>robo.show</code> 点名的图，cell 结束时一起交回；工具调用基线每次运动后自动回传三张图</span></div>
+      <div><span class="k ov">回合内的 Python 命名空间（变量、辅助函数）；跨回合记忆刻意关闭，只比接口</span></div>
+      <div><span class="k ov">cell 内串原语、条件分支、局部重试；cell 之间由 LLM 重规划</span></div>
+      <div><span class="k ov">原语返回的实测值和异常 traceback；对比实验里还能读基准的成功标志（RoboDojo 一节不给）</span></div>
+      <div><span class="k ov">每个回合都付：两边都成功的回合平均 8.7 次调用、276k 输入 token、$0.74；RoboDojo 每回合约 $2.4、12.7 分钟</span></div>
+      <div class="grp se">参照 · （4）Structured Execution</div>
+      <div class="rl se"><a href="../../papers/motormind/">MotorMind</a><small>每回合在线 · 零样本</small></div>
+      <div><span class="k quiet">VLM 直接输出带毫米、角度的中层动作 JSON，确定性控制器执行</span></div>
+      <div><span class="k quiet">按角色分：Executor 看当前图像、实测状态和最近几轮；Monitor 看新观测</span></div>
+      <div><span class="k quiet">Memory Manager 后台写便条，只在回合内</span></div>
+      <div><span class="k quiet">Planner → Executor → 控制器，Monitor 并行、只能喊停</span></div>
+      <div><span class="k quiet">Verifier 结合实测状态判定，重试或重规划</span></div>
+      <div><span class="k quiet">每回合在线，约 223 s；调用次数和费用未报告</span></div>
+  </div></div>
+  <p class="lane-note">两篇都用代码当接口，都让模型自己挑要看的观测，差别在大模型什么时候在环。ASPIRE 把它放在开发期：每个任务调试出一份程序，经验写进技能库，部署时只跑程序（BEHAVIOR-1K 和真机魔方仍要大模型在环）。PyRUA-Lean 让它留在每个回合里，整篇在压这一笔开销，经验不跨回合。（2）–（5）类各篇大多改策略内部的一环，这两篇改的是策略外面的整个循环，策略本身（VLA 或几何原语）不动。</p>
+</section>
+
+<section id="lanes" aria-labelledby="h-lanes">
+  <h2 id="h-lanes">（2）（3）七篇接在策略的哪里<span class="tag-interp">解读</span></h2>
+  <p class="sub">每行一篇，每列是一次决策从观测到动作经过的一段；有色块的格子是这篇改动的地方，虚线表示原样经过，虚线框表示这一段的运行方式变了、内容没变。按各篇精读页整理，表格可左右滑动。</p>
+  <div class="lane-scroll"><div class="lane" role="table" aria-label="七篇论文改动策略的位置">
+      <div class="hd"><small>论文 · 状态跨度</small></div>
+      <div class="hd">观测怎么来<small>相机 / 点云 / 视角</small></div>
+      <div class="hd">VLM 输入<small>图像与语言</small></div>
+      <div class="hd">VLM 与动作头之间<small>特征、记忆、检索</small></div>
+      <div class="hd">动作头<small>条件、去噪起点</small></div>
+      <div class="hd">策略之外<small>外部模块与库</small></div>
+      <div class="grp cx">（2）Context Architecture</div>
+      <div class="rl cx"><a href="../../papers/activevla/">ActiveVLA</a><small>单个关键帧 · 不存状态</small></div>
+      <div><span class="k">标定 RGB-D 拼成点云；在点云上重渲染 3 个虚拟视点，最佳视点再放大 4 倍（物理相机不动）</span></div>
+      <div><span class="k">精阶段 VLM 只看选出的虚拟视图；粗阶段先在正交投影上找关键点 p<sub>f</sub></span></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k">选视角、放大都是无参数的几何模块</span></div>
+      <div class="rl cx"><a href="../../papers/tic-vla/">TIC-VLA</a><small>只留最近一次推理</small></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k quiet">VLM 后台异步运行，仿真约 0.5 Hz</span></div>
+      <div><span class="k">最近一次推理的 KV cache + 这段语义有多旧（Δt）+ 期间自身位移（Δp）</span></div>
+      <div><span class="k">10 Hz 动作专家每层交叉注意力读当前帧和上面三样；训练时注入 Δt ~ U(0,10) s</span></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="rl cx"><a href="../../papers/ra-vla/">RA-VLA</a><small>跨回合的静态示范库</small></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k">检索器读 LLM 之前的图文 token，按动作阶段取 top-K 示范片段</span></div>
+      <div><span class="k">DiT 8 个交叉注意力层每层拼 1 段检索特征；去噪起点换成检索动作均值；margin 损失逼它读</span></div>
+      <div><span class="k">新任务的 3–4 条示范切成片段，冻结 VLM 离线预编码</span></div>
+      <div class="grp me">（3）Persistent State / Memory</div>
+      <div class="rl me"><a href="../../papers/memoryvla/">MemoryVLA</a><small>回合内累积 · 容量封顶</small></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k me">感知（256 token / 步）与认知（1 token / 步）记忆库：cross-attention 检索、门控融合、写回；满了合并相邻最相似的一对</span></div>
+      <div><span class="k me">DiT 动作头读融合后的 token</span></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="rl me"><a href="../../papers/optimusvla/">OptimusVLA</a><small>跨回合轨迹库 + 回合内动作历史</small></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k me">去噪起点 = 检索轨迹块的均值与方差 + Mamba 读已执行动作块给出的偏置；相似度决定噪声尺度和步数</span></div>
+      <div><span class="k me">离线轨迹库（FAISS 检索，每回合一次）</span></div>
+      <div class="rl me"><a href="../../papers/soma/">SOMA</a><small>回合内持续刷新 · 不删除</small></div>
+      <div><span class="k me">目标不可见时，头部相机按固定轨迹扫一圈</span></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k me">物体记忆 token（DINOv3 外观 + VGGT 3D 框），VL token 交叉注意力读出；门控 EMA 刷新</span></div>
+      <div><span class="k me">读出结果作为 DiT 的额外全局上下文</span></div>
+      <div><span class="k me">YOLO-World / DINOv3 / VGGT 冻结感知栈</span></div>
+      <div class="rl me"><a href="../../papers/hime/">HiMe</a><small>回合内 · 子任务级更新</small></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k me">π0.5 的指令换成计划表里当前那一句子目标</span></div>
+      <div class="e" aria-label="不改动"></div>
+      <div class="e" aria-label="不改动"></div>
+      <div><span class="k me">Sentry（Qwen3-VL-8B）看最近 8 帧判子任务是否完成；判完成才唤醒 Planner（GPT-4o）增改删图文记忆与计划表</span></div>
+  </div></div>
+  <p class="lane-note">最密的是「VLM 与动作头之间」和「动作头」两列：七篇里有五篇不改 VLM 看到的输入，新信息直接进动作头的条件或去噪起点。只有 ActiveVLA 改 VLM 看到的图像，只有 HiMe 改 VLM 收到的指令。（4）类的 <a href="../../papers/acot-vla/">ACoT-VLA</a> 也是这个位置：它的参考轨迹和隐式先验都从 VLM 的 KV 里取，再由动作头读。</p>
+</section>
+
+<section id="map" aria-labelledby="h-map">
+  <h2 id="h-map">（4）（5）六篇在两条轴上的位置<span class="tag-interp">解读</span></h2>
+  <p class="sub">横轴：中间接口离电机指令有多近；纵轴：评价信号作用在执行之前还是之后。位置是我们的归纳，不是论文的说法。窄屏下可左右滑动。</p>
+  <div class="map"><div class="map-scroll">
+    <svg viewBox="0 0 900 380" role="img" aria-label="六篇论文在接口粒度与评价时机两条轴上的位置">
+      <line x1="140" y1="330" x2="880" y2="330" stroke="var(--rule-2)"/>
+      <line x1="140" y1="30" x2="140" y2="330" stroke="var(--rule-2)"/>
+      <text class="m" x="140" y="352">语言子任务</text>
+      <text class="m" x="430" y="352" text-anchor="middle">参数化中层动作</text>
+      <text class="m" x="720" y="352" text-anchor="middle">动作空间轨迹</text>
+      <text class="m" x="880" y="352" text-anchor="end">直接改参数</text>
+      <text class="m" x="510" y="374" text-anchor="middle">中间接口 / 反馈作用的位置 → 越来越靠近电机指令</text>
+      <text class="m" x="130" y="64" text-anchor="end">执行前</text>
+      <text class="m" x="130" y="180" text-anchor="end">执行中</text>
+      <text class="m" x="130" y="296" text-anchor="end">执行后</text>
+      <text class="m" x="130" y="324" text-anchor="end">无显式评价</text>
+      <line x1="140" y1="312" x2="880" y2="312" stroke="var(--rule)" stroke-dasharray="3 4"/>
+      <g>
+        <rect x="170" y="40" width="210" height="58" rx="8" fill="var(--ef-soft)" stroke="var(--ef)"/>
+        <text class="n" x="184" y="62">τ₀-VLA</text>
+        <text x="184" y="84">想象候选子任务的后果再提交</text>
+      </g>
+      <g>
+        <rect x="610" y="40" width="250" height="76" rx="8" fill="var(--ef-soft)" stroke="var(--ef)"/>
+        <text class="n" x="624" y="62">τ₀-WM</text>
+        <text x="624" y="84">候选动作块先做一致性筛选</text>
+        <text x="624" y="104">不可靠时想象未来、打进度分</text>
+      </g>
+      <g>
+        <rect x="330" y="140" width="230" height="96" rx="8" fill="var(--se-soft)" stroke="var(--se)"/>
+        <text class="n" x="344" y="162">MotorMind</text>
+        <text x="344" y="184">Monitor 执行中喊停</text>
+        <text x="344" y="204">Verifier 执行后判定</text>
+        <text x="344" y="224">重试 / 重规划</text>
+      </g>
+      <g>
+        <rect x="620" y="282" width="210" height="46" rx="8" fill="var(--se-soft)" stroke="var(--se)"/>
+        <text class="n" x="634" y="302">ACoT-VLA</text>
+        <text x="634" y="320">15 点粗轨迹，不评价</text>
+      </g>
+      <g>
+        <rect x="660" y="140" width="210" height="76" rx="8" fill="var(--ef-soft)" stroke="var(--ef)"/>
+        <text class="n" x="674" y="162">RoboTTT</text>
+        <text x="674" y="184">每步观测写进快权重（自监督）</text>
+        <text x="674" y="204">纠正方式在训练时学好</text>
+      </g>
+      <g>
+        <rect x="690" y="226" width="180" height="58" rx="8" fill="var(--ef-soft)" stroke="var(--ef)"/>
+        <text class="n" x="704" y="248">TT-VLA</text>
+        <text x="704" y="270">每步进度差 → LoRA 梯度</text>
+      </g>
+    </svg>
+  </div></div>
+</section>
+
+<section id="line" aria-labelledby="h-line">
+  <h2 id="h-line">按时间排<span class="tag-interp">解读</span></h2>
+  <p class="sub">按 arXiv 首版时间排序，同月按编号。圆点颜色对应五类。</p>
+  <ol class="tl">
+    <li class="me"><div class="d">2025-08 · 2508.19236</div><div><div class="n"><a href="../../papers/memoryvla/">MemoryVLA</a></div><div class="route me">（3）记忆 · 执行历史</div></div><div><p class="role">记忆是 VLM 与动作头之间的特征库</p><p>每步存 256 个感知 token 和 1 个认知 token，检索后门控融合；库满合并相邻最相似的两条。</p></div></li>
+    <li class="ef"><div class="d">2026-01 · 2601.06748</div><div><div class="n"><a href="../../papers/tt-vla/">TT-VLA</a></div><div class="route ef">（5）评估与反馈 · 执行后</div></div><div><p class="role">评价信号变成梯度</p><p>VLAC 进度差分做奖励，无价值 PPO 每 8 步更新 LoRA，每回合重置。</p></div></li>
+    <li class="cx"><div class="d">2026-01 · 2601.08325</div><div><div class="n"><a href="../../papers/activevla/">ActiveVLA</a></div><div class="route cx">（2）上下文 · 视觉选择</div></div><div><p class="role">上下文是「从哪个视点看」</p><p>在已重建的点云上挑 3 个虚拟视点并放大 4 倍，精阶段 VLM 只看这些图。</p></div></li>
+    <li class="se"><div class="d">2026-01 · 2601.11404</div><div><div class="n"><a href="../../papers/acot-vla/">ACoT-VLA</a></div><div class="route se">（4）结构化执行 · 模型内部</div></div><div><p class="role">中间接口是动作草稿</p><p>EAR 先去噪出一段 15 点粗轨迹，IAR 抽隐式先验，动作头读两者再生成。</p></div></li>
+    <li class="cx"><div class="d">2026-02 · 2602.02459</div><div><div class="n"><a href="../../papers/tic-vla/">TIC-VLA</a></div><div class="route cx">（2）上下文 · 时序对齐</div></div><div><p class="role">上下文带上时间戳</p><p>动作专家读慢 VLM 上一次推理的 KV，外加这段语义有多旧（Δt）、期间走了多远（Δp）。</p></div></li>
+    <li class="me"><div class="d">2026-02 · 2602.20200</div><div><div class="n"><a href="../../papers/optimusvla/">OptimusVLA</a></div><div class="route me">（3）记忆 · 先验与动作历史</div></div><div><p class="role">记忆接在去噪起点上</p><p>检索同类示范轨迹代替高斯噪声，Mamba 读已执行的动作块再加偏置，步数随相似度变。</p></div></li>
+    <li class="me"><div class="d">2026-05 · 2605.22283</div><div><div class="n"><a href="../../papers/soma/">SOMA</a></div><div class="route me">（3）记忆 · 空间状态</div></div><div><p class="role">记忆是一张物体地图</p><p>头部相机扫一圈，把视野外的物体写成带 3D 框的 token，操作中门控刷新。</p></div></li>
+    <li class="ef"><div class="d">2026-05 · 2606.01027</div><div><div class="n"><a href="../../papers/tau0-wm/">τ₀-WM</a></div><div class="route ef">（5）评估与反馈 · 执行前 · 动作块</div></div><div><p class="role">策略和评价器出自同一个视频模型</p><p>VAM 出动作，ACVS 给候选动作想象多视角未来与逐帧进度分；按需调用，选中的未来再作为条件重新生成动作。</p></div></li>
+    <li class="ov"><div class="d">2026-06 · 2607.00272</div><div><div class="n"><a href="../../papers/aspire/">ASPIRE</a></div><div class="route ov">（1）总体设计 · 经验沉淀</div></div><div><p class="role">大模型只在开发期花钱，交出一份程序</p><p>编码智能体读逐原语轨迹调试机器人程序，修不动时进化搜索；修复经另一个智能体复现才写进跨任务技能库。</p></div></li>
+    <li class="me"><div class="d">2026-07 · 2607.03449</div><div><div class="n"><a href="../../papers/hime/">HiMe</a></div><div class="route me">（3）记忆 · 任务状态</div></div><div><p class="role">记忆放在策略外面，用语言管理</p><p>GPT-4o 只在子任务交接时增改删图文记忆，π0.5 只拿到一句子目标。</p></div></li>
+    <li class="ef"><div class="d">2026-07 · 2607.15275</div><div><div class="n"><a href="../../papers/robottt/">RoboTTT</a></div><div class="route ef">（5）评估与反馈 · 写进快权重</div></div><div><p class="role">执行历史压进权重，部署时也在学</p><p>动作头每层加 TTT 层，上下文扩到 8K 步；DAgger Distillation 让它学会根据自己的失败纠正。</p></div></li>
+    <li class="ef"><div class="d">2026-08 · 2608.16885</div><div><div class="n"><a href="../../papers/tau0-vla/">τ₀-VLA</a></div><div class="route ef">（5）评估与反馈 · 执行前</div></div><div><p class="role">评价发生在承诺之前</p><p>带执行记忆的高层；不确定时做世界模型引导的子任务束搜索。</p></div></li>
+    <li class="cx"><div class="d">2026-08 · 2608.25585</div><div><div class="n"><a href="../../papers/ra-vla/">RA-VLA</a></div><div class="route cx">（2）上下文 · 检索</div></div><div><p class="role">上下文是检索来的示范片段</p><p>按动作阶段检索新任务示范，动作头每层读一段，margin 损失逼它真的读。</p></div></li>
+    <li class="se"><div class="d">2026-09 · 2609.38078</div><div><div class="n"><a href="../../papers/motormind/">MotorMind</a></div><div class="route se">（4）结构化执行 · 模型外部</div></div><div><p class="role">整个 harness 不训练</p><p>冻结通用 VLM 分饰五个角色，输出参数化中层动作，监控异步并行。</p></div></li>
+    <li class="ov"><div class="d">2026-10 · 2610.01939</div><div><div class="n"><a href="../../papers/pyrua-lean/">PyRUA-Lean</a></div><div class="route ov">（1）总体设计 · 交互接口</div></div><div><p class="role">交互单位从「一次工具调用」换成「一段代码」</p><p>同一规划器、同一套原语，cell 里串原语、就地检查重试，只交回点名要的图和打印；省下的主要是 LLM 调用次数。</p></div></li>
+  </ol>
+</section>
+
+<section id="papers" aria-labelledby="h-papers">
+  <h2 id="h-papers">十五篇</h2>
+  <p class="sub">每篇给出做法、主要结果和最大的疑点。数字取自各论文 arXiv 源码里的 tex 表格或矢量图的文字层。</p>
+  <div class="entries">
+    <h3 class="grp-h ov">（1）总体设计 Overall Design<small>2 篇</small></h3>
+    <article class="entry">
+      <div class="meta"><b>2026-06</b><a href="https://arxiv.org/abs/2607.00272" target="_blank" rel="noopener">arXiv 2607.00272</a><br>NVIDIA GEAR、UMich、UIUC、UC Berkeley、CMU<br><span class="cl ov">总体设计</span></div>
+      <div>
+        <h4><a href="../../papers/aspire/">ASPIRE</a></h4>
+        <p class="orig">Agentic /Skills Discovery for Robotics</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>Coordinator 按课程给每个任务派一个编码智能体（Claude Code / Codex）。它在 15 个调试种子上反复「写 Python 机器人程序 → 执行 → 读逐原语轨迹（调用、返回值、前后关键帧）→ 修复」，陷入局部时用进化搜索每轮提 K 个候选程序。另起一个 verifier 只凭技能描述把源任务重新做成，这条修复才进技能库，后面的任务当上下文读。LIBERO-Pro 和 Robosuite 上每个任务交出一份程序，在 held-out 种子上跑一次，评测时不调大模型。</dd>
+          <dt>结果</dt><dd>Claude Opus 4.6 时 LIBERO-Pro 三套件、两种扰动平均 <span class="num">72%</span>（CaP-Agent0 <span class="num">18%</span>，π0.5 <span class="num">13%</span>），Robosuite 7 个任务 <span class="num">81%</span>（<span class="num">68%</span>），BEHAVIOR-1K 两个任务都是 <span class="num">88%</span>；LIBERO-90 攒的技能库零样本用到 LIBERO-Pro Long <span class="num">30.5%</span>（<span class="num">3.8%</span>）。换 Opus 5.5 后 80 个任务 <span class="num">99.2%</span>。消融：无执行引擎 <span class="num">14%</span> → 加引擎 <span class="num">62%</span> → 加进化搜索 <span class="num">72%</span>。</dd>
+          <dt>疑点</dt><dd class="doubt">主结果协议不对等：ASPIRE 先在同一个扰动任务的调试种子上反复执行、改程序再评测，VLA 没见过扰动任务，CaP-Agent0 每个种子临场生成。「加执行引擎」一级同时加了多轮执行、轨迹和技能库，轨迹粒度本身没单独测。同一模型、同一任务，不同运行可以从 0% 到 100%，各表都是单次运行。</dd>
+        </dl>
+        <a class="go" href="../../papers/aspire/">读 ASPIRE 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-10</b><a href="https://arxiv.org/abs/2610.01939" target="_blank" rel="noopener">arXiv 2610.01939</a><br>北大、NUS、NVIDIA、Impossible Research<br><span class="cl ov">总体设计</span></div>
+      <div>
+        <h4><a href="../../papers/pyrua-lean/">PyRUA-Lean</a></h4>
+        <p class="orig">Fewer Tokens, Better Action: GPT-6 Astra Robot Agents with 14% Higher Success Rate but 65% Fewer Tokens</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>Harness VLA（文中称 RPent）的原语原样保留，改由一个 <code>robo</code> 对象暴露；GPT-6 Astra 只通过 <code>python(code)</code> 写 cell，在 cell 里串原语（冻结的 π0.5、LingBot-VLA、RLDX-1 也是原语）、检查结果、就地重试，变量在回合内保留，只有 print 的内容和点名要的图回到上下文。没有跨回合记忆。v2 另加两部分：RoboDojo 上作者手写几何原语、不用 VLA 的版本；在 45 个 LIBERO-PRO 实例上用 GRPO 训练的 Qwen3.5-4B 规划器。</dd>
+          <dt>结果</dt><dd>700 个仿真实例成功率 <span class="num">63.1%</span> → <span class="num">71.7%</span>，四组基准各高 <span class="num">+5.0</span>~<span class="num">+11.0</span> 个点，代码独做成 96 个、工具调用独做成 36 个。两边都成功时每回合 LLM 调用 <span class="num">17.0</span> → <span class="num">8.7</span> 次，输入 token <span class="num">788k</span> → <span class="num">276k</span>，费用 <span class="num">$1.63</span> → <span class="num">$0.74</span>。RoboDojo 平均 SR <span class="num">51.6%</span>（榜首 <span class="num">32.3%</span>）；4B 规划器在未见实例上 <span class="num">18.8%</span> → <span class="num">44.1%</span>（Qwen3.5-27B <span class="num">29.2%</span>）。</dd>
+          <dt>疑点</dt><dd class="doubt">对比部分两个智能体都能读基准的成功标志，代码的重试和运行时截停都靠它，绝对成功率建立在真实部署里没有的判定器上。省 65% 只在两边都成功的实例上算，LIBERO-PRO 占大头；算上失败回合，RoboCasa365 atomic 两边费用持平（<span class="num">$0.94</span> 对 <span class="num">$0.96</span>）。没有时延数字；每个实例两边各跑一次。</dd>
+        </dl>
+        <a class="go" href="../../papers/pyrua-lean/">读 PyRUA-Lean 精读 →</a>
+      </div>
+    </article>
+    <h3 class="grp-h cx">（2）上下文架构 Context Architecture<small>3 篇</small></h3>
+    <article class="entry">
+      <div class="meta"><b>2026-01</b><a href="https://arxiv.org/abs/2601.08325" target="_blank" rel="noopener">arXiv 2601.08325</a><br>复旦、上海创智学院、南洋理工<br><span class="cl cx">上下文架构</span></div>
+      <div>
+        <h4><a href="../../papers/activevla/">ActiveVLA</a></h4>
+        <p class="orig">Injecting Active Perception into Vision-Language-Action Models for Precise 3D Robotic Manipulation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>沿用 BridgeVLA（PaliGemma）的「2D 热图 → 3D」框架做两遍：粗阶段在三张正交投影上找关键 3D 点 p<sub>f</sub>；再在以 p<sub>f</sub> 为球心的测地球面上，按可见性、距离、多样性的 Z 分数挑 3 个虚拟视点，对最佳视点把视场角缩小 4 倍再渲染一张，精阶段只看这些图。选视角和放大都没有可学习参数，物理相机不动。</dd>
+          <dt>结果</dt><dd>RLBench 18 任务平均 <span class="num">91.8</span>（BridgeVLA <span class="num">88.2</span>），COLOSSEUM <span class="num">65.9</span>（<span class="num">64.0</span>），GemBench <span class="num">51.3</span>（<span class="num">50.0</span>）。消融里两个模块合计 <span class="num">+2.3</span>~<span class="num">+4.2</span> 个点，推理时间约翻倍（RLBench <span class="num">0.26</span> → <span class="num">0.53</span> s）。</dd>
+          <dt>疑点</dt><dd class="doubt">按正文公式，候选都在同一球面上，距离项和多样性项对每个候选都是常数，排序只剩二值的可见性。只选 1 个主动视图（<span class="num">82.2</span>）反而低于固定视图（<span class="num">87.6</span>）。真机平台、COLOSSEUM 分项、真机总成功率在正文和附录里各有两套说法。</dd>
+        </dl>
+        <a class="go" href="../../papers/activevla/">读 ActiveVLA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-02</b><a href="https://arxiv.org/abs/2602.02459" target="_blank" rel="noopener">arXiv 2602.02459</a><br>UCLA<br><span class="cl cx">上下文架构</span></div>
+      <div>
+        <h4><a href="../../papers/tic-vla/">TIC-VLA</a></h4>
+        <p class="orig">A Think-in-Control Vision-Language-Action Model for Robot Navigation in Dynamic Environments</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>慢 VLM（InternVL3-1B，看 t−Δt 时刻往前 9 s 的 4 帧，生成推理文本和 3 个航点）在后台异步运行；10 Hz 的 6 层交叉注意力动作专家读当前帧、速度、VLM 最后一层 KV cache，外加延迟 Δt 和这段时间的自身位移 Δp。三阶段训练：VLM SFT → 动作专家模仿学习，人为注入 Δt ~ U(0,10) s → 仿真里 PPO，VLM 真异步运行。</dd>
+          <dt>结果</dt><dd>DynaNav 85 条 SR <span class="num">55.29</span>（最强语言导航基线 MobileVLA <span class="num">32.94</span>，点目标的 NavDP <span class="num">54.12</span>）。同样的 KV 接口，不建模延迟 <span class="num">30.59</span>、建模后 <span class="num">47.06</span>（均未做 RL）。Unitree Go2 真机 4 个任务各 5 次，<span class="num">0.75</span>–<span class="num">0.85</span>。</dd>
+          <dt>疑点</dt><dd class="doubt">模仿学习时的 KV 由 GPT-5 标注的推理文本算出（标注时看过未来画面），部署时换成 VLM 自己生成的文本。「有效延迟」前后两处定义不同。85 条测试只跑一个种子，和 NavDP 只差 1 条。</dd>
+        </dl>
+        <a class="go" href="../../papers/tic-vla/">读 TIC-VLA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-08</b><a href="https://arxiv.org/abs/2608.25585" target="_blank" rel="noopener">arXiv 2608.25585</a><br>POSTECH<br><span class="cl cx">上下文架构</span></div>
+      <div>
+        <h4><a href="../../papers/ra-vla/">RA-VLA</a></h4>
+        <p class="orig">Retrieval-Augmented VLA for Test-Time Adaptation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>GR00T N1.5 外挂检索：新任务的 3–4 条示范切成片段（某一时刻的观测 + 其后 16 步动作），由冻结 VLM 离线预编码。检索器用 DTW 对齐的动作序列定义正样本做对比学习，按「动作阶段」而不是画面相似度取片段；动作头 8 个交叉注意力层每层拼一段检索特征，去噪起点换成检索动作的均值，再用 margin 损失逼动作头读检索结果。新任务不更新权重。</dd>
+          <dt>结果</dt><dd>LIBERO 留出套件平均 <span class="num">0.3845</span>（RICL<sub>R</sub> <span class="num">0.2085</span>、RAEA <span class="num">0.1235</span>，都换上了本文的检索器）；UR5e 4 任务留一法 <span class="num">0.5625</span>（<span class="num">0.3542</span>）。K = 8 时单个动作块 <span class="num">0.055</span> s，RAEA <span class="num">0.157</span> s。</dd>
+          <dt>疑点</dt><dd class="doubt">LIBERO-Goal 上去掉 margin 损失只剩 <span class="num">0.098</span>、换回现成检索器只剩 <span class="num">0.102</span>，都回到 RAEA（<span class="num">0.104</span>）的水平。去噪起点这一项没有消融。附录「10<sup>7</sup> 个键检索 0.18 ms」按显存带宽算不通。UR5e 合并后 27/48 对 17/48，Fisher 检验 p ≈ 0.065。</dd>
+        </dl>
+        <a class="go" href="../../papers/ra-vla/">读 RA-VLA 精读 →</a>
+      </div>
+    </article>
+    <h3 class="grp-h me">（3）持久状态与记忆 Persistent State / Memory<small>4 篇</small></h3>
+    <article class="entry">
+      <div class="meta"><b>2025-08</b><a href="https://arxiv.org/abs/2508.19236" target="_blank" rel="noopener">arXiv 2508.19236</a><br>清华、Dexmal、旷视等<br><span class="cl me">持久状态与记忆</span></div>
+      <div>
+        <h4><a href="../../papers/memoryvla/">MemoryVLA</a></h4>
+        <p class="orig">Perceptual-Cognitive Memory in Vision-Language-Action Models for Robotic Manipulation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>CogACT 骨架（7B Prismatic VLM + 约 300M DiT 动作头）中间插一个感知-认知记忆库：每步存 256 个感知 token 和 1 个认知 token（LLaMA 在 EOS 处的隐状态），当前 token 作 query 对记忆做 cross-attention 检索，经 sigmoid 门与当前 token 融合后送动作头并写回。每条流最多 L 条（16 或 256），满了合并相邻最相似的一对。输入只有单帧第三人称 RGB。</dd>
+          <dt>结果</dt><dd>SimplerEnv-Bridge <span class="num">71.9</span>（复测的 CogACT-Large <span class="num">57.3</span>），Fractal <span class="num">72.7</span>（<span class="num">68.1</span>），LIBERO <span class="num">96.5</span>（<span class="num">93.2</span>），Mikasa-Robo <span class="num">41.2</span>；真机时序任务 <span class="num">83</span>（CogACT <span class="num">57</span>）。RTX 4090 单次推理 <span class="num">0.194</span> s，基线 <span class="num">0.187</span> s。</dd>
+          <dt>疑点</dt><dd class="doubt">没有「同一套训练、只去掉记忆」的对照。仿真报的是在测试基准上最好的那个验证步，基线是单个发布权重。正文说 Mikasa 上「每个任务都最好」，表里有两个任务不是。</dd>
+        </dl>
+        <a class="go" href="../../papers/memoryvla/">读 MemoryVLA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-02</b><a href="https://arxiv.org/abs/2602.20200" target="_blank" rel="noopener">arXiv 2602.20200</a><br>哈工大（深圳）、鹏城实验室、华为诺亚等<br><span class="cl me">持久状态与记忆</span></div>
+      <div>
+        <h4><a href="../../papers/optimusvla/">OptimusVLA</a></h4>
+        <p class="orig">Global Prior Meets Local Consistency: Dual-Memory Augmented Vision-Language-Action Model for Efficient Robotic Manipulation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>冻结的 π0.5 外挂两块记忆，都接在 flow 的去噪起点上。GPM 按 VLM 前缀检索训练集里的同类轨迹，按任务进度各切一个动作块，矩匹配成对角高斯来代替 𝒩(0, I)，相似度同时决定噪声尺度和去噪步数；LCM 用 Mamba 读本回合已执行的动作块，输出一个偏置加到起点上。VLM 输入和动作头条件都不变。</dd>
+          <dt>结果</dt><dd>LIBERO 平均 <span class="num">98.6</span>（π0.5 <span class="num">96.9</span>），LIBERO-Long <span class="num">96.4</span>（<span class="num">92.4</span>）；CALVIN Avg. Len <span class="num">4.45</span>（π0.5† <span class="num">4.26</span>）；RoboTwin 2.0 Hard 主表 8 任务 <span class="num">38%</span>（<span class="num">29%</span>）。NFE <span class="num">3.2</span> 对 <span class="num">10</span>，LIBERO 单次推理 <span class="num">39</span> ms 对 <span class="num">57</span> ms。</dd>
+          <dt>疑点</dt><dd class="doubt">摘要的「2.9× 推理加速」是真机 NFE 之比，对 π0.5 的实测时间比是 <span class="num">1.46×</span>（LIBERO）和 <span class="num">1.19×</span>（真机）。flow policy 只在高斯起点上训练过，没有「高斯起点直接走 3–4 步」的对照。RoboTwin 全部 16 个任务是 <span class="num">30%</span>。</dd>
+        </dl>
+        <a class="go" href="../../papers/optimusvla/">读 OptimusVLA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-05</b><a href="https://arxiv.org/abs/2605.22283" target="_blank" rel="noopener">arXiv 2605.22283</a><br>港科大（广州）、AI²Robotics、港科大<br><span class="cl me">持久状态与记忆</span></div>
+      <div>
+        <h4><a href="../../papers/soma/">SOMA</a></h4>
+        <p class="orig">Spatial Memory for Out-of-Vision Manipulation in Vision-Language-Action</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>GR00T N1.5 式 VLA 外挂物体级空间记忆：目标不可见时，可动头部按固定轨迹扫一圈，YOLO-World 检测、DINOv3 取外观、VGGT 算 3D 框，每个物体压成一个 384 维 token；操作中用头部画面做 α = g·s 的门控 EMA 刷新，VL token 对全部记忆做交叉注意力，结果作为 DiT 的额外上下文。</dd>
+          <dt>结果</dt><dd>5 个视野外真机抓放任务各 20 回合，各阶段平均成功率 <span class="num">28.3%</span>（按图 4 算，GR00T N1.5 <span class="num">18.3%</span>）。RoboCasa GR1（目标全可见）用全部数据时 <span class="num">49.3</span> 对 <span class="num">45.9</span>。在线推理约 <span class="num">1.58</span> s / 动作块（GR00T N1.5 约 <span class="num">1.30</span> s）。</dd>
+          <dt>疑点</dt><dd class="doubt">表 2 有几个数用「20 回合 × 阶段平均」算不出来。GR1 消融的增益几乎全来自「容器交互」一类。行为指标的定义和正文的解读对不上。记忆条目不带时间戳，被挪走的物体会留下陈旧条目，论文承认但没有实验。</dd>
+        </dl>
+        <a class="go" href="../../papers/soma/">读 SOMA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-07</b><a href="https://arxiv.org/abs/2607.03449" target="_blank" rel="noopener">arXiv 2607.03449</a><br>复旦、上海创智学院、华东师大<br><span class="cl me">持久状态与记忆</span></div>
+      <div>
+        <h4><a href="../../papers/hime/">HiMe</a></h4>
+        <p class="orig">Hierarchical Embodied Memory for Long-Horizon Vision-Language-Action Control</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>三层、三种频率：Executor（π0.5，推理 2 Hz）只看当前画面和一句子目标；Sentry（Qwen3-VL-8B）每 10 个执行步看一眼最近 8 帧，判当前子任务是否完成；判完成才唤醒 Planner（GPT-4o），它用 QUERY / CREATE / UPDATE / DELETE 增改删一个图文键值记忆库，并重写子任务计划表。只有 Executor 需要训练（60 条示范）。</dd>
+          <dt>结果</dt><dd>WidowX-250 三个长程任务（各 20 次），平均任务进度 <span class="num">90</span>；去掉 Sentry <span class="num">68</span>，FIFO 式 Flat Memory <span class="num">65</span>，无记忆 <span class="num">14</span>。每个子任务 Planner 调用 <span class="num">1.4</span>–<span class="num">2.6</span> 次（Flat Memory <span class="num">4.8</span>–<span class="num">6.2</span> 次）。</dd>
+          <dt>疑点</dt><dd class="doubt">「90」是子任务完成比例，不是整任务成功率。Sentry 判完成的召回约 <span class="num">35%</span>，靠一个间隔没写的定时兜底。GPT-4o 单次调用中位 <span class="num">38.59</span> s，比一个子任务的平均执行时长还长，全文没有整任务耗时。换成 Qwen3-VL-30B 后有两条结论与正文相反。</dd>
+        </dl>
+        <a class="go" href="../../papers/hime/">读 HiMe 精读 →</a>
+      </div>
+    </article>
+    <h3 class="grp-h se">（4）结构化执行 Structured Execution<small>2 篇</small></h3>
+    <article class="entry">
+      <div class="meta"><b>2026-01</b><a href="https://arxiv.org/abs/2601.11404" target="_blank" rel="noopener">arXiv 2601.11404</a><br>北航、智元 AgiBot<br><span class="cl se">结构化执行</span></div>
+      <div>
+        <h4><a href="../../papers/acot-vla/">ACoT-VLA</a></h4>
+        <p class="orig">Action Chain-of-Thought for Vision-Language-Action Models</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>π0.5 上加三块：EAR（18 层、约 300M，读 VLM 逐层 KV，用 flow matching 生成步长 2、15 点的参考轨迹）、IAR（每层 1 个 query，在降到 128 维的 KV 上抽隐式先验）、AGP（加噪动作当 query 交叉注意力读两路）。训练时参考轨迹用真值（teacher forcing）。</dd>
+          <dt>结果</dt><dd>LIBERO <span class="num">98.5</span>（π0.5 <span class="num">96.9</span>）；LIBERO-Plus 零样本 <span class="num">86.6</span> vs <span class="num">85.7</span>、微调 <span class="num">88.0</span> vs <span class="num">75.7</span>；真机 4 项平均 <span class="num">66.7%</span> vs <span class="num">61.0%</span>。同参数量同步数下，拆成「EAR + 动作头」比单个大动作头在 LIBERO-Plus 上高约 8 个点。</dd>
+          <dt>疑点</dt><dd class="doubt">大幅增益只在冻结主干的微调设定里，那里的 π0.5 基线比它自己的零样本低 10 个点。消融表用了两套不同的基线数字。真机 Pour Water 12 次试验却出现 22.5%。</dd>
+        </dl>
+        <a class="go" href="../../papers/acot-vla/">读 ACoT-VLA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-09</b><a href="https://arxiv.org/abs/2609.38078" target="_blank" rel="noopener">arXiv 2609.38078</a><br>UIUC<br><span class="cl se">结构化执行</span></div>
+      <div>
+        <h4><a href="../../papers/motormind/">MotorMind</a></h4>
+        <p class="orig">Scaffolding General Vision Language Models for Zero-Shot Robot Manipulation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>冻结的 Qwen3.8-Flash-Next 分饰 Planner、Executor、Monitor、Verifier、Memory（附录共 8 份提示词）。Executor 输出基座坐标系下带毫米/角度的 move / rotate / gripper 批次，确定性控制器执行；Monitor 后台并行、只能喊停；Memory 后台写便条。</dd>
+          <dt>结果</dt><dd>LIBERO-PRO 基础 <span class="num">66.7%</span>、扰动 <span class="num">53.8%</span>（零样本基线最高 <span class="num">13.3%</span> / <span class="num">19.2%</span>）；xArm6 真机放置 <span class="num">95%</span>；换 GPT-6 Sol 到 <span class="num">83.3%</span>。</dd>
+          <dt>疑点</dt><dd class="doubt">每回合约 223 秒，微调 VLA 约 6 秒。「与微调策略相当」只对 OpenVLA-OFT 成立。异步调度没有同步对照；主表与 Figure 5 是两次不同运行。tex 源码中的隐藏作者批注自己指出了后两点。</dd>
+        </dl>
+        <a class="go" href="../../papers/motormind/">读 MotorMind 精读 →</a>
+      </div>
+    </article>
+    <h3 class="grp-h ef">（5）评估与反馈 Evaluation &amp; Feedback<small>4 篇</small></h3>
+    <article class="entry">
+      <div class="meta"><b>2026-01</b><a href="https://arxiv.org/abs/2601.06748" target="_blank" rel="noopener">arXiv 2601.06748</a><br>UMKC、港科大（广州）、Meta AI 等<br><span class="cl ef">评估与反馈</span></div>
+      <div>
+        <h4><a href="../../papers/tt-vla/">TT-VLA</a></h4>
+        <p class="orig">On-the-Fly VLA Adaptation via Test-Time Reinforcement Learning</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>冻结的 VLAC 每步估计任务进度，奖励 r = p<sub>t</sub> − p<sub>t−1</sub>；PPO 去掉价值项和熵项，γ = λ = 0，优势即奖励；每 8 步更新一次 LoRA，每个回合开始重置权重。只适用于离散 token 的 VLA。</dd>
+          <dt>结果</dt><dd>ManiSkill3 上 15 个未见任务、4 个 VLA，维度平均提升 <span class="num">0.8–3.8</span> 个点；Franka 真机 OpenVLA 三类任务 <span class="num">+3.3</span> / <span class="num">+13.3</span> / <span class="num">+13.3</span>（每类 30 次）。更新太频繁（每步）会低于不适配的基座。</dd>
+          <dt>疑点</dt><dd class="doubt">提升大多小于 240 次试验的统计误差，却没有一个负值；主表 3 处数字颠倒、1 处 Δ 算错；超参在测试任务上选；没有延迟数字。</dd>
+        </dl>
+        <a class="go" href="../../papers/tt-vla/">读 TT-VLA 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-05</b><a href="https://arxiv.org/abs/2606.01027" target="_blank" rel="noopener">arXiv 2606.01027</a><br>智元 AGIBOT Finch、上海创智学院<br><span class="cl ef">评估与反馈</span></div>
+      <div>
+        <h4><a href="../../papers/tau0-wm/">τ₀-WM</a></h4>
+        <p class="orig">A Unified Video-Action World Model for Robotic Manipulation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>Wan2.2-TI2V-5B 视频主干开两个口：VAM 加 0.5B 动作 DiT（每层交叉注意力读视频特征），同时去噪未来视频潜变量和 30 步动作块；ACVS 把候选动作按 Cosmos 方式注入时间步嵌入与 AdaLN，生成多视角未来和逐帧进度分（失败子任务段为负）。2.73 万小时真机、UMI、人类视频按监督掩码混训。部署：采 4 个候选，按重去噪一致性分（RCS）挑；最高分低于 γ 时调用 ACVS，取想象进度最高的未来作为条件让 VAM 重新生成（LAR）。</dd>
+          <dt>结果</dt><dd>4 个未进预训练的长程真机任务（三种机器人）平均成功率 <span class="num">0.64</span>（π0.5 <span class="num">0.44</span>，Fast-WAM <span class="num">0.20</span>），进度 <span class="num">0.72</span>。两个抓放任务、单次尝试：无测试时计算 <span class="num">0.43</span>，+RCS <span class="num">0.50</span>，+LAR <span class="num">0.60</span>。加 UMI 与人类视频后零样本 <span class="num">0.14</span> → <span class="num">0.55</span>。</dd>
+          <dt>疑点</dt><dd class="doubt">主结果没写试验次数、也没写是否开了测试时计算；测试时计算只在两个简单任务、每格 20 次上测，RCS 每任务多 1–2 次成功。LAR 里「想象的未来作为条件」怎样输入 VAM、如何训练没有交代；γ、K、ACVS 耗时都未披露。和同团队的 τ₀-VLA 互不引用。</dd>
+        </dl>
+        <a class="go" href="../../papers/tau0-wm/">读 τ₀-WM 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-07</b><a href="https://arxiv.org/abs/2607.15275" target="_blank" rel="noopener">arXiv 2607.15275</a><br>NVIDIA、Stanford、UT Austin<br><span class="cl ef">评估与反馈</span></div>
+      <div>
+        <h4><a href="../../papers/robottt/">RoboTTT</a></h4>
+        <p class="orig">Context Scaling for Robot Policies</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>GR00T N1.7 的 16 层 DiT 动作头每层在注意力后加一个 TTT 层：快模型是两层 MLP，每步用键值重建损失做一次梯度更新，再用更新后的权重输出；注意力只看当前一步，16 个寄存器 token 把视觉语言信息带进 TTT 层。序列动作强制（每个动作块独立采噪声水平）+ 截断反传让上下文扩到 8K 步。DAgger Distillation：整条交互历史都更新快权重，损失只算在人的纠正上。</dd>
+          <dt>结果</dt><dd>YAM 双臂三个装配任务平均完成分 <span class="num">79</span>（GR00T <span class="num">42</span>，GDN <span class="num">56</span>），5 分钟的 Gear Bot 唯一出现完整成功（<span class="num">2/10</span>）；单段人类视频一次模仿 <span class="num">6/10</span>（GDN <span class="num">0/10</span>）；预训练上下文 1K → 8K，平均分 <span class="num">43.9</span> → <span class="num">71.5</span>，GDN 无此趋势。DAgger Distillation 在 Pup Go Car 上 <span class="num">66</span> → <span class="num">89</span>，标准 DAgger 到 <span class="num">73</span>。</dd>
+          <dt>疑点</dt><dd class="doubt">主图 Pup Go Car 的分数已经含 DAgger 训练（序列模型用 DAgger Distillation），只在一张图注里说明，不用 DAgger 时是 <span class="num">66</span> 对 GR00T <span class="num">53</span>。「推理时延不随上下文增长」没有时延数字；动作块长度未披露。扩展曲线每点一次运行，512 步处 GDN 略高。</dd>
+        </dl>
+        <a class="go" href="../../papers/robottt/">读 RoboTTT 精读 →</a>
+      </div>
+    </article>
+    <article class="entry">
+      <div class="meta"><b>2026-08</b><a href="https://arxiv.org/abs/2608.16885" target="_blank" rel="noopener">arXiv 2608.16885</a><br>智元 Agibot Finch、上海创智学院、港中文<br><span class="cl ef">评估与反馈</span></div>
+      <div>
+        <h4><a href="../../papers/tau0-vla/">τ₀-VLA</a></h4>
+        <p class="orig">a Hierarchical Robot Foundation Model with World-Model-Guided Test-Time Computation</p>
+        <dl class="facts">
+          <dt>做法</dt><dd>高层：Qwen3.5-9B 微调的提议模型更新执行记忆并提出子任务；token 置信度低时做束搜索，Step1X-Edit 初始化的世界模型想象子任务完成的画面，五档价值模型打分，反思模型综合提交。低层：Qwen3.5-2B + MoT，40 维统一动作空间，40,115 小时数据。</dd>
+          <dt>结果</dt><dd>四个长程真机任务，分层 + 记忆（不搜索）平均成功率 <span class="num">27.5%</span> → <span class="num">45.0%</span>；开搜索后三项任务 <span class="num">5→7</span>、<span class="num">6→9</span>、<span class="num">5→7</span> / 10；离线子任务准确率书本整理分布外 <span class="num">50.0%</span> → <span class="num">74.0%</span>。</dd>
+          <dt>疑点</dt><dd class="doubt">每格 10 次试验；实际 N、B、D 与搜索耗时未披露；评测协议提到的记忆消融没有结果；两张图里同一个 Plan Once 基线数字不一致；基线怎么微调没说。</dd>
+        </dl>
+        <a class="go" href="../../papers/tau0-vla/">读 τ₀-VLA 精读 →</a>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section id="compare12" aria-labelledby="h-compare12">
+  <h2 id="h-compare12">横向对照 · （2）（3）</h2>
+  <p class="sub">表格可左右滑动。速度各篇的口径不同（每次推理、每个动作块、每次大模型调用），不能横向直接比。细节以各篇精读页为准。</p>
+  <div class="tbl wide">
+    <table>
+      <thead>
+        <tr><th scope="col"></th>
+          <th scope="col"><a href="../../papers/activevla/">ActiveVLA</a><small class="cx">上下文 · 视觉选择</small></th>
+          <th scope="col"><a href="../../papers/tic-vla/">TIC-VLA</a><small class="cx">上下文 · 时序对齐</small></th>
+          <th scope="col"><a href="../../papers/ra-vla/">RA-VLA</a><small class="cx">上下文 · 检索</small></th>
+          <th scope="col"><a href="../../papers/memoryvla/">MemoryVLA</a><small class="me">记忆 · 执行历史</small></th>
+          <th scope="col"><a href="../../papers/optimusvla/">OptimusVLA</a><small class="me">记忆 · 先验与动作历史</small></th>
+          <th scope="col"><a href="../../papers/soma/">SOMA</a><small class="me">记忆 · 空间状态</small></th>
+          <th scope="col"><a href="../../papers/hime/">HiMe</a><small class="me">记忆 · 任务状态</small></th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">改的是什么</th><td>VLM 看到的图像：从哪个虚拟视点看、放大多少</td><td>动作专家拿到的语义是哪一刻的，并附上 Δt、Δp</td><td>动作头额外读到的检索示范片段；去噪起点</td><td>跨步的特征记忆（感知 256 token + 认知 1 token / 步）</td><td>示范轨迹库（跨回合）+ 已执行动作块（回合内）</td><td>物体级空间记忆（外观 + 3D 框，每个物体 1 个 token）</td><td>图文键值记忆库 + 子任务计划表（人可读）</td></tr>
+        <tr><th scope="row">接入位置</th><td>两遍 VLM 之间：粗阶段热图给出 p<sub>f</sub> → 选视点重渲染 → 精阶段输入</td><td>动作专家每层交叉注意力的 K/V</td><td>DiT 动作头 8 个交叉注意力层 + flow 起点</td><td>VLM 之后、DiT 动作头之前</td><td>flow policy 的去噪起点和步数</td><td>VLM 输出与 DiT 之间，读出后注入 DiT</td><td>策略之外，经子目标文本进入 π0.5</td></tr>
+        <tr><th scope="row">状态跨度</th><td>单个关键帧，不存状态</td><td>只保留最近一次推理，完成即覆盖</td><td>跨回合的静态示范库，回合内无状态</td><td>单个回合内累积，容量 L 封顶</td><td>跨回合轨迹库 + 回合内动作历史</td><td>单个回合内，扫描后持续刷新、不删除</td><td>单个回合内，按子任务更新</td></tr>
+        <tr><th scope="row">要训练什么</th><td>微调 VLM（BridgeVLA 预训练权重）；选视角无参数</td><td>三阶段：VLM SFT、动作专家模仿学习、PPO</td><td>检索器 + 动作头；新任务免训练</td><td>端到端微调，只有动作损失</td><td>π0.5 冻结，训 Prior Head 和 LCM（各 1000 步）</td><td>除语言解码器外全部微调；感知栈冻结</td><td>只训 Executor（60 条示范）；Sentry、Planner 零样本</td></tr>
+        <tr><th scope="row">基座</th><td>BridgeVLA（PaliGemma）</td><td>InternVL3-1B + 动作专家</td><td>GR00T N1.5</td><td>CogACT 骨架（7B Prismatic VLM + DiT）</td><td>π0.5</td><td>GR00T N1.5（论文称为真机 baseline，架构一致）</td><td>π0.5 + Qwen3-VL-8B + GPT-4o</td></tr>
+        <tr><th scope="row">速度</th><td>H100 每次推理 0.26 → 0.53 s（RLBench，固定视图 → 完整）</td><td>A6000：动作 32.70 ms，VLM 1681.66 ms</td><td>A100 单个动作块 0.055 s（K = 8）</td><td>RTX 4090 0.194 s（基线 0.187 s）</td><td>LIBERO 39 ms（π0.5 57 ms），NFE 3.2 对 10</td><td>RTX 4090 约 1.58 s / 动作块（GR00T N1.5 约 1.30 s）</td><td>GPT-4o 单次调用中位 38.59 s；整任务耗时未披露</td></tr>
+        <tr><th scope="row">评测</th><td>RLBench、COLOSSEUM、GemBench；真机 4 个遮挡任务（次数未披露）</td><td>DynaNav 85 条（单种子）；Go2 真机 4 任务 × 5 次</td><td>LIBERO 留出套件（每任务 50 次）；UR5e 4 任务 × 12 次</td><td>SimplerEnv、LIBERO、Mikasa-Robo；真机 12 任务</td><td>LIBERO、CALVIN、RoboTwin 2.0；Galaxea R1 Lite 真机</td><td>真机 5 任务 × 20 回合；RoboCasa GR1、SimplerEnv</td><td>WidowX 真机 3 任务 × 20 次</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="compare" aria-labelledby="h-compare">
+  <h2 id="h-compare">横向对照 · （4）（5）</h2>
+  <p class="sub">表格可左右滑动。细节以各篇精读页为准。</p>
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr><th scope="col"></th>
+          <th scope="col"><a href="../../papers/acot-vla/">ACoT-VLA</a><small class="se">结构化执行</small></th>
+          <th scope="col"><a href="../../papers/motormind/">MotorMind</a><small class="se">结构化执行</small></th>
+          <th scope="col"><a href="../../papers/tt-vla/">TT-VLA</a><small class="ef">评估与反馈</small></th>
+          <th scope="col"><a href="../../papers/tau0-wm/">τ₀-WM</a><small class="ef">评估与反馈</small></th>
+          <th scope="col"><a href="../../papers/robottt/">RoboTTT</a><small class="ef">评估与反馈</small></th>
+          <th scope="col"><a href="../../papers/tau0-vla/">τ₀-VLA</a><small class="ef">评估与反馈</small></th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">层次结构</th><td>VLM → 参考轨迹 → 动作头</td><td>Planner → Executor → 控制器；Monitor / Verifier / Memory 旁路</td><td>单层 VLA，外面套在线更新</td><td>策略 VAM + 评价器 ACVS，共用视频主干结构</td><td>单层 VLA，动作头内加跨时间的 TTT 层</td><td>高层（提议 / 世界 / 价值 / 反思）→ 低层 VLA</td></tr>
+        <tr><th scope="row">中间接口</th><td>15 点粗轨迹 + 18 个隐式先验向量（可微）</td><td>子目标 + 成功判据；参数化动作 JSON</td><td>—</td><td>想象的未来视频潜变量（LAR 时作为 VAM 的条件）</td><td>—（历史压进快权重）</td><td>自然语言子任务 + 文本执行记忆</td></tr>
+        <tr><th scope="row">评价信号</th><td>无</td><td>同一个 VLM 自评 + 实测机器人状态</td><td>VLAC 进度估计差分</td><td>重去噪一致性分 + ACVS 想象视频与逐帧进度分</td><td>测试时：自监督键值重建损失；训练时：人的纠正</td><td>想象终态图 + 五档价值打分</td></tr>
+        <tr><th scope="row">评价时机</th><td>—</td><td>执行中（并行）、执行后</td><td>执行后，每一步</td><td>执行前，每个动作块；ACVS 仅在一致性分低于 γ 时</td><td>执行后，每一步（不打分）</td><td>执行前，仅在置信度低时</td></tr>
+        <tr><th scope="row">反馈改变什么</th><td>—</td><td>停 / 重试 / 重规划</td><td>LoRA 参数（回合内）</td><td>选哪个动作；朝选中的未来重新生成</td><td>快权重（回合内，每回合从 W<sub>0</sub> 重来）</td><td>选哪个子任务；记忆</td></tr>
+        <tr><th scope="row">要训练什么</th><td>EAR、IAR、AGP、动作头（可冻结 VLM）</td><td>什么都不训练</td><td>测试时只更新 LoRA</td><td>VAM 与 ACVS（含奖励头）分别训练；部署不更新参数</td><td>预训练只训 TTT 层，后训练全部微调；部署时只更新快权重</td><td>高层 4 个模型 + 低层 VLA</td></tr>
+        <tr><th scope="row">基座</th><td>π0.5（PaliGemma 2B）</td><td>Qwen3.8-Flash-Next / GPT-6 Sol</td><td>OpenVLA、Nora、OpenVLA-RL、TraceVLA</td><td>Wan2.2-TI2V-5B + 0.5B 动作 DiT</td><td>GR00T N1.7（DiT 538M → 690M）</td><td>Qwen3.5-9B（高层）、Qwen3.5-2B（低层）</td></tr>
+        <tr><th scope="row">速度</th><td>每次推理 112 ms（RTX 4090）</td><td>每回合约 223 s</td><td>未报告</td><td>只出动作约 220 ms（RTX 5090）；测试时计算耗时未报告</td><td>30 Hz 控制（RTX 5090）；每步耗时未报告</td><td>高层约 1 s 刷新，低层约 30 Hz；搜索耗时未报告</td></tr>
+        <tr><th scope="row">任务时长</th><td>LIBERO 短任务；参考轨迹约 3 s</td><td>LIBERO-PRO、单物体真机拾放</td><td>160 步拾放</td><td>多阶段装配与收纳（时长未披露）</td><td>1–5 分钟装配（约 1.8K–9K 步）</td><td>1–10 分钟，最长 12 分钟</td></tr>
+        <tr><th scope="row">评测</th><td>LIBERO、LIBERO-Plus、VLABench、真机 4 项（12–40 次）</td><td>LIBERO-PRO（60 + 240 回合）、动态任务、xArm6</td><td>ManiSkill3 15 任务 × 240 次、Franka 9 任务 × 10 次</td><td>真机 4 个长程任务（次数未披露）；测试时计算 2 任务 × 20 次</td><td>YAM 双臂 3 任务 × 20 次（Gear Bot 10 次）；一次模仿 10 次；扰动 2 × 20 次</td><td>真机长程 4 项 + 跨本体 4 组，各 10 次；离线子任务预测</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="threads1" aria-labelledby="h-threads1">
+  <h2 id="h-threads1">（1）里的线索<span class="tag-interp">解读</span></h2>
+  <p class="sub">按两篇精读页整理，数字取自各论文的 tex 表格；和 MotorMind 的比较取自它的精读页。</p>
+  <div class="cats">
+    <div class="cat">
+      <h3>钱花在开发期，还是每个回合？</h3>
+      <p><a href="../../papers/aspire/">ASPIRE</a> 不开进化搜索时每个任务花 <span class="num">$10.8</span>（Opus 5.5）到 <span class="num">$32.1</span>（Opus 5），交出的程序在 50 个评测种子上不再调大模型。<a href="../../papers/pyrua-lean/">PyRUA-Lean</a> 每个回合都要付，LIBERO-PRO 上两边都成功的回合，代码 <span class="num">$0.79</span>、工具调用 <span class="num">$2.49</span>。前者要求部署前能在同样的环境里反复执行、自动判成败（仿真，或能重置的真机）；后者每回合都要大模型在环，两篇都没有报告每步延迟。</p>
+    </div>
+    <div class="cat">
+      <h3>观测让模型自己挑，但只少给图不够</h3>
+      <p>PyRUA-Lean 的 cell 自己决定 print 什么、要哪张图；ASPIRE 的执行引擎把逐原语轨迹存下来，由智能体挑着读。PyRUA-Lean 有一个对照：工具调用改成按需取图后，LIBERO-PRO 成功率 <span class="num">83.0%</span> → <span class="num">68.5%</span>，三种配置都成功的实例上 token 和原来差不多。少给图要和「把多步操作留在运行时里」一起才省。ASPIRE 的消融把执行引擎整体加进来（<span class="num">14%</span> → <span class="num">62%</span>），轨迹给多细没有单独测。</p>
+    </div>
+    <div class="cat">
+      <h3>三篇的 LIBERO-PRO 数字不能放在一起比</h3>
+      <p>ASPIRE 的 <span class="num">72%</span>（Opus 4.6）和 <span class="num">99.2%</span>（Opus 5.5），是每个任务先在调试种子上反复执行、改程序，再用一份程序评 50 个种子。PyRUA-Lean 的 <span class="num">94.0%</span> 是每回合现做，冻结 π0.5 当原语、能读成功标志。<a href="../../papers/motormind/">MotorMind</a> 扰动 <span class="num">53.8%</span> 也是每回合现做，但不用 VLA、不读成功标志。同一个 Harness VLA，在 MotorMind 里用 Qwen 规划器扰动设定 <span class="num">28.8%</span>，在 PyRUA-Lean 里换成 GPT-6 Astra 是 <span class="num">83.0%</span>。规划器和套件都变了，只能说明这类 harness 的数字对规划器非常敏感。</p>
+    </div>
+    <div class="cat">
+      <h3>完成判定，两篇的主实验都交给了仿真器</h3>
+      <p>下面「跨类的线索」第一条说「子任务做完没有」是共同的薄弱点。ASPIRE 调试时的分数来自仿真器在调试种子上的成功判定；PyRUA-Lean 的对比实验里两个智能体都能读基准的成功标志，代码的重试和截停都靠它。要自己从图像判完成的，只有 PyRUA-Lean 的 RoboDojo 一节（<span class="num">51.6%</span>）和 MotorMind（扰动设定下 <span class="num">9%</span> 的回合错误宣布完成）。</p>
+    </div>
+  </div>
+</section>
+
+<section id="threads12" aria-labelledby="h-threads12">
+  <h2 id="h-threads12">（2）（3）里的线索<span class="tag-interp">解读</span></h2>
+  <p class="sub">按各篇精读页整理，数字取自各论文的 tex 表格。</p>
+  <div class="cats">
+    <div class="cat">
+      <h3>看不见的东西：换个视角，还是记下来？</h3>
+      <p><a href="../../papers/activevla/">ActiveVLA</a> 在已经重建的点云上重渲染虚拟视点，物理相机不动，能看到的上限是已经拍到的点；<a href="../../papers/soma/">SOMA</a> 真的转动头部相机扫一圈，把视野外的物体写进记忆。前者每个关键帧重新选、不留状态；后者扫描一次、之后靠门控刷新，代价是被挪走的物体会留下陈旧条目（论文承认，没有实验）。</p>
+    </div>
+    <div class="cat">
+      <h3>记忆存成什么？</h3>
+      <p><a href="../../papers/memoryvla/">MemoryVLA</a> 存特征 token，按时间排、满了合并；<a href="../../papers/optimusvla/">OptimusVLA</a> 存动作，一边是跨回合的轨迹库，一边是本回合已执行的动作块；SOMA 存物体 token，按物体索引、不带时间戳；<a href="../../papers/hime/">HiMe</a> 存人可读的图文记录，由大模型增改删。前三篇的记忆在策略的一次前向里被读，HiMe 的记忆只经一句子目标进入 π0.5。</p>
+    </div>
+    <div class="cat">
+      <h3>记忆本身贡献多少，证据不齐</h3>
+      <p>MemoryVLA 没有「同一套训练、只去掉记忆」的对照，只能和复测的 CogACT 比；SOMA 在 GR1 上的消融增益几乎全来自「容器交互」一类；OptimusVLA 去掉 GPM / LCM 后 LIBERO-Long 从 <span class="num">96.4</span> 降到 <span class="num">93.2</span> / <span class="num">94.8</span>；HiMe 在同一层级骨架下比了无记忆（<span class="num">14</span>）和 FIFO 式记忆（<span class="num">65</span>），对 <span class="num">90</span>，四篇里最直接。</p>
+    </div>
+    <div class="cat">
+      <h3>加上 harness 的代价</h3>
+      <p>ActiveVLA 每次推理约翻倍（RLBench <span class="num">0.26</span> → <span class="num">0.53</span> s）；SOMA 每个动作块 <span class="num">1.30</span> → <span class="num">1.58</span> s；MemoryVLA <span class="num">0.187</span> → <span class="num">0.194</span> s；OptimusVLA 反而更快（<span class="num">57</span> → <span class="num">39</span> ms），因为去噪步数从 10 降到 3.2；HiMe 的 GPT-4o 单次调用中位 <span class="num">38.59</span> s，整任务耗时没有报告。各篇计时口径不同，只能各自和自己的基线比。</p>
+    </div>
+  </div>
+</section>
+
+<section id="threads-x" aria-labelledby="h-threads-x">
+  <h2 id="h-threads-x">跨类的线索<span class="tag-interp">解读</span></h2>
+  <p class="sub">（2）（3）的七篇和（4）（5）的六篇放在一起看。</p>
+  <div class="cats">
+    <div class="cat">
+      <h3>「子任务做完没有」是共同的薄弱点</h3>
+      <p>HiMe 的 Sentry 判完成，精确率约 <span class="num">82%</span>、召回约 <span class="num">35%</span>（正文数字，对应原文图 7）；<a href="../../papers/motormind/">MotorMind</a> 的诊断里六个通用 VLM 判完成只有 <span class="num">47.5</span>–<span class="num">82.5%</span>（二分类），扰动设定下 <span class="num">9%</span> 的回合错误宣布完成；<a href="../../papers/tau0-vla/">τ₀-VLA</a> 不测判别器，而是用记忆滞后、超前、未察觉失败三类扰动样本训练纠错。下面「评价器本身可靠吗」一条说（4）（5）三篇都没评估评价器，HiMe 是在自己任务上量过的一篇。</p>
+    </div>
+    <div class="cat">
+      <h3>异步分层里，只有 TIC-VLA 告诉低层上下文有多旧</h3>
+      <p>τ₀-VLA 的低层读约每 1 s 刷新的子任务缓存，搜索没算完时按旧子任务执行；HiMe 等 GPT-4o 的那几十秒里机器人怎么办没有写；MotorMind 主线串行。<a href="../../papers/tic-vla/">TIC-VLA</a> 的「同一个 KV 接口，不建模延迟 <span class="num">30.59</span>、建模后 <span class="num">47.06</span>」是 11 篇里唯一直接说明延迟要显式建模的对照。</p>
+    </div>
+    <div class="cat">
+      <h3>给动作头一段动作先验，怎么逼它读？</h3>
+      <p><a href="../../papers/ra-vla/">RA-VLA</a> 读别人同一动作阶段的动作块，并用它们的均值当去噪起点；OptimusVLA 用检索到的训练集轨迹当起点；<a href="../../papers/acot-vla/">ACoT-VLA</a> 读自己的 EAR 生成的 15 点粗轨迹。逼动作头读的办法分别是 margin 损失（去掉后 LIBERO-Goal <span class="num">0.532</span> → <span class="num">0.098</span>）、只在推理时换起点（flow 只在高斯起点上训练过）、teacher forcing。ACoT-VLA 和 OptimusVLA 用同一个 π0.5 基线（LIBERO <span class="num">96.9</span>，Long <span class="num">92.4</span>），提升都集中在 Long。</p>
+    </div>
+    <div class="cat">
+      <h3>「测试时适应」至少有四种意思</h3>
+      <p>RA-VLA 不改权重，往库里放新任务的几条示范，每个动作块检索一次；<a href="../../papers/tt-vla/">TT-VLA</a> 在回合内每 8 步更新一次 LoRA，下个回合重置；τ₀-VLA 把测试时的算力花在子任务搜索上；<a href="../../papers/robottt/">RoboTTT</a> 每一步都更新动作头里的快权重，但这个更新规则在训练时就已经元学习好，不需要外部评价器。RoboTTT 的相关工作把 TT-VLA 归为「在测试任务上收集数据微调整个模型」，与 TT-VLA 的实际做法不符。TT-VLA 只适用于离散 token 的自回归 VLA，（2）（3）类七篇的动作头都不在它的适用范围内。</p>
+    </div>
+  </div>
+</section>
+
+<section id="threads" aria-labelledby="h-threads">
+  <h2 id="h-threads">（4）（5）里的线索<span class="tag-interp">解读</span></h2>
+  <div class="cats">
+    <div class="cat">
+      <h3>语言子任务够不够细？</h3>
+      <p>ACoT 和 MotorMind 都认为「子任务文本 → 动作」这一跳太大，一个在模型里多生成一段动作草稿，一个让 VLM 直接说出带数值的动作。τ₀ 仍用语言子任务，但它处理的是分钟级任务，问题不在接口粒度，而在选哪个子任务。三者处理的是不同时间尺度，可以叠加。</p>
+    </div>
+    <div class="cat">
+      <h3>评价器本身可靠吗？</h3>
+      <p>MotorMind 的诊断里，通用 VLM 判断进度的准确率只有 43–76%，扰动设定下还有 9% 的回合「宣布完成但其实没完成」。TT-VLA 的奖励完全来自 VLAC 的进度估计，τ₀ 的打分完全基于世界模型的想象。三篇都没有直接评估评价器在自己任务上的准确率。RoboTTT 绕开了这个问题：测试时不需要评价器，评价（人的纠正）只在训练时出现。</p>
+    </div>
+    <div class="cat">
+      <h3>执行前，还是执行后？</h3>
+      <p>τ₀-VLA 和 <a href="../../papers/tau0-wm/">τ₀-WM</a> 在承诺前评价，代价是要训练世界模型、只能评价想象；TT-VLA 和 MotorMind 在承诺后评价，代价是错误已经改变了环境。τ₀-VLA 的引言把这一点说得很直接：重规划可以响应，但收不回失败承诺的代价。两篇出自同一团队，一个在子任务层想象终态图，一个在动作块层想象视频与逐帧进度，彼此没有引用；τ₀-VLA 认为动作层的搜索只看得到局部后果，τ₀-WM 正处在那一层。</p>
+    </div>
+    <div class="cat">
+      <h3>统计强度普遍偏弱</h3>
+      <p>六篇的真机实验每格 10–40 次（τ₀-WM 主结果未披露），仿真里 TT-VLA 每格 240 次但增益只有 1–4 个点。都没有报告方差或显著性检验。读结论时，看试验次数比看百分比更重要。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>图全部来自各论文 arXiv 源码里的原图，数字按源码里的 tex 表格核对。各页中标「解读」的内容是我们的判断，和论文的主张分开写。</p>
+  <p>专题按「Harness for Robotics」的五类组织：（1）总体设计、（2）上下文架构、（3）持久状态与记忆、（4）结构化执行、（5）评估与反馈。（1）是 2026-10 新加的一类，原来的四类编号顺延。</p>
+  <p>（2）（3）的七篇是并行精读的，各页「放到专题里看」一节里对同批论文的描述取自对方原文的引言和方法，对（4）（5）六篇的描述取自它们的精读页。细节以各论文自己的精读页为准。</p>
+  <p>（1）的两篇也是并行精读的，各页「放到专题里看」读了对方原文的引言和方法；本页（1）的对照与线索按两篇精读页整理。</p>
+</footer>
+</div>
+</body>
+</html>

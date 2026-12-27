@@ -1,0 +1,1576 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>RoMA：通过智能体环境规模化将 VLM 训练为通用机器人策略 · Vis4Und</title>
+<meta name="description" content="RoMA (arXiv:2611.41797) 中文学术精读：编程智能体零外部机器人数据合成 5,000 个带自动验证 check() 的 SAPIEN 环境，通过紧凑标定射线算术与 SFT+GRPO 后训练 Qwen3.8-27B，零样本跨仿真器迁移至 LIBERO-Pro (56.1%)、RoboLab-120 (39.3%) 与真实 PiPER 机械臂 (76.7%)。">
+<style>
+.roma-subgrid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0;
+}
+@media (max-width:640px){.roma-subgrid{grid-template-columns:1fr}}
+.roma-mini{
+  padding:12px 14px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.65 var(--f-serif);
+}
+.roma-mini b{
+  display:block;
+  font:600 13px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:4px;
+}
+.roma-trace{
+  padding:10px 16px 12px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+}
+.roma-trace pre{
+  margin:0;
+  padding:10px 12px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:5px;
+  font:400 11.8px/1.56 var(--f-mono);
+  color:var(--ink-2);
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.roma-check-list{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 14px;
+  align-items:center;
+}
+.roma-chk{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font:400 12.5px/1.3 var(--f-sans);
+  color:var(--ink-2);
+  cursor:pointer;
+}
+.roma-chk input{accent-color:var(--accent)}
+.ray-drag-surface{cursor:crosshair;touch-action:none}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2611.41797" target="_blank" rel="noopener">arXiv:2611.41797</a>
+      <span>·</span>
+      <span>S-Lab, Nanyang Technological University</span>
+    </p>
+    <h1>RoMA：通过智能体环境规模化将 VLM 训练为通用机器人策略</h1>
+    <p class="blog-subtitle">利用编程智能体在零人类示教下合成 5,000 个带三条件验收 <code>check()</code> 的 SAPIEN 物理环境，激活多模态大模型基于 2D 像素定位与提示词相机标定射线算术的闭环控制，在零外部感知工具下实现跨物理引擎与真实单臂机器人的零样本迁移。</p>
+    <p class="blog-byline">RoMA: VLM as Universal Robot Policy via Environment Scaling · Siyuan Hu, Haiwen Diao, Kairui Hu, Weichen Fan, Ziwei Liu† · <a href="https://vlm-as-policy.github.io/RoMA" target="_blank" rel="noopener">Project Page</a> · <a href="https://github.com/vlm-as-policy/RoMA" target="_blank" rel="noopener">GitHub</a> · <a href="https://huggingface.co/collections/h-siyuan/roma" target="_blank" rel="noopener">Weights</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/overview.jpg" alt="RoMA 总体框架：VLM 作为智能体世界模型合成 5,000 个 SAPIEN 环境并在其中后训练端到端闭环机器人策略">
+      <figcaption>图 1（原文 Figure 1）：RoMA 总体架构。依托通用视觉语言模型（VLM）原生的世界常识、编程、2D 视觉定位与数学运算能力，RoMA 一方面用编程智能体合成 5,000 个带自动验证 <code>check()</code> 的 SAPIEN 仿真环境（零外部机器人数据与人类示教），另一方面在其中通过 SFT 与 GRPO 强化学习后训练出 <code>RoMA-27B</code>。模型每轮读取标定相机参数与双视角 RGB 图像，用射线方程解算三维目标并输出笛卡尔原语动作，单一权重零样本迁移至 LIBERO-Pro（MuJoCo）、RoboLab-120（Isaac Sim）与真实 PiPER + Pika 机械臂。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>零外部机器人数据的 5,000 环境智能体规模化</strong>：编程智能体（<code>GPT-6 Astra</code>）在 3,115 个三维扫描物体与 105 个铰接家具上从零编写自包含 SAPIEN 任务代码，经起始态、目标态与失败反例三条件物理验证（99.9% 通过率）。训练池从 100 扩至 5,000 个环境时，零样本 LIBERO-Pro 总成功率从 <strong>11.07% 跃升至 56.07%（+45.0 pp）</strong>，对数环境数下的 Logistic 拟合优度达 $R^2 = 0.98$。</li>
+          <li><strong>无外部感知工具的标定射线算术（~378 tokens/轮）</strong>：不调用 SAM 分割、深度图点云或抓取估计器，而是将相机内外参（$\mathbf{K}, \mathbf{R}_{wc}, \mathbf{C}_w$）以数值写入提示词；模型在紧凑 <code>&lt;think&gt;</code> 内定位目标像素 $(u,v)$ 并联立支撑面高度或双目射线求解三维坐标，在未见过的 MuJoCo 引擎中首轮水平定位中位误差 <strong>1.5 cm</strong>，腕部视角修正后抓取中心误差仅 <strong>0.7 cm</strong>。</li>
+          <li><strong>SFT + 20 步 GRPO 强化学习与七项通用能力保持</strong>：先在 6,835 条智能体同接口轨迹与恢复分支上做 SFT（LIBERO-Pro 53.30%），再经 20 步 GRPO 在线强化（升至 <strong>56.07%</strong>，回复 token 压缩 14.2%，格式错误终止从 178 局降至 <strong>3 局</strong>）。在 2$\times$H100 上单轮推理仅 <strong>4.75 s</strong>（比 PEAR-27B 快 <strong>8.9 倍</strong>），且在 MATH-500（98.6%）、MMMU（79.6%）等 7 项通用基准上的配对 95% 置信区间全部跨零。</li>
+          <li><strong>跨物理引擎、跨夹爪与真实机械臂零样本迁移</strong>：仅靠在 SAPIEN 中训练，单一 <code>RoMA-27B</code> 模型在未见 MuJoCo 基准 LIBERO-Pro 的 Spatial 套件达 <strong>70.8%</strong>（反超直接在 LIBERO 上做 RL 的 PEAR-27B 的 68.1%）；在未见 Isaac Sim 与未见 Robotiq 夹爪的 RoboLab-120 上以 <strong>39.3% 总成功率（Score 53.0）</strong>位列榜首，超越全部 DROID 训练策略与 Isaac Sim RL 模型；在零真机数据的 AgileX PiPER + Pika 上完成毫米级套环、立罐叠放等 10 项任务，取得 <strong>76.7%（23/30）</strong>成功率。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>通用机器人操作规模化长期受制于两道相互咬合的瓶颈：其一，<strong>可验证交互经验的规模天花板</strong>——强化学习与高质量轨迹过滤依赖具备程序化成功判据的可执行环境，但主流仿真套件（如 LIBERO、RoboCasa、RoboDojo）均由人工逐任务搭建，规模停留在数十至数百个任务；其二，<strong>策略权重与特定硬件几何的强耦合</strong>——传统策略在训练时将特定相机外参、视角畸变与机械臂运动学隐式编码进网络权重，一旦跨仿真引擎、更换夹爪或部署到新相机位姿的真机便迅速失效。</p>
+      <p>论文在引言与附录 A（原文 Table 7）中剖析了当前两类主流范式以及近期纯 RL 推理策略的结构性短板：</p>
+      <ul>
+        <li><strong>端到端视觉-语言-动作模型（VLAs，如 OpenVLA、$\pi_0$、$\pi_{0.5}$）</strong>：依赖高成本人类遥操作演示或手工基准，将特定相机位姿与本体几何吸收进动作头权重。在标准 LIBERO 上成功率超过 90% 的 VLA，一旦面对 LIBERO-Pro 的物体替换、位置互换与指令扰动便跌至 <strong>0.0%</strong>，甚至在目标物体已被替换后仍机械执行记忆中的抓取轨迹。</li>
+        <li><strong>外挂感知工具架智能体（Tool-Harness Agents，如 CaP-X、Guava-4B、RoboHarness-RL、RoboUniverse）</strong>：将三维感知外包给 SAM 3 分割、深度传感器反投影或独立抓取规划器。一方面，外部工具的分割漏检与深度噪声游离于 VLM 端到端视觉推理之外，模型难以闭环自纠；另一方面，多轮工具调用显著拉长回合开销（如 <code>RoboUniverse-35B-A3B</code> 在 LIBERO-Pro 平均每局需 110.0 次调用与 125.1 s 仿真及工具开销）。</li>
+        <li><strong>无数值标定的域内 RL 推理模型（如 PEAR-27B）</strong>：PEAR 虽摒弃了外部感知工具，但提示词仅向模型提供定性的相机轴向描述（如“图像上方向前、左方向左”），像素到厘米的比例尺完全靠在 LIBERO 上的强化学习拟合进权重。因此，仅在 LIBERO（MuJoCo）上训练的 PEAR-27B 零样本迁移至 Isaac Sim（RoboLab-120，新渲染器、新场景与 Robotiq 夹爪）时，总成功率从域内水平骤降至 <strong>22.1%</strong>，长程 Complex 任务仅剩 <strong>3.5%</strong>。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/teaser.jpg" alt="RoMA 双侧 VLM 范式与跨仿真器、真机零样本实验总览">
+        <figcaption>图 2（原文 Figure 2）：VLM 先合成 <code>RoMA-27B</code> 所训练的仿真世界，再在从未见过的世界中零样本执行操作。(1) 编程智能体合成带 <code>check()</code> 判分器的 SAPIEN 环境，统一支撑环境验收、SFT 轨迹过滤与 GRPO 奖励；(2) 真机 PiPER + Pika 执行“Tape roll over can”第 1 轮时，模型直接在前置 RGB 图中定位胶带顶面像素 $(219, 220)$，用标定射线与高度平面 $z = 6.3\text{ cm}$ 求交算出三维坐标，全程无需外部感知工具；(a–d) 四个评测维度的环境规模化收益与跨平台零样本迁移表现。</figcaption>
+      </figure>
+
+      <p>RoMA 的核心破局点在于把预训练 VLM 已具备的四项原生能力——<strong>日常物理常识、代码生成、2D 像素定位（Grounding）与初等数学计算</strong>——同时用在了“造世界”与“控机器人”两端：在数据侧，让 VLM 编程智能体充当<strong>智能体世界模型（Agentic World Model）</strong>，自动编写并自校验 5,000 个可执行 SAPIEN 任务；在策略侧，把相机内外参作为<strong>提示词里的动态数值输入</strong>，通过后训练激活 VLM 用针孔相机射线方程将 2D 像素直接换算为机器人基座系厘米级动作。更换物理引擎或真机相机时只需更新提示词中的标定数值，从而彻底解耦策略权重与固定相机几何。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>1. VLM 作为智能体世界模型：5,000 个自校验 SAPIEN 环境合成</h3>
+      <p>RoMA 使用 <code>GPT-6 Astra</code> 作为编程智能体，将每个桌面操作任务表示为一个自包含的 Python 程序，在 SAPIEN 物理引擎的“编辑—运行—诊断”闭环中完成构建与自动验收（图 3）。每个任务文件调用统一的场景构建 API 与标准算术，严格包含五个模块：</p>
+      <ol>
+        <li><code>build()</code>：搭建初始物理场景与机械臂初态；</li>
+        <li><strong>三条改写自然语言指令</strong>：从当前相机视角出发无歧义地描述任务目标；</li>
+        <li><code>check()</code>：直接读取 SAPIEN 底层物理状态（物体三维位置、相对起点的位移、接触对 <code>S.touching</code>、夹爪释放状态 <code>S.released</code> 及静止线速度/角速度 <code>S.at_rest</code>），返回布尔成功判据；</li>
+        <li><code>goal()</code>：显式构造任务完成的目标物理状态；</li>
+        <li><code>counterexamples()</code>：构造若干“近似失败反例”（如仅完成单侧交换、物体悬空未沉降或部分放入），用于压力测试 <code>check()</code> 的严谨性。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <img src="fig/method.jpg" alt="单一生成的 check() 函数提供 RoMA 环境验收、SFT 过滤与 GRPO 强化学习的全部训练信号">
+        <figcaption>图 3（原文 Figure 3）：单一生成的 <code>check()</code> 函数驱动 RoMA 全部三个阶段的训练信号。以合成任务“Swap the lemon and the tomato”为例，任务程序同时定义 <code>build()</code>、<code>goal()</code>、失败反例 <code>counterexamples()</code> 与基于物理接触和静止状态的 <code>check()</code>：(1) 三条件判定验收出 5,000 个合规环境；(2) 过滤编程智能体通过策略接口采集的轨迹，保留 6,835 条 SFT 样本（中位 8 轮）；(3) 为 GRPO 提供终局 0/1 奖励，将 LIBERO-Pro 成功局数从 1,599 提升至 1,682/3,000，同时减少 14.2% 回复 token 并将格式错误终止从 178 局压至 3 局。</figcaption>
+      </figure>
+
+      <p><strong>诊断工具与三条件反作弊验收</strong>：错误的 <code>check()</code> 会同时污染下游的 SFT 轨迹筛选与 RL 奖励信号。编程智能体在提交候选代码前，先调用 SAPIEN 环境诊断工具获取四项测量报告：① 物体自然沉降后是否存在穿模（interpenetration）；② 每个目标物体在各路相机画面中的可见像素数；③ 机械臂对关键姿态的运动学可达性；④ <code>check()</code> 在起始态、目标态与各反例上的布尔返回值。一个环境唯有同时通过以下三项充要测试才被接收：</p>
+      <div class="eq">
+        $$\texttt{check}(\mathcal{S}_{\text{start}}) = \mathrm{False}, \qquad \texttt{check}(\mathcal{S}_{\text{goal}}) = \mathrm{True}, \qquad \forall\,\mathcal{S}_{\text{ce}} \in \mathcal{C}_{\text{fail}}:\; \texttt{check}(\mathcal{S}_{\text{ce}}) = \mathrm{False}.$$
+      </div>
+      <p>这一自动审计在合成期间拦截了大量判分器漏洞：<strong>12.9%</strong> 的诊断测量报告检出了 <code>check()</code> 拒绝智能体自建目标态、误放行失败反例或初始即判胜的缺陷，促使 <strong>20.1%</strong> 的候选环境经过代码修订后再提交。每个最终入库的环境平均经历 <strong>2.3 次</strong>诊断测量报告、<strong>1.3 次</strong>场景构建与 <strong>1.2 次</strong>渲染图像预览（合成总 API Token 消耗与挂钟时长原文未披露）。最终验收的 5,000 个环境中，<strong>99.9%</strong> 严格满足全部三项条件，<strong>86.1%</strong> 至少包含 1 个反例（反例数中位数为 <strong>2</strong>）。为防止任务同质化，诊断工具每次还会向智能体展示池中最相似的既有环境，并实时统计已覆盖的空间关系、物体类别与房间风格计数。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/env_pipeline.jpg" alt="编程智能体跨双机械臂本体合成的 5,000 个已验证 SAPIEN 环境目标态渲染拼图">
+        <figcaption>图 4（原文 Figure 4）：编程智能体跨两种机械臂构型合成的 5,000 个已验证环境。每个图块对应一个已验收环境在 SAPIEN 中的目标态渲染与独立任务指令，涵盖 Franka（75%）与 PiPER + Pika（25%）机械臂；可操作刚体来自 OmniObject3D（3,024）、YCB（54）与 Google Scanned Objects（37），铰接家具来自 ArtVIP（105）。</figcaption>
+      </figure>
+
+      <p><strong>资产覆盖与严格零泄漏隔离</strong>：5,000 个环境横跨 <strong>3,115 个三维扫描刚体</strong>（OmniObject3D 3,024 个、YCB 54 个、GSO 37 个）与 <strong>105 个 ArtVIP 铰接机构</strong>（橱柜、烤箱、微波炉、翻盖垃圾桶等），叠加多样化墙面、光照、材质纹理与干扰杂物；本体按 <strong>75% 7-DoF Franka Panda</strong> 与 <strong>25% 6-DoF AgileX PiPER + Pika 夹爪</strong>分配。按目标空间关系划分，任务覆盖五大族：<strong>On top（40%</strong>，窄支撑面叠放与平衡）、<strong>Articulated（26%</strong>，操纵门、盖、旋钮与抽屉）、<strong>Inside（24%</strong>，放入碗、篮、锅与抽屉内）、<strong>Placement（6%</strong>，围绕参照物摆放）与 <strong>Orientation（5%</strong>，将倾倒容器立正或轴向对齐，五项百分比因原文四舍五入之和为 101%）。所有环境均在 SAPIEN 中从零生成，零人类演示、零 MuJoCo 或 Isaac Sim 图像；作者对训练侧全部 620k 个扫描资产文件与 LIBERO-Pro 的 <strong>864 个资产文件</strong>逐一做哈希比对，确认重叠数为 <strong>0</strong>。</p>
+
+      <h3>2. 闭环原语控制接口与提示词标定射线算术</h3>
+      <p><code>RoMA-27B</code> 基于 <code>Qwen3.8-27B</code> 后训练得到，每轮接收<strong>不堆叠历史图像帧</strong>的单步结构化观测，并在单次回复中输出至多 <strong>4 条笛卡尔与夹爪原语指令</strong>交由底层运动学控制器顺序执行（附录 B，图 5）。</p>
+
+      <div class="roma-subgrid">
+        <div class="roma-mini">
+          <b>单轮输入提示词四要素（均值 ~3.8k tokens）</b>
+          ① 自然语言任务指令；② 当前前置（front）与腕部（wrist）两帧 $384\times 384$ RGB 图像，附每台相机在机器人基座系下的焦距 $f$、主点 $(c_x,c_y)$、光心 $\mathbf{C}_w$（cm）与相机到世界旋转矩阵 $\mathbf{R}_{wc}$；③ 本体状态（指尖三维位置 cm、接近轴与手指轴向量、夹爪开度）；④ 上一轮每条指令的执行结果、精确 IK/接触失败原因（任一指令失败即刻中止本轮并将后续指令标为 <code>SKIPPED</code>）、紧凑回合日志及上轮 <code>NOTES</code>。
+        </div>
+        <div class="roma-mini">
+          <b>三段式结构化输出（均值 378 tokens）</b>
+          ① <code>&lt;think&gt;...&lt;/think&gt;</code>：执行 2D 像素定位、标定射线算术与净空校核（<strong>送入下一轮历史前自动剥离</strong>，避免上下文膨胀）；② <code>NOTES:</code>：跨轮持久化记录已测算的物体三维坐标与子目标进度；③ <code>COMMANDS:</code>：列出 1–4 条基座系厘米级平移 <code>move</code>、腕部角度旋转 <code>rotate</code>、俯仰预设 <code>point</code> 或 <code>gripper / home / wait / done</code> 原语。
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>原文 Table 8：RoMA-27B 完整原语动作词表（基座坐标系，每轮至多下发 4 条）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>原语指令</th><th>控制语义</th><th>单位与参数</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>move dx dy dz</code></td><td>将夹爪指尖在机器人基座坐标系下平移 $(\Delta x, \Delta y, \Delta z)$</td><td class="num">cm（3 个浮点数）</td></tr>
+                <tr><td><code>move &lt;axis&gt; ±d</code></td><td>沿单一基座坐标轴（<code>x</code>、<code>y</code> 或 <code>z</code>）平移指尖</td><td class="num">轴名, cm</td></tr>
+                <tr><td><code>rotate &lt;axis&gt; ±θ</code></td><td>绕腕部 <code>yaw</code>、<code>pitch</code> 或 <code>roll</code> 轴旋转指定角度</td><td class="num">轴名, 度（°）</td></tr>
+                <tr><td><code>point &lt;preset&gt;</code></td><td>将夹爪俯仰角设为标准预设姿态（<code>down</code>、<code>down15</code>、<code>down30</code>、<code>down45</code>）</td><td class="num">预设名称</td></tr>
+                <tr><td><code>gripper open / close</code></td><td>张开或闭合平行夹爪</td><td class="num">二值状态</td></tr>
+                <tr><td><code>home</code></td><td>将机械臂移回中立初始构型</td><td class="num">无参数</td></tr>
+                <tr><td><code>wait</code></td><td>保持当前位姿并重新采样观测，用于确认接触或静止沉降</td><td class="num">无参数</td></tr>
+                <tr><td><code>done</code></td><td>宣告任务完成并终止当前回合</td><td class="num">无参数</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <p><strong>从 2D 像素定位到度量级 3D 坐标（原文 Equation 1）</strong>：预训练 VLM 擅长在图像中指出目标像素 $(u, v)$ 并完成基础四则运算，却难以直接凭单目 RGB 猜出绝对三维深度。RoMA 将三维空间感知拆解为“2D 像素接地 + 针孔相机射线方程求解”两步：给定内参矩阵 $\mathbf{K}$、相机到机器人基座旋转矩阵 $\mathbf{R}_{wc} = [\mathbf{r}_x, \mathbf{r}_y, \mathbf{r}_z]$ 以及基座系光心坐标 $\mathbf{C}_w$，穿过像素 $(u, v)$ 的三维世界射线为：</p>
+      <div class="eq">
+        $$\mathbf{p}_w(\lambda) = \mathbf{C}_w + \lambda \, \mathbf{R}_{wc} \mathbf{K}^{-1} \begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = \mathbf{C}_w + \lambda \left( \mathbf{r}_z + \frac{u - c_x}{f}\mathbf{r}_x + \frac{v - c_y}{f}\mathbf{r}_y \right).$$
+      </div>
+      <p>射线深度标量 $\lambda$ 由以下三类物理几何约束之一唯一确定：</p>
+      <ul>
+        <li><strong>支撑面或估计顶面高度求交</strong>：静置于桌面 $z_{\text{table}}$ 上、估计高度为 $h$ 的物体，其顶面满足 $p_{w,z}(\lambda) = z_{\text{table}} + h$，由此直接解出 $\lambda = (z_{\text{table}} + h - C_{w,z}) / d_z$；</li>
+        <li><strong>前视与腕部双相机射线三角化</strong>：同时在前视与腕部画面定位同一物理部位，联立两条空间射线直接交会出 $(x, y, z)$；</li>
+        <li><strong>画面内可见指尖作为精确度量标尺</strong>：当指尖进入视野时，本体状态给出的精确指尖三维坐标为周边接触区域提供零误差参考基准。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/turn.jpg" alt="RoMA 在单轮内通过 2D 视觉定位与标定射线算术将像素转换为厘米级动作的过程">
+        <figcaption>图 5（原文 Figure 5）：RoMA 用 VLM 原有的 2D 视觉定位与初等算术将单个像素转化为厘米级三维动作。以 LIBERO-Pro 任务“Place the face cream on the plate”第 1 轮为例：(A) 机器人基座系透视几何——青色为前置相机及像素 $(146, 200)$ 射出的视线，琥珀色为腕部相机及像素 $(273, 116)$ 射出的视线，紫色为模型解算出的盖顶交点 $(58.9, -9.4, 8.8)\text{ cm}$（两视角吻合在 $1.2\text{ cm}$ 内）与悬停移动指令；(B) 模型第 1 轮思考与指令原文节选；(C) 四类具身操作范式从图像到动作的计算边界对比。</figcaption>
+      </figure>
+
+      <p>更具巧思的是<strong>“动作即感知校验”的闭环机制</strong>：首轮根据前置相机估算平面交点后，策略通常先下发一条移至目标正上方约 $6\text{--}11\text{ cm}$ 的悬停指令（hover）。这一移动使腕部相机恰好垂直俯视目标，消除了斜向射线的高度视差敏感性，从而在下降闭合夹爪前暴露并修正残余的厘米级偏差。原文对 <strong>2,189 个</strong>首轮显式计算三维坐标的 LIBERO-Pro 回合做真值对齐统计：在从未见过 MuJoCo 引擎的前提下，<code>RoMA-27B</code> 首轮水平定位中位误差仅 <strong>1.5 cm</strong>（Object 套件低至 <strong>1.1 cm</strong>，73% 的估计落在 3 cm 以内），顶面高度估计中位误差为 <strong>1.6 cm</strong>；经腕部视角悬停修正后，在 Object 套件 <strong>581 次</strong>抓取闭合瞬间，指尖中心距物体真值中心的中位误差进一步收敛至 <strong>0.7 cm</strong>（84% 在 2 cm 以内）。同时，每轮输出多条原语在 1,682 个已解回合上平均达到 <strong>2.08 条动作/轮</strong>（11.29 轮执行 23.50 条动作），比单动作交互节省了 <strong>52.0%</strong> 的 VLM 推理调用（原文 Table 1）。</p>
+
+      <!-- Interactive Visualization 1: Calibrated Ray Arithmetic Interactive Geometry -->
+      <figure class="blog-figure viz" id="viz-ray-arithmetic">
+        <div class="viz-h">
+          <b>交互几何 1：提示词相机标定射线算术（2D 像素拖拽 + 高度平面 $z$ 求交 $\rightarrow$ 3D 原语生成）</b>
+          <span id="ray-preset-badge">LIBERO-Pro (MuJoCo) · Figure 5 原文标定参数</span>
+        </div>
+        <div class="viz-ctrl">
+          <label>场景预设
+            <div class="seg" id="ray-scene-seg">
+              <button type="button" data-v="libero" aria-pressed="true">LIBERO-Pro 面霜抓放 (Fig. 5)</button>
+              <button type="button" data-v="piper">真机 PiPER 套胶带卷 (Fig. 2)</button>
+            </div>
+          </label>
+          <label>快速瞄准
+            <div class="seg" id="ray-target-seg">
+              <button type="button" data-v="obj1" aria-pressed="true">目标 A（面霜盖 / 胶带顶）</button>
+              <button type="button" data-v="obj2">目标 B（餐盘 / 可乐罐顶）</button>
+            </div>
+          </label>
+          <label>求交平面高度 $z$
+            <input type="range" id="ray-z-slider" min="-2.0" max="18.0" step="0.1" value="8.8">
+            <output id="ray-z-out">8.8 cm</output>
+          </label>
+          <label>悬停净空 $\Delta z_{\text{hover}}$
+            <input type="range" id="ray-hover-slider" min="0.0" max="15.0" step="0.1" value="11.2">
+            <output id="ray-hover-out">11.2 cm</output>
+          </label>
+          <label class="roma-chk">
+            <input type="checkbox" id="ray-wrist-chk" checked>
+            显示腕部相机射线交叉验证
+          </label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="ray-img-svg" class="ray-drag-surface" viewBox="0 0 360 320" aria-label="前置相机 384x384 RGB 像素平面（支持直接拖拽瞄准十字）"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="ray-geo-svg" viewBox="0 0 420 320" aria-label="机器人基座系 x-z 标定射线与水平面求交几何视图"></svg>
+          </div>
+        </div>
+        <div class="viz-read" id="ray-read"></div>
+        <div class="roma-trace">
+          <pre id="ray-code"></pre>
+        </div>
+        <figcaption>在左侧 $384\times 384$ 前置相机视图中<strong>直接拖拽青色瞄准十字 $(u, v)$</strong>，或拖动上方滑块调整模型假设的求交高度平面 $z$。右侧实时绘制基座坐标系下的针孔射线 $\mathbf{p}_w = \mathbf{C}_w + t\,\mathbf{d}$ 与平面 $z$ 的交点、与真实物体顶面的水平视差误差 $|\Delta \mathbf{p}_{xy}|$（直观演示为何把高度误设为桌面会产生斜射水平偏移，以及为何悬停后腕部垂直俯视能把抓取误差收敛至 0.7 cm），底部同步生成模型当轮 <code>&lt;think&gt;</code> 算术推导与 <code>COMMANDS</code> 原语。两套相机内外参严格取自原文 Figure 5 与 Figure 2。</figcaption>
+      </figure>
+
+      <h3>3. 两阶段后训练（SFT + 20 步 GRPO）与通用推理能力保持</h3>
+      <p>RoMA 的后训练过程全程<strong>冻结预训练视觉编码器（Vision Encoder）</strong>，仅更新视觉-语言对齐层（Aligner）与语言模型主干（Backbone），分为监督冷启动与在线组相对强化两个阶段（附录 C Table 9）：</p>
+      <ul>
+        <li><strong>同接口智能体轨迹 + 恢复分支 SFT</strong>：为避免引入特权仿真状态，编程智能体通过与策略完全一致的观测与原语接口在合成环境中解题（仿真真值仅在回合结束时由 <code>check()</code> 读取），筛选出 <strong>6,835 条</strong>成功轨迹（中位长度 <strong>8 轮</strong>）。此外，作者从失败或受扰动 rollout 的中间状态分叉构建<strong>恢复分支（recovery forks）</strong>并监督其后续纠偏，教会模型在腕部新视角或失败反馈与旧 <code>NOTES</code> 矛盾时主动推翻并重算坐标；同时混入由基座 <code>Qwen3.8-27B</code> 自生成的通用多模态与空间问答数据协同微调（自生成 QA 的具体样本量与混合比例原文未披露）。SFT 采用 <code>bfloat16</code> 精度、序列长度 <strong>24,576</strong>、全局批大小 <strong>64</strong>、峰值学习率 $1.4\times 10^{-5}$（5% 线性预热 + 余弦退火）。</li>
+        <li><strong>20 步大规模并行 GRPO 强化学习</strong>：以 SFT 检查点同时作为初始策略与冻结的 KL 参考策略（采用 <code>low_var_kl</code> 正则，具体学习率与 KL 权重系数原文未披露），在 <strong>20 个 8 卡节点（共 160 张 GPU</strong>，具体 GPU 型号与总训练 GPU 小时数原文未披露）上运行 <strong>20 步</strong>更新。每步在合成环境与恢复起点上采样 <strong>176 个任务组</strong>（目标批大小 128 组 + 过采样 48 组），每组采样 $G = 16$ 条闭环轨迹（单步共 <strong>2,816 条 rollout</strong>，单轮上限 4,096 输出 tokens，单局上限 40 轮）。无任何额外奖励模型，仅用终局二值奖励 $R(\tau) = \mathbb{I}[\texttt{check}(\tau) = \mathrm{True}] \in \{0, 1\}$ 做组内相对强化：</li>
+      </ul>
+      <div class="eq">
+        $$\hat{A}_{g,i} = \frac{R(\tau_{g,i}) - \frac{1}{G}\sum_{j=1}^{G} R(\tau_{g,j})}{\operatorname{std}_{j}\!\big(R(\tau_{g,j})\big) + \epsilon}, \qquad R(\tau_{g,i}) \in \{0, 1\}.$$
+      </div>
+
+      <figure class="blog-figure">
+        <img src="fig/rl_curve.png" alt="20 步 GRPO 强化学习期间合成 SAPIEN 环境训练成功率与单轮平均奖励的变化曲线">
+        <figcaption>图 6（原文 Figure 6）：20 步 GRPO 在线强化学习稳步提升合成环境训练成功率与单轮奖励。左：合成 SAPIEN 环境每步训练成功率从第 1 步的 47.1% 上升至第 20 步的 62.6%；右：单轮平均 GRPO 奖励从 0.235 升至 0.308（实线为指数滑动平均 EMA）。</figcaption>
+      </figure>
+
+      <p><strong>简短 20 步 RL 的三项实质收益</strong>：在全部 3,000 个 LIBERO-Pro 评测回合上对比 SFT 初始点与 +RL 终态模型可见，GRPO 不仅将成功局数从 <strong>1,599 局（53.30%）提升至 1,682 局（56.07%）</strong>，更重要的是显著净化了推理链与输出格式：在两者共同解出的 1,268 个起点上（中位轮数同为 7 轮），每局生成 token 从 <strong>4,438 降至 3,806（压缩 14.2%）</strong>；格式错误回复总数从 <strong>1,394 次骤降至 121 次（减少 91.3%）</strong>；因输出格式非法而提前终止的回合从 <strong>178 局压至仅 3 局（减少 98.3%）</strong>。</p>
+
+      <details class="fold">
+        <summary>原文 Table 9：RoMA-27B 两阶段后训练完整超参数配置表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>配置项</th><th>阶段一：SFT</th><th>阶段二：GRPO RL</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>基座与初始化</td><td><code>Qwen3.8-27B</code>（视觉编码器冻结）</td><td>SFT 检查点（同时冻结作为 KL 参考策略）</td></tr>
+                <tr><td>训练数据 / 交互环境</td><td>6,835 条智能体解题轨迹 + 恢复分支 + <code>Qwen3.8-27B</code> 自生成多模态与空间 QA（零外部机器人数据）</td><td>5,000 个合成 SAPIEN 环境 + 恢复起点</td></tr>
+                <tr><td>数值精度与上下文</td><td><code>bfloat16</code> / 序列长度 24,576 tokens</td><td><code>bfloat16</code> / 单轮最多 4,096 输出 tokens</td></tr>
+                <tr><td>批大小 / 每步采样量</td><td>全局批大小（Global batch size）64</td><td>176 组（128 目标组 + 48 过采样组）$\times$ 16 = 2,816 条 rollout/步</td></tr>
+                <tr><td>算力规模与学习率调度</td><td>峰值学习率 $1.4\times 10^{-5}$，5% 线性预热，余弦衰减</td><td>160 张 GPU（20 台 8 卡节点），共 20 个更新步</td></tr>
+                <tr><td>优化目标与正则化</td><td>已验证轨迹上的交叉熵损失</td><td>终局二值 0/1 <code>check()</code> 奖励，<code>low_var_kl</code> 正则</td></tr>
+                <tr><td>回合轮数范围</td><td>中位 8 轮（每轮至多 4 条原语）</td><td>上限 40 轮（每轮至多 4 条原语）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <!-- Interactive Visualization 2: Programmatic check() Verifier & Environment Scaling Simulator -->
+      <figure class="blog-figure viz" id="viz-check-scaling">
+        <div class="viz-h">
+          <b>交互推演 2：程序化 <code>check()</code> 反例验真机制与 100→5,000 环境规模化定律</b>
+          <span id="chk-status-badge">已通过三条件验收 · 5,000 环境 + GRPO RL</span>
+        </div>
+        <div class="viz-ctrl">
+          <label>候选状态测试（Fig. 3 换位任务）
+            <div class="seg" id="chk-state-seg">
+              <button type="button" data-v="start">① start</button>
+              <button type="button" data-v="goal" aria-pressed="true">② goal</button>
+              <button type="button" data-v="ce1">③ 反例: 仅移开番茄</button>
+              <button type="button" data-v="ce2">④ 反例: 仅柠檬到位</button>
+            </div>
+          </label>
+          <div class="roma-check-list" aria-label="check() 物理谓词开关">
+            <label class="roma-chk"><input type="checkbox" id="pred-lemon" checked>柠檬到位 <code>dist(a,b0)&lt;5</code></label>
+            <label class="roma-chk"><input type="checkbox" id="pred-tomato" checked>番茄到位 <code>dist(b,a0)&lt;5</code></label>
+            <label class="roma-chk"><input type="checkbox" id="pred-rest" checked>松爪且静止 <code>released &amp; at_rest</code></label>
+          </div>
+        </div>
+        <div class="viz-ctrl" style="border-top:1px dashed var(--line)">
+          <label>训练环境池规模
+            <div class="seg" id="scale-pool-seg">
+              <button type="button" data-v="100">100</button>
+              <button type="button" data-v="500">500</button>
+              <button type="button" data-v="1000">1,000</button>
+              <button type="button" data-v="5000_sft">5,000 (仅 SFT)</button>
+              <button type="button" data-v="5000" aria-pressed="true">5,000 (+GRPO RL)</button>
+            </div>
+          </label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="chk-sim-svg" viewBox="0 0 370 250" aria-label="Swap the lemon and the tomato 四状态与三条件验收示意"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="scale-curve-svg" viewBox="0 0 410 250" aria-label="100至5000合成环境对数缩放曲线与各子套件成功率"></svg>
+          </div>
+        </div>
+        <div class="viz-read" id="chk-scale-read"></div>
+        <figcaption>左图复现原文 Figure 3“Swap the lemon and the tomato”的三条件验证器：尝试取消勾选任一物理谓词（模拟合成期间占测量报告 12.9% 的残缺 <code>check()</code> 漏洞），观察右侧反例如何逃逸为假阳性并导致环境被拒收；右图根据原文 Table 10 与 Figure 7 绘制相同训练时长下嵌套扩大 SAPIEN 环境池（100 → 5,000）对零样本 LIBERO-Pro 三大套件的缩放曲线（虚线为对数环境数的 Logistic 拟合，$R^2 = 0.98$），并可切换查看 5,000 环境上 SFT 与 +GRPO RL 的差异。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>1. 跨物理引擎与真实机械臂零样本迁移主实验</h3>
+      <p>所有评测环境与训练所用的合成 SAPIEN 池同时存在三重断层：① <strong>未见物理与接触动力学</strong>（MuJoCo、Isaac Sim 与真实物理接触）；② <strong>未见基准任务与未见三维资产</strong>（训练不含任何基准演示、场景文件、初态或 LIBERO-Pro 的 864 个资产）；③ <strong>未见视觉渲染器、真实相机传感器与未见夹爪构型</strong>（如 RoboLab-120 的 Robotiq 平行夹爪）。图 7 按精确数值比例汇总了三大零样本主实验结果。</p>
+
+      <!-- Proportional SVG Chart 1: Main Zero-Shot Benchmarks (Tables 3, 4, 5) -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 7（重绘自原文 Tables 3、4、5）：跨物理引擎（MuJoCo / Isaac Sim）与真实机械臂零样本主结果对比</b>
+          <span>深绿 = RoMA-27B（零样本） · 紫 = 域内训练基线 · 灰蓝 = 其他策略</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 556" style="min-width:560px" aria-label="LIBERO-Pro、RoboLab-120 与真实 PiPER 机械臂比例条形图">
+            <!-- Panel A: LIBERO-Pro (MuJoCo, 3,000 rollouts) — Table 3 -->
+            <text x="14" y="22" class="t" style="font-size:13.5px">(a) LIBERO-Pro（MuJoCo，3,000 回合）：Overall 总成功率与 Spatial 套件成功率 (%)</text>
+            <!-- Scale: x0 = 230, max 80% -> 440px => 5.5 px per 1% -->
+            <line x1="230" y1="34" x2="230" y2="196" stroke="var(--line-2)"/>
+            <line x1="340" y1="34" x2="340" y2="196" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="450" y1="34" x2="450" y2="196" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="560" y1="34" x2="560" y2="196" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="670" y1="34" x2="670" y2="196" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="230" y="209" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0%</text>
+            <text x="340" y="209" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">20%</text>
+            <text x="450" y="209" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">40%</text>
+            <text x="560" y="209" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">60%</text>
+            <text x="670" y="209" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">80%</text>
+
+            <!-- Legend for Panel A -->
+            <rect x="524" y="11" width="10" height="8" rx="1.5" fill="var(--c1)"/>
+            <text x="538" y="19" style="font-size:11px;fill:var(--muted)">Overall</text>
+            <rect x="590" y="11" width="10" height="8" rx="1.5" fill="var(--c5)" opacity="0.88"/>
+            <text x="604" y="19" style="font-size:11px;fill:var(--muted)">Spatial 套件</text>
+
+            <!-- Row 1: PEAR-27B (Trained on LIBERO) Overall 65.9 (362.45), Spatial 68.1 (374.55) -->
+            <text x="222" y="48" text-anchor="end" style="font-size:11.8px">PEAR-27B（域内 LIBERO RL，非零样本）</text>
+            <rect x="230" y="37" width="362.5" height="8.5" rx="2" fill="var(--c4)"/>
+            <text x="597" y="45" class="m" style="font-size:10.8px;fill:var(--c4)">65.9%</text>
+            <rect x="230" y="47" width="374.6" height="7.5" rx="2" fill="var(--c4)" opacity="0.52"/>
+            <text x="609" y="55" class="m" style="font-size:10.2px;fill:var(--muted)">Sp 68.1%</text>
+
+            <!-- Row 2: RoMA-27B (Ours, Zero-shot) Overall 56.1 (308.55), Spatial 70.8 (389.4) -->
+            <text x="222" y="76" text-anchor="end" class="t" style="font-size:12px;fill:var(--c1)">RoMA-27B（零样本，无 MuJoCo）</text>
+            <rect x="230" y="65" width="308.6" height="8.5" rx="2" fill="var(--c1)"/>
+            <text x="543" y="73" class="m t" style="font-size:11px;fill:var(--c1)">56.1%</text>
+            <rect x="230" y="75" width="389.4" height="7.5" rx="2" fill="var(--c5)"/>
+            <text x="624" y="83" class="m t" style="font-size:10.8px;fill:var(--c5)">Sp 70.8% (第 1)</text>
+
+            <!-- Row 3: Guava-4B (MuJoCo trained, no LIBERO) Overall 41.3 (227.15), Spatial 25.5 (140.25) -->
+            <text x="222" y="104" text-anchor="end" style="font-size:11.8px">Guava-4B（MuJoCo 训练 + 感知工具）</text>
+            <rect x="230" y="93" width="227.2" height="8.5" rx="2" fill="var(--c3)"/>
+            <text x="462" y="101" class="m" style="font-size:10.8px">41.3%</text>
+            <rect x="230" y="103" width="140.3" height="7.5" rx="2" fill="var(--c3)" opacity="0.52"/>
+            <text x="375" y="111" class="m" style="font-size:10.2px;fill:var(--muted)">Sp 25.5%</text>
+
+            <!-- Row 4: RoboUniverse-35B-A3B (Zero-shot) Overall 7.1 (39.05), Spatial 2.6 (14.3) -->
+            <text x="222" y="132" text-anchor="end" style="font-size:11.8px">RoboUniverse-35B-A3B（零样本）</text>
+            <rect x="230" y="121" width="39.1" height="8.5" rx="2" fill="var(--c2)"/>
+            <text x="274" y="129" class="m" style="font-size:10.8px">7.1% (Sp 2.6%)</text>
+            <rect x="230" y="131" width="14.3" height="7.5" rx="2" fill="var(--c2)" opacity="0.52"/>
+
+            <!-- Row 5: Qwen3.8-27B Base Overall 3.3 (18.15), Spatial 5.8 (31.9) -->
+            <text x="222" y="160" text-anchor="end" style="font-size:11.8px">Qwen3.8-27B Base（零样本基座）</text>
+            <rect x="230" y="149" width="18.2" height="8.5" rx="2" fill="var(--muted)"/>
+            <rect x="230" y="159" width="31.9" height="7.5" rx="2" fill="var(--muted)" opacity="0.52"/>
+            <text x="267" y="160" class="m" style="font-size:10.8px;fill:var(--muted)">3.3% (Sp 5.8%)</text>
+
+            <!-- Row 6: nanoAstra-9B Overall 0.8 (4.4), Spatial 0.9 (5.0) -->
+            <text x="222" y="186" text-anchor="end" style="font-size:11.8px">nanoAstra-9B（零样本）</text>
+            <rect x="230" y="176" width="4.4" height="8.5" rx="1.5" fill="var(--c6)"/>
+            <text x="240" y="185" class="m" style="font-size:10.8px;fill:var(--muted)">0.8% (Sp 0.9%)</text>
+
+            <line x1="14" y1="224" x2="746" y2="224" stroke="var(--line)"/>
+
+            <!-- Panel B: RoboLab-120 (Isaac Sim + unseen Robotiq, 1,200 episodes) — Table 4 -->
+            <text x="14" y="246" class="t" style="font-size:13.5px">(b) RoboLab-120（Isaac Sim + 未见 Robotiq 夹爪，1,200 局）：全部 120 任务与 17 个 Complex 任务 (%)</text>
+            <!-- Scale: x0 = 230, max 50% -> 440px => 8.8 px per 1% -->
+            <line x1="230" y1="258" x2="230" y2="442" stroke="var(--line-2)"/>
+            <line x1="318" y1="258" x2="318" y2="442" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="406" y1="258" x2="406" y2="442" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="494" y1="258" x2="494" y2="442" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="582" y1="258" x2="582" y2="442" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="670" y1="258" x2="670" y2="442" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="230" y="455" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0%</text>
+            <text x="318" y="455" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">10%</text>
+            <text x="406" y="455" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">20%</text>
+            <text x="494" y="455" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">30%</text>
+            <text x="582" y="455" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">40%</text>
+            <text x="670" y="455" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+
+            <!-- Row 1: RoMA-27B (Zero-shot) All 39.3 (345.8), Complex 22.9 (201.5) -->
+            <text x="222" y="272" text-anchor="end" class="t" style="font-size:12px;fill:var(--c1)">RoMA-27B（零样本，无 Isaac Sim）</text>
+            <rect x="230" y="261" width="345.8" height="8.5" rx="2" fill="var(--c1)"/>
+            <text x="581" y="269" class="m t" style="font-size:11px;fill:var(--c1)">39.3% · Score 53.0</text>
+            <rect x="230" y="271" width="201.5" height="7" rx="2" fill="var(--c5)"/>
+            <text x="436" y="278" class="m" style="font-size:10.2px;fill:var(--c5)">Complex 22.9%</text>
+
+            <!-- Row 2: PEAR-27B (LIBERO + RoboDojo Isaac RL) All 37.3 (328.2), Complex 13.2 (116.2) -->
+            <text x="222" y="298" text-anchor="end" style="font-size:11.8px">PEAR-27B（含 Isaac Sim RL 训练）</text>
+            <rect x="230" y="287" width="328.2" height="8.5" rx="2" fill="var(--c4)"/>
+            <text x="563" y="295" class="m" style="font-size:10.8px;fill:var(--c4)">37.3% · Score 51.3</text>
+            <rect x="230" y="297" width="116.2" height="7" rx="2" fill="var(--c4)" opacity="0.52"/>
+            <text x="351" y="304" class="m" style="font-size:10.2px;fill:var(--muted)">Complex 13.2%</text>
+
+            <!-- Row 3: Cosmos3-Nano-Policy (DROID) All 36.8 (323.8), Complex 25.3 (222.6) -->
+            <text x="222" y="324" text-anchor="end" style="font-size:11.8px">Cosmos3-Nano-Policy（DROID 真机）</text>
+            <rect x="230" y="313" width="323.8" height="8.5" rx="2" fill="var(--c3)"/>
+            <text x="559" y="321" class="m" style="font-size:10.8px">36.8% · Score 51.9</text>
+            <rect x="230" y="323" width="222.6" height="7" rx="2" fill="var(--c3)" opacity="0.58"/>
+            <text x="458" y="330" class="m" style="font-size:10.2px;fill:var(--muted)">Complex 25.3% (第 1)</text>
+
+            <!-- Row 4: pi_0.5 (DROID) All 28.0 (246.4), Complex 13.5 (118.8) -->
+            <text x="222" y="350" text-anchor="end" style="font-size:11.8px">π0.5（DROID 真机）</text>
+            <rect x="230" y="339" width="246.4" height="8.5" rx="2" fill="var(--c3)" opacity="0.8"/>
+            <text x="481" y="347" class="m" style="font-size:10.8px">28.0% (Complex 13.5%)</text>
+            <rect x="230" y="349" width="118.8" height="7" rx="2" fill="var(--c3)" opacity="0.45"/>
+
+            <!-- Row 5: DreamZero (DROID) All 25.7 (226.2), Complex 14.1 (124.1) -->
+            <text x="222" y="376" text-anchor="end" style="font-size:11.8px">DreamZero（DROID 真机）</text>
+            <rect x="230" y="365" width="226.2" height="8.5" rx="2" fill="var(--c3)" opacity="0.72"/>
+            <text x="461" y="373" class="m" style="font-size:10.8px">25.7% (Complex 14.1%)</text>
+            <rect x="230" y="375" width="124.1" height="7" rx="2" fill="var(--c3)" opacity="0.4"/>
+
+            <!-- Row 6: PEAR-27B (RL on LIBERO, zero-shot Isaac) All 22.1 (194.5), Complex 3.5 (30.8) -->
+            <text x="222" y="402" text-anchor="end" style="font-size:11.8px">PEAR-27B（仅 LIBERO RL，零样本）</text>
+            <rect x="230" y="391" width="194.5" height="8.5" rx="2" fill="var(--c6)"/>
+            <text x="430" y="399" class="m" style="font-size:10.8px;fill:var(--c6)">22.1% (Complex 3.5%)</text>
+            <rect x="230" y="401" width="30.8" height="7" rx="2" fill="var(--c6)" opacity="0.55"/>
+
+            <!-- Row 7: GR00T N1.6 (DROID) All 7.2 (63.4), Complex 0.0 -->
+            <text x="222" y="428" text-anchor="end" style="font-size:11.8px">GR00T N1.6（DROID 真机）</text>
+            <rect x="230" y="418" width="63.4" height="8.5" rx="2" fill="var(--muted)"/>
+            <text x="299" y="427" class="m" style="font-size:10.8px;fill:var(--muted)">7.2% (Complex 0.0%)</text>
+
+            <line x1="14" y1="470" x2="746" y2="470" stroke="var(--line)"/>
+
+            <!-- Panel C: Real-World AgileX PiPER + Pika (30 trials, zero real-robot data) — Table 5 -->
+            <text x="14" y="492" class="t" style="font-size:13.5px">(c) 真实物理机器人 AgileX PiPER + Pika（零真机训练数据，10 任务 × 3 次 = 30 次试验）</text>
+            <!-- Four compact horizontal cards/bars across width -->
+            <!-- Total 76.7% (23/30), Simple 88.9% (8/9), Medium 88.9% (8/9), Hard 58.3% (7/12) -->
+            <g transform="translate(14, 504)">
+              <rect x="0" y="0" width="174" height="42" rx="4" fill="var(--surface-2)" stroke="var(--c1)" stroke-width="1.4"/>
+              <rect x="0" y="0" width="133.5" height="42" rx="4" fill="var(--c1)" opacity="0.16"/>
+              <text x="10" y="16" class="t" style="font-size:11.5px;fill:var(--c1)">总计 Total</text>
+              <text x="10" y="34" class="m t" style="font-size:13px;fill:var(--ink)">76.7% (23/30)</text>
+            </g>
+            <g transform="translate(200, 504)">
+              <rect x="0" y="0" width="174" height="42" rx="4" fill="var(--surface-2)" stroke="var(--line-2)"/>
+              <rect x="0" y="0" width="154.7" height="42" rx="4" fill="var(--c1)" opacity="0.14"/>
+              <text x="10" y="16" style="font-size:11.5px;fill:var(--muted)">Simple（基础抓放）</text>
+              <text x="10" y="34" class="m t" style="font-size:13px">88.9% (8/9)</text>
+            </g>
+            <g transform="translate(386, 504)">
+              <rect x="0" y="0" width="174" height="42" rx="4" fill="var(--surface-2)" stroke="var(--line-2)"/>
+              <rect x="0" y="0" width="154.7" height="42" rx="4" fill="var(--c1)" opacity="0.14"/>
+              <text x="10" y="16" style="font-size:11.5px;fill:var(--muted)">Medium（窄圈投递/立罐）</text>
+              <text x="10" y="34" class="m t" style="font-size:13px">88.9% (8/9)</text>
+            </g>
+            <g transform="translate(572, 504)">
+              <rect x="0" y="0" width="174" height="42" rx="4" fill="var(--surface-2)" stroke="var(--line-2)"/>
+              <rect x="0" y="0" width="101.4" height="42" rx="4" fill="var(--c2)" opacity="0.16"/>
+              <text x="10" y="16" style="font-size:11.5px;fill:var(--muted)">Hard（套环/叠罐/双阶嵌套）</text>
+              <text x="10" y="34" class="m t" style="font-size:13px">58.3% (7/12)</text>
+            </g>
+          </svg>
+        </div>
+        <figcaption>数据严格对应原文 Table 3、Table 4 与 Table 5。(a) LIBERO-Pro 遵循 CaP-X 的 3,000 回合协议，<code>RoMA-27B</code> 从未接触 MuJoCo 或 LIBERO，总成功率达 56.1%，居所有零样本模型之首，并在依靠空间方位区分同款物体的 Spatial 套件上以 70.8% 反超域内 RL 训练的 PEAR-27B（68.1%）；(b) 迁移至未见 Isaac Sim 与未见 Robotiq 夹爪的 RoboLab-120 时，仅在 LIBERO 上训练的 PEAR-27B 跌至 22.1%（Complex 3.5%），而 <code>RoMA-27B</code> 零样本取得 39.3% 总成功率与 53.0 子任务分，排名全部方法第一；(c) 真机 PiPER + Pika 零样本完成 23/30 次试验。</figcaption>
+      </figure>
+
+      <p>拆解三个测试域的实验细节可以清晰看清标定射线算术的工作边界：</p>
+      <ul>
+        <li><strong>LIBERO-Pro（MuJoCo，3,000 回合）</strong>：遵循 CaP-X 与 Guava 采用的 6 单元评测协议（Object / Goal / Spatial $\times$ 位置扰动 / 指令扰动，每单元 10 任务 $\times$ 50 初态）。为公平评测跨本体零样本基线，<code>nanoAstra-9B</code> 额外获得相机与桌面坐标系对齐并屏蔽闲置手臂，<code>RoboUniverse-35B-A3B</code> 获得公开 Franka 运动学参数，但两者总成功率仍仅为 <strong>0.8%</strong>（23/3,000）与 <strong>7.1%</strong>（213/3,000）。<code>RoMA-27B</code> 零样本取得 <strong>56.07%</strong>（1,682/3,000），其中 Spatial 达 <strong>70.8%</strong>（位置扰动下以 <strong>67.8% vs. 61.0%</strong> 领先域内 RL 的 PEAR-27B 达 6.8 个百分点），Object 与 Goal 分别为 <strong>53.4%</strong> 与 <strong>44.0%</strong>。</li>
+        <li><strong>RoboLab-120（Isaac Sim + Robotiq，1,200 回合）</strong>：涵盖 64 个 Simple、39 个 Moderate 与 17 个 Complex 桌面任务（每任务 10 次 rollout）。<code>RoMA-27B</code> 在从未见过 Isaac Sim 与 Robotiq 夹爪的条件下取得 <strong>39.3%</strong>（472/1,200）总成功率与 <strong>53.0</strong> 阶段子任务得分，不仅超越四个在大规模真机数据集 DROID 上训练的榜单策略（<code>Cosmos3-Nano-Policy</code> 36.8%、$\pi_{0.5}$ 28.0%、<code>DreamZero</code> 25.7%、<code>GR00T N1.6</code> 7.2%），还击败了额外加入 Isaac Sim（RoboDojo）RL 训练的完整版 <code>PEAR-27B</code>（37.3%）。在长程 Complex 任务上，<code>RoMA-27B</code>（<strong>22.9%</strong>）是完整版 PEAR（13.2%）的 <strong>1.7 倍</strong>、零样本 PEAR（3.5%）的 <strong>6.5 倍</strong>。</li>
+        <li><strong>真实物理机械臂（AgileX PiPER 6-DoF + Pika 夹爪，30 次试验 + 暗光压力测试）</strong>：使用标定好的固定前置 RGB 与腕部 RGB 相机（零真机训练数据），在 Simple 与 Medium 任务上均达 <strong>8/9（88.9%）</strong>，在涉及毫米级环孔间隙（将透明胶带卷同心套入直立可乐罐）、高罐直立叠放与两阶段组合嵌套（先将胶带卷放入蓝碗、再把网球放入碗中胶带卷内）的 Hard 任务上达 <strong>7/12（58.3%）</strong>。在“Tape roll over can”的 13 轮闭环执行中，模型在 $30^\circ$ 俯仰下降时主动按 $\Delta x = \Delta z \tan 30^\circ$ 补偿水平漂移，计入胶带卷突出指尖下方 $2.4\text{ cm}$ 的悬垂余量以越过 $13.5\text{ cm}$ 高的罐顶，并在松爪后主动后撤手臂、从双视角确认套正（误差 $0.8\text{ cm}$ 内）才输出 <code>done</code>。此外，在将前/腕图像像素亮度压低至正常光照约 <strong>20%</strong> 的暗光测试（“Ball on can”）中，双目定位依然稳固（第 2 轮球心交会误差 $0.7\text{ cm}$），模型额外花费第 12–31 轮侧移、后退并调整俯仰角以绕开手中网球对罐盖的遮挡，在第 32 轮重测罐顶高度（$12.3\text{ cm}$，双视角差 $0.6\text{ cm}$）后第 34 轮成功完成放置（正常光照为 10 轮）。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>原文 Tables 3、4、5 &amp; 10：LIBERO-Pro、环境规模化、RoboLab-120 与真机完整原始数据表</summary>
+        <div>
+          <p><strong>1. LIBERO-Pro 3,000 回合完整对比（原文 Table 3，括号内为 位置扰动 / 指令扰动 成功率 %）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型</th><th class="num">零样本</th><th class="num">Object (pos./task)</th><th class="num">Goal (pos./task)</th><th class="num">Spatial (pos./task)</th><th class="num">Overall</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>PEAR-27B（LIBERO 上 RL 训练）</td><td class="num">✗</td><td class="num"><strong>82.1</strong> (88.2 / 76.0)</td><td class="num"><strong>47.5</strong> (48.2 / 46.8)</td><td class="num">68.1 (61.0 / 75.2)</td><td class="num"><strong>65.9</strong></td></tr>
+                <tr><td>Guava-4B（MuJoCo 训练，无 LIBERO 任务）</td><td class="num">✓</td><td class="num">60.0 (60 / 60)</td><td class="num">38.5 (39 / 38)</td><td class="num">25.5 (25 / 26)</td><td class="num">41.3</td></tr>
+                <tr><td>nanoAstra-9B</td><td class="num">✓</td><td class="num">0.2 (0.2 / 0.2)</td><td class="num">1.2 (1.8 / 0.6)</td><td class="num">0.9 (1.6 / 0.2)</td><td class="num">0.8</td></tr>
+                <tr><td>Qwen3.8-27B (Base)</td><td class="num">✓</td><td class="num">2.0 (2.4 / 1.6)</td><td class="num">2.0 (2.0 / 2.0)</td><td class="num">5.8 (2.8 / 8.8)</td><td class="num">3.3</td></tr>
+                <tr><td>RoboUniverse-35B-A3B</td><td class="num">✓</td><td class="num">9.2 (7.6 / 10.8)</td><td class="num">9.5 (9.2 / 9.8)</td><td class="num">2.6 (3.8 / 1.4)</td><td class="num">7.1</td></tr>
+                <tr><td><strong>RoMA-27B (Ours)</strong></td><td class="num"><strong>✓</strong></td><td class="num">53.4 (53.6 / 53.2)</td><td class="num">44.0 (49.8 / 38.2)</td><td class="num"><strong>70.8</strong> (67.8 / 73.8)</td><td class="num">56.1</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>2. 合成 SAPIEN 环境池规模缩放明细（原文 Table 10，匹配相同训练时长）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>训练环境池规模</th><th class="num">Spatial (/1,000)</th><th class="num">Object (/1,000)</th><th class="num">Goal (/1,000)</th><th class="num">Overall (/3,000)</th><th class="num">已解局平均轮数</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>100 个合成环境</td><td class="num">88 (8.8%)</td><td class="num">148 (14.8%)</td><td class="num">96 (9.6%)</td><td class="num">332 (11.07%)</td><td class="num">16.37</td></tr>
+                <tr><td>500 个合成环境</td><td class="num">240 (24.0%)</td><td class="num">219 (21.9%)</td><td class="num">176 (17.6%)</td><td class="num">635 (21.17%)</td><td class="num">15.55</td></tr>
+                <tr><td>1,000 个合成环境</td><td class="num">273 (27.3%)</td><td class="num">344 (34.4%)</td><td class="num">219 (21.9%)</td><td class="num">836 (27.87%)</td><td class="num">13.29</td></tr>
+                <tr><td><strong>5,000 个合成环境（RoMA-27B）</strong></td><td class="num"><strong>708 (70.8%)</strong></td><td class="num"><strong>534 (53.4%)</strong></td><td class="num"><strong>440 (44.0%)</strong></td><td class="num"><strong>1,682 (56.07%)</strong></td><td class="num"><strong>11.29</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>3. RoboLab-120 榜单完整结果（原文 Table 4，1,200 回合，Isaac Sim + Robotiq）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型</th><th class="num">All (120)</th><th class="num">Simple (64)</th><th class="num">Moderate (39)</th><th class="num">Complex (17)</th><th class="num">Score</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Cosmos3-Nano-Policy（DROID）</td><td class="num">36.8</td><td class="num">40.6</td><td class="num">35.4</td><td class="num"><strong>25.3</strong></td><td class="num"><u>51.9</u></td></tr>
+                <tr><td>$\pi_{0.5}$（DROID）</td><td class="num">28.0</td><td class="num">29.7</td><td class="num">31.5</td><td class="num">13.5</td><td class="num">43.4</td></tr>
+                <tr><td>DreamZero（DROID）</td><td class="num">25.7</td><td class="num">26.1</td><td class="num">30.0</td><td class="num">14.1</td><td class="num">39.8</td></tr>
+                <tr><td>GR00T N1.6（DROID）</td><td class="num">7.2</td><td class="num">8.8</td><td class="num">7.9</td><td class="num">0.0</td><td class="num">17.1</td></tr>
+                <tr><td>PEAR-27B（LIBERO + RoboDojo Isaac RL）</td><td class="num"><u>37.3</u></td><td class="num"><strong>44.6</strong></td><td class="num"><u>35.8</u></td><td class="num">13.2</td><td class="num">51.3</td></tr>
+                <tr><td>PEAR-27B（仅 LIBERO RL，零样本）</td><td class="num">22.1</td><td class="num">28.6</td><td class="num">19.5</td><td class="num">3.5</td><td class="num">35.0</td></tr>
+                <tr><td><strong>RoMA-27B（零样本）</strong></td><td class="num"><strong>39.3</strong></td><td class="num"><u>44.2</u></td><td class="num"><strong>38.5</strong></td><td class="num"><u>22.9</u></td><td class="num"><strong>53.0</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>4. 真实 PiPER + Pika 机械臂 10 项任务逐项成功率（原文 Table 5）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>难度分组</th><th>任务名称</th><th>自然语言指令摘要</th><th class="num">成功次数</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Simple</td><td>Baseball in bowl</td><td>Put the baseball into the bowl</td><td class="num">3 / 3</td></tr>
+                <tr><td>Simple</td><td>Sprite can on short can</td><td>Put the Sprite can on the short can</td><td class="num">3 / 3</td></tr>
+                <tr><td>Simple</td><td>Porridge cup in bowl</td><td>Put the instant porridge into the bowl</td><td class="num">2 / 3</td></tr>
+                <tr><td>Medium</td><td>Ball in tape roll</td><td>Place tennis ball inside flat clear tape roll</td><td class="num">3 / 3</td></tr>
+                <tr><td>Medium</td><td>Ball in bowl</td><td>Place tennis ball inside blue bowl</td><td class="num">3 / 3</td></tr>
+                <tr><td>Medium</td><td>Juice can in tape roll</td><td>Stand apple juice can upright inside clear tape roll</td><td class="num">2 / 3</td></tr>
+                <tr><td>Hard</td><td>Ball on can</td><td>Balance tennis ball on top of cylindrical can</td><td class="num">3 / 3</td></tr>
+                <tr><td>Hard</td><td>Tape roll over can</td><td>Lower clear tape roll over upright Coca-Cola can</td><td class="num">2 / 3</td></tr>
+                <tr><td>Hard</td><td>Stack cans</td><td>Stack Sprite can upright on top of white can</td><td class="num">1 / 3</td></tr>
+                <tr><td>Hard</td><td>Tape in bowl, ball in tape</td><td>Tape roll into blue bowl, then tennis ball into it</td><td class="num">1 / 3</td></tr>
+                <tr><td><strong>合计</strong></td><td>Simple 8/9 · Medium 8/9 · Hard 7/12</td><td>—</td><td class="num"><strong>23 / 30 (76.7%)</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>2. 环境规模化缩放曲线、同硬件推理延迟与七项通用能力评测</h3>
+      <p>在严格固定后训练管线与训练总时长的前提下，将 SAPIEN 合成环境池按 100 → 500 → 1,000 → 5,000 嵌套扩展，零样本 LIBERO-Pro 成功率呈现近似无饱和的对数增长（图 8 上）：Spatial 从 <strong>8.8% 飙升至 70.8%（+62.0 pp）</strong>，Object 从 <strong>14.8% 升至 53.4%</strong>，Goal 从 <strong>9.6% 升至 44.0%</strong>，且已解回合的平均交互轮数从 <strong>16.37 轮稳步缩短至 11.29 轮</strong>。与此同时，从 SFT 第 2 至第 6 个 epoch 直至最终 <code>RoMA-27B</code>，模型在 MMMU、RealWorldQA 与 MATH-500 上的准确率始终平稳保持（图 8 下）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/scaling_focus.png" alt="合成训练环境从 100 扩展至 5,000 时零样本 LIBERO-Pro 总成功率与三套件缩放曲线">
+        <img src="fig/general_sft.png" alt="SFT 第 2 至 6 轮及最终 RoMA-27B 在 MMMU、RealWorldQA 与 MATH-500 上的通用准确率曲线" style="margin-top:12px">
+        <figcaption>图 8（上：原文 Figure 7；下：原文 Figure 8）。上：SAPIEN 训练环境数从 100 增至 5,000（对数横轴，每点 3,000 次 rollout）驱动零样本 LIBERO-Pro 总成功率从 11.07% 升至 56.07%（Logistic 拟合 $R^2=0.98$）；下：SFT 持续训练 2–6 个 epoch 至最终 <code>RoMA-27B</code> 期间，通用多模态与数学推理准确率未出现退化。</figcaption>
+      </figure>
+
+      <p><strong>同硬件 $8.9\times$ 单轮提速与配对通用评测</strong>：在完全一致的 2$\times$H100（TP=2，单流 BS=1）硬件上测试全部 60 个唯一 LIBERO-Pro 任务（原文 Table 6，图 9 左），<code>RoMA-27B</code> 与 <code>PEAR-27B</code> 的底层解码吞吐几乎一致（79.5 vs. 77.1 tok/s），但得益于<strong>不堆历史帧 + <code>NOTES</code> 持久化</strong>将输入压至 <strong>3.8k tokens</strong>（PEAR 为 34.8k），且后训练将推理压缩为紧凑的标定算术（平均 <strong>378 输出 tokens/轮</strong>，而 PEAR 与基座分别为 3,258 与 3,339 tokens），<code>RoMA-27B</code> 单轮平均延迟仅为 <strong>4.75 s</strong>（P90 7.00 s），比 PEAR（42.23 s / P90 107.75 s）快 <strong>8.9 倍</strong>（P90 快 15.4 倍），已解回合端到端耗时从 177.6 s 降至 <strong>58.8 s（快 3.0 倍）</strong>。<code>RoboUniverse-35B-A3B</code> 虽单次调用仅 1.82 s，但每局高达 110.0 次调用与 125.1 s 仿真工具开销使其已解局端到端耗时达 189.7 s（慢 3.2 倍）。在 7 项通用基准的同题配对评测中（<code>evalscope 1.13.0</code>，2,000 次配对 Bootstrap，图 9 右），所有指标的 95% 置信区间全部跨零。</p>
+
+      <!-- Proportional SVG Chart 2: Latency & Paired General Capability Preservation (Tables 6 & 11) -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 9（重绘自原文 Table 6 与 Table 2 / 11）：2×H100 推理延迟对比与七项通用基准同题配对保持率</b>
+          <span>左：单轮 LLM 延迟与已解局端到端耗时 (s) · 右：配对准确率与 95% Bootstrap CI</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 326" style="min-width:560px" aria-label="2xH100 推理延迟与 7 项通用基准对比图">
+            <!-- Left Half: Latency (x: 14..360) -->
+            <text x="14" y="22" class="t" style="font-size:13px">(a) 2×H100 (TP=2, BS=1) 延迟对比（越小越快）</text>
+            <text x="14" y="40" style="font-size:11px;fill:var(--muted)">上条：单轮纯 LLM 均值 (s) · 下条：已解局端到端耗时 (s)</text>
+
+            <!-- Scale for Solved E2E up to 440s -> 200px (0.4545 px/s); Turn LLM shown with exact value -->
+            <!-- x0 = 138 -->
+            <line x1="138" y1="52" x2="138" y2="292" stroke="var(--line-2)"/>
+
+            <!-- RoMA-27B: Turn 4.75s, Solved E2E 58.8s -->
+            <text x="132" y="70" text-anchor="end" class="t" style="font-size:11.5px;fill:var(--c1)">RoMA-27B</text>
+            <rect x="138" y="57" width="11.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="154" y="66" class="m t" style="font-size:10.5px;fill:var(--c1)">4.75 s/轮 (378 tok)</text>
+            <rect x="138" y="69" width="26.7" height="9" rx="2" fill="var(--c5)"/>
+            <text x="170" y="78" class="m t" style="font-size:10.5px;fill:var(--c5)">58.8 s 已解局 E2E</text>
+
+            <!-- PEAR-27B: Turn 42.23s, Solved E2E 177.6s -->
+            <text x="132" y="120" text-anchor="end" style="font-size:11.5px">PEAR-27B</text>
+            <rect x="138" y="107" width="96.0" height="9" rx="2" fill="var(--c4)"/>
+            <text x="239" y="116" class="m" style="font-size:10.5px;fill:var(--c4)">42.23 s/轮 (3,258 tok)</text>
+            <rect x="138" y="119" width="80.7" height="9" rx="2" fill="var(--c4)" opacity="0.55"/>
+            <text x="224" y="128" class="m" style="font-size:10.5px;fill:var(--muted)">177.6 s 已解局 E2E</text>
+
+            <!-- RoboUniverse-35B-A3B: Turn 1.82s, Solved E2E 189.7s -->
+            <text x="132" y="170" text-anchor="end" style="font-size:11.5px">RoboUniverse</text>
+            <rect x="138" y="157" width="4.2" height="9" rx="1.5" fill="var(--c2)"/>
+            <text x="148" y="166" class="m" style="font-size:10.5px">1.82 s/轮 × 110 次调用</text>
+            <rect x="138" y="169" width="86.2" height="9" rx="2" fill="var(--c2)" opacity="0.58"/>
+            <text x="229" y="178" class="m" style="font-size:10.5px;fill:var(--muted)">189.7 s 已解局 E2E</text>
+
+            <!-- Qwen3.8-27B Base: Turn 40.09s, Solved E2E 425.0s -->
+            <text x="132" y="220" text-anchor="end" style="font-size:11.5px">Qwen3.8-27B</text>
+            <rect x="138" y="207" width="91.1" height="9" rx="2" fill="var(--muted)"/>
+            <text x="234" y="216" class="m" style="font-size:10.5px;fill:var(--muted)">40.09 s/轮 (3,339 tok)</text>
+            <rect x="138" y="219" width="193.2" height="9" rx="2" fill="var(--muted)" opacity="0.5"/>
+            <text x="144" y="241" class="m" style="font-size:10.2px;fill:var(--muted)">425.0 s 已解局 E2E</text>
+
+            <!-- nanoAstra-9B: Turn 0.95s, Solved E2E none (0/60 solved) -->
+            <text x="132" y="272" text-anchor="end" style="font-size:11.5px">nanoAstra-9B</text>
+            <rect x="138" y="261" width="2.5" height="9" rx="1.5" fill="var(--c6)"/>
+            <text x="146" y="270" class="m" style="font-size:10.5px;fill:var(--muted)">0.95 s/轮（0/60 解出，E2E —）</text>
+
+            <!-- Vertical Divider -->
+            <line x1="376" y1="12" x2="376" y2="310" stroke="var(--line)"/>
+
+            <!-- Right Half: 7 General Benchmarks Paired Comparison (x0 = 514, 0..100% -> 185px => 1.85 px/%) -->
+            <text x="392" y="22" class="t" style="font-size:13px">(b) 七项通用基准配对准确率 (%) 与变化 [95% CI]</text>
+            <rect x="392" y="30" width="9" height="7" rx="1.5" fill="var(--muted)" opacity="0.55"/>
+            <text x="405" y="37" style="font-size:10.8px;fill:var(--muted)">Qwen3.8-27B 基座</text>
+            <rect x="514" y="30" width="9" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="527" y="37" style="font-size:10.8px;fill:var(--c1)">RoMA-27B（全部 CI 跨 0）</text>
+
+            <line x1="514" y1="48" x2="514" y2="306" stroke="var(--line-2)"/>
+
+            <!-- 7 rows, step 36px -->
+            <!-- 1. MATH-500: 98.0 -> 98.6 (+0.6) -->
+            <text x="508" y="65" text-anchor="end" style="font-size:11.2px">MATH-500</text>
+            <rect x="514" y="54" width="181.3" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="63" width="182.4" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="701" y="68" class="m" style="font-size:10.2px">98.6 (+0.6)</text>
+
+            <!-- 2. RealWorldQA: 83.4 -> 83.5 (+0.1) -->
+            <text x="508" y="101" text-anchor="end" style="font-size:11.2px">RealWorldQA</text>
+            <rect x="514" y="90" width="154.3" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="99" width="154.5" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="674" y="104" class="m" style="font-size:10.2px">83.5 (+0.1)</text>
+
+            <!-- 3. MMMU (val): 79.9 -> 79.6 (-0.3) -->
+            <text x="508" y="137" text-anchor="end" style="font-size:11.2px">MMMU (val)</text>
+            <rect x="514" y="126" width="147.8" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="135" width="147.3" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="667" y="140" class="m" style="font-size:10.2px">79.6 (−0.3)</text>
+
+            <!-- 4. MMMU-Pro std: 76.3 -> 75.4 (-0.9) -->
+            <text x="508" y="173" text-anchor="end" style="font-size:11.2px">MMMU-Pro (std)</text>
+            <rect x="514" y="162" width="141.2" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="171" width="139.5" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="659" y="176" class="m" style="font-size:10.2px">75.4 (−0.9)</text>
+
+            <!-- 5. MMMU-Pro vis: 74.9 -> 73.9 (-1.0) -->
+            <text x="508" y="209" text-anchor="end" style="font-size:11.2px">MMMU-Pro (vis)</text>
+            <rect x="514" y="198" width="138.6" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="207" width="136.7" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="656" y="212" class="m" style="font-size:10.2px">73.9 (−1.0)</text>
+
+            <!-- 6. IFBench: 73.3 -> 71.3 (-2.0) -->
+            <text x="508" y="245" text-anchor="end" style="font-size:11.2px">IFBench</text>
+            <rect x="514" y="234" width="135.6" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="243" width="131.9" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="651" y="248" class="m" style="font-size:10.2px">71.3 (−2.0)</text>
+
+            <!-- 7. ERQA: 65.0 -> 62.8 (-2.3) -->
+            <text x="508" y="281" text-anchor="end" style="font-size:11.2px">ERQA</text>
+            <rect x="514" y="270" width="120.3" height="7" rx="1.5" fill="var(--muted)" opacity="0.45"/>
+            <rect x="514" y="279" width="116.2" height="7" rx="1.5" fill="var(--c1)"/>
+            <text x="636" y="284" class="m" style="font-size:10.2px">62.8 (−2.3)</text>
+          </svg>
+        </div>
+        <figcaption>左（原文 Table 6）：60 个唯一 LIBERO-Pro 任务在相同 2×H100 节点上的单流实测延迟，<code>RoMA-27B</code>（解出 34/60）比 <code>PEAR-27B</code>（解出 37/60）单轮快 8.9 倍、已解局端到端快 3.0 倍；右（原文 Table 2 与附录 Table 11）：在完全相同的题目与采样超参下，7 项多模态、数学、指令遵循与具身问答基准的配对 95% Bootstrap 置信区间全部包含 0。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Tables 1、6 &amp; 11：多动作调用节省、2×H100 延迟明细与七项通用基准 95% 置信区间表</summary>
+        <div>
+          <p><strong>1. 多动作原语回复节省的 VLM 调用比例（原文 Table 1，1,682 个已解 LIBERO-Pro 回合）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>LIBERO-Pro 子套件</th><th class="num">平均轮数 / 局</th><th class="num">平均原语动作 / 局</th><th class="num">动作数 / 轮</th><th class="num">节省推理调用</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Spatial（708 局解出）</td><td class="num">12.21</td><td class="num">24.92</td><td class="num">2.04</td><td class="num">51.0%</td></tr>
+                <tr><td>Object（534 局解出）</td><td class="num">10.06</td><td class="num">21.73</td><td class="num">2.16</td><td class="num">53.7%</td></tr>
+                <tr><td>Goal（440 局解出）</td><td class="num">11.30</td><td class="num">23.37</td><td class="num">2.07</td><td class="num">51.7%</td></tr>
+                <tr><td><strong>全部已解（1,682 局）</strong></td><td class="num"><strong>11.29</strong></td><td class="num"><strong>23.50</strong></td><td class="num"><strong>2.08</strong></td><td class="num"><strong>52.0%</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>2. 相同 2×H100 (TP=2, BS=1) 硬件上的 60 任务推理延迟基准（原文 Table 6，seed 1）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型</th><th class="num">单轮 LLM 均值 / P90 (s)</th><th class="num">输入 / 输出 tok</th><th class="num">调用 / 局</th><th class="num">全集 LLM / E2E (s)</th><th class="num">已解局 E2E (s)</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>PEAR-27B</td><td class="num">42.23 / 107.75</td><td class="num">34.8k / 3,258</td><td class="num">13.5</td><td class="num">568.1 / 584.3</td><td class="num">177.6</td></tr>
+                <tr><td>Qwen3.8-27B (Base)</td><td class="num">40.09 / 49.50</td><td class="num">3.6k / 3,339</td><td class="num">9.6</td><td class="num">383.5 / 392.7</td><td class="num">425.0</td></tr>
+                <tr><td>RoboUniverse-35B-A3B</td><td class="num">1.82 / 2.72</td><td class="num">60.2k / 163</td><td class="num">110.0</td><td class="num">200.5 / 325.6</td><td class="num">189.7</td></tr>
+                <tr><td>nanoAstra-9B</td><td class="num"><strong>0.95</strong> / <strong>1.12</strong></td><td class="num">2.3k / 178</td><td class="num">45.0</td><td class="num"><strong>42.9</strong> / <strong>118.6</strong></td><td class="num">—（0/60 解出）</td></tr>
+                <tr><td><strong>RoMA-27B (Ours)</strong></td><td class="num">4.75 / 7.00</td><td class="num">3.8k / 378</td><td class="num">23.1</td><td class="num">109.9 / 134.2</td><td class="num"><strong>58.8</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>3. 七项通用能力同题配对评测（原文附录 Table 11，<code>evalscope 1.13.0</code>，2,000 次配对 Bootstrap）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>基准</th><th>评测维度</th><th class="num">题数</th><th class="num">Qwen3.8-27B</th><th class="num">RoMA-27B</th><th class="num">变化</th><th class="num">95% 配对 CI</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>MATH-500</td><td>竞赛数学</td><td class="num">500</td><td class="num">98.0</td><td class="num"><strong>98.6</strong></td><td class="num">+0.6</td><td class="num">$[-0.4,\,+1.8]$</td></tr>
+                <tr><td>RealWorldQA</td><td>真实世界视觉问答</td><td class="num">765</td><td class="num">83.4</td><td class="num"><strong>83.5</strong></td><td class="num">+0.1</td><td class="num">$[-2.1,\,+2.5]$</td></tr>
+                <tr><td>MMMU (val)</td><td>大学水平多模态理解</td><td class="num">900</td><td class="num">79.9</td><td class="num">79.6</td><td class="num">−0.3</td><td class="num">$[-2.2,\,+1.4]$</td></tr>
+                <tr><td>MMMU-Pro (standard)</td><td>10 选项高难多模态</td><td class="num">1,730</td><td class="num">76.3</td><td class="num">75.4</td><td class="num">−0.9</td><td class="num">$[-2.4,\,+0.8]$</td></tr>
+                <tr><td>MMMU-Pro (vision)</td><td>纯视觉输入多模态</td><td class="num">1,730</td><td class="num">74.9</td><td class="num">73.9</td><td class="num">−1.0</td><td class="num">$[-2.4,\,+0.4]$</td></tr>
+                <tr><td>IFBench</td><td>严格指令遵循</td><td class="num">300</td><td class="num">73.3</td><td class="num">71.3</td><td class="num">−2.0</td><td class="num">$[-6.3,\,+2.7]$</td></tr>
+                <tr><td>ERQA</td><td>具身空间推理</td><td class="num">400</td><td class="num">65.0</td><td class="num">62.8</td><td class="num">−2.3</td><td class="num">$[-6.3,\,+1.8]$</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>将相机几何从“网络权重隐式记忆”搬进“提示词显式算术”，是零样本跨仿真器的关键分水岭</strong>：对比 PEAR-27B 与 RoMA-27B 可以看到最干净的控制变量证据——两者同以 <code>Qwen3.8-27B</code> 为基座、同样不挂载任何外部视觉工具、同样输出厘米级笛卡尔末端动作。PEAR 将相机比例尺通过域内 RL 揉进权重，导致从 MuJoCo 跨到 Isaac Sim 时成功率从 65.9% 崩塌至 22.1%（Complex 仅 3.5%）；RoMA 则将 $\mathbf{K}, \mathbf{R}_{wc}, \mathbf{C}_w$ 作为上下文变量交由针孔射线公式显式运算，使同一模型直接以 39.3%（Complex 22.9%）登顶 RoboLab-120。</li>
+        <li><strong>具身控制与通用智能并非零和博弈——只要动作表示对齐于 VLM 原生模态</strong>：传统 VLA 引入异构连续动作头或离散 motor token 做窄域 SFT，常引发多模态推理退化。RoMA 冻结视觉编码器，将三维控制完全表达为 VLM 原本擅长的“2D 像素坐标提取 + 浮点算术 + 文本原语”，配合自生成通用 QA 混训，在习得亚厘米级闭环抓取（0.7 cm）的同时实现 7 项通用基准零统计显著退化。</li>
+        <li><strong>环境多样性在 5,000 任务尺度仍未饱和，且对“纯空间关系解耦”收益最剧烈</strong>：在训练预算恒定的对照下，环境池从 1,000 扩至 5,000 带来的增幅（27.87% $\rightarrow$ 56.07%，+28.2 pp）甚至大于从 100 扩至 1,000（11.07% $\rightarrow$ 27.87%，+16.8 pp），其中 Spatial 套件暴涨 43.5 个百分点（27.3% $\rightarrow$ 70.8%）。这说明当训练场景足够多样时，模型被迫放弃对特定物体外观或固定桌面坐标的捷径拟合，转而内化通用的射线求交与相对空间推理回路。</li>
+        <li><strong>状态化 <code>NOTES</code> + 剥离历史 <code>&lt;think&gt;</code> 是兼顾长程记忆与秒级推理的系统范式</strong>：保留全量多轮图像与冗长思考链（如 PEAR 单轮输入达 34.8k、输出 3,258 tokens）会拖慢单轮延迟至 40 秒以上；RoMA 每轮仅喂当前双视角图像，把历史压缩进模型自维护的轻量 <code>NOTES</code>，配合单轮多原语输出（2.08 动作/轮），在不损失多阶段记忆的前提下把单轮延迟压到 4.75 s。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>原文自述局限（Section 5 Discussion and Limitations）</strong>：</p>
+      <ul>
+        <li><strong>距高频反应式与动态力控仍有代差</strong>：2$\times$H100 上单轮 4.75 s 的自回归解码足以胜任准静态精密操作（如套环、叠罐），但无法满足 10–50 Hz 动态追踪、滑动操作或柔顺力控；作者指出未来需结合推理链蒸馏或快慢双频异步控制架构。</li>
+        <li><strong>未标定相机与更丰富物理形态尚未覆盖</strong>：所有评测均假设已提供精确的相机内外参标定，真机实验仅覆盖单一桌面单臂平台（AgileX PiPER + Pika，10 项任务共 30 次试验）；面向无标定相机、柔性可变形物体、双臂灵巧手接触与移动操作的扩展尚待验证。</li>
+        <li><strong>细粒度接触动力学与遮挡长程规划仍是主要失分点</strong>：在 LIBERO-Pro 的 Object（53.4%）与 Goal（44.0%）上，零样本 RoMA 仍低于直接在 LIBERO 上做 RL 的 PEAR（82.1% / 47.5%）；真机失误集中在 Hard 任务（7/12），主要源于未知夹爪摩擦下的紧公差接触、遮挡下的多步重观测以及杂乱场景中的细微语义消歧。此外，<code>check()</code> 的反例测试（86.1% 含反例）并非形式化完备证明。</li>
+      </ul>
+
+      <p><strong>独立审视与技术疑点</strong>：</p>
+      <ul>
+        <li><span class="interp">解读</span><strong>关键训练成本与消融实验缺失</strong>：原文完整披露了推理硬件（2$\times$H100），却未披露合成 5,000 个环境与采集 6,835 条 SFT 轨迹消耗的闭源教师 <code>GPT-6 Astra</code> API Token 总量，亦未披露 SFT 的最终训练轮数、混入的自生成 QA 数据配比、GRPO 的学习率/KL 系数以及 160 卡 RL 训练的 GPU 型号与总 GPU 小时数。此外，论文未提供“去除数值标定仅保留定性轴向”或“去除恢复分支（recovery forks）”的独立消融表，使读者难以精确拆解 53.30% 的 SFT 基线中各组件的边际贡献。</li>
+        <li><span class="interp">解读</span><strong>提示词手算浮点射线对基座算术容量的隐性门槛</strong>：在没有 Python 解释器工具辅助的前提下，让语言模型在 <code>&lt;think&gt;</code> 内纯靠自回归文本完成三维矩阵乘法 $\mathbf{R}_{wc}\mathbf{K}^{-1}[u,v,1]^\top$ 与除法求交（如 Figure 2 中 <code>27.2/323.8</code>），高度依赖 27B 强推理基座（MATH-500 达 98.0%）的心算精度。若向 3B–7B 端侧小模型蒸馏，纯文本浮点心算误差可能会放大为数厘米的末端定位偏差，这也是未来端侧化时“心算射线”与“轻量内嵌算术算子”值得权衡的关键点。</li>
+        <li><span class="interp">解读</span><strong>手眼标定漂移在真实非结构化部署中的脆弱性</strong>：公式 $\mathbf{p}_w = \mathbf{C}_w + \lambda \mathbf{R}_{wc}\mathbf{K}^{-1}[u,v,1]^\top$ 在距离光心 $\lambda \approx 70\text{--}95\text{ cm}$ 处，外参旋转仅 $1^\circ$ 的机械松动或标定误差就会引入约 $1.2\text{--}1.7\text{ cm}$ 的系统性偏差。RoMA 之所以能在真机毫米级套环（<code>Tape roll over can</code>）中容忍初始误差，很大程度上仰赖“腕部相机悬停近距重观测 + 闭环相对微调”的纠偏回路；若腕部相机自身存在手眼标定偏移或被大型抓取物持续遮挡，系统仍将面临收敛瓶颈。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <ul>
+            <li><strong>Agentic World Model（智能体世界模型）</strong>：不同于从交互数据学习像素/潜空间状态转移的传统神经世界模型，指由编程大模型智能体直接编写可执行、带自动物理判分函数的仿真环境代码来生成交互经验的范式。</li>
+            <li><strong>Calibrated Ray Arithmetic（标定射线算术）</strong>：将相机内参 $\mathbf{K}$、外参旋转 $\mathbf{R}_{wc}$ 与光心 $\mathbf{C}_w$ 以数值写入提示词，由 VLM 在思维链中把 2D 目标像素 $(u,v)$ 反投影为三维射线并与支撑高度平面或第二视角射线求交以获取度量级三维坐标的方法。</li>
+            <li><strong>Verifiable Success Check（<code>check()</code> 三条件可验证判分器）</strong>：读取底层物理引擎的位置、接触、松爪与静止速度状态的布尔函数，入库前必须通过“起始态 False、目标态 True、全部近似失败反例 False”三项检验。</li>
+            <li><strong>Recovery Forks（恢复分支）</strong>：在 SFT 数据收集中，从失败或受扰动轨迹的中间状态重新分叉求解所得的纠偏轨迹，用于训练策略在观测反馈与历史 <code>NOTES</code> 冲突时动态修正三维坐标估计。</li>
+            <li><strong>GRPO（Group Relative Policy Optimization）</strong>：无需独立价值评论家网络（Critic），通过对同一任务组内多条采样轨迹（文中每组 16 条）的终局 0/1 奖励做组内均值标准差归一化来估计优势函数的强化学习算法。</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  // =========================================================================
+  // Interactive Viz 1: Calibrated Ray Arithmetic Geometry Explorer
+  // Exact parameters from RoMA Figure 5 (LIBERO-Pro) and Figure 2 (Real PiPER)
+  // =========================================================================
+  const SCENES = {
+    libero: {
+      badge: 'LIBERO-Pro (MuJoCo · Franka) · Figure 5 原文标定参数',
+      task: 'Place the face cream on the plate.',
+      C: [131.9, 0.0, 69.8],
+      f: 463.5,
+      cx: 192.0,
+      cy: 192.0,
+      // Exact orthonormal R_wc = [r_x, r_y, r_z] matching Fig 5 d=(-0.767, -0.099, -0.641) at (146, 200)
+      rx: [0.0, 1.0, 0.0],
+      ry: [0.62796, 0.0, -0.77824],
+      rz: [-0.77824, 0.0, -0.62796],
+      zTable: -1.2,
+      eef: [45.1, 0.0, 26.1],
+      wrist: {
+        C: [50.7, 0.0, 35.6],
+        f: 250.2,
+        uvLabel: '(273, 116)',
+        estAtDefault: [57.7, -9.7, 8.8]
+      },
+      xRange: [-6, 142],
+      zRange: [-8, 78],
+      tableX: [24, 88],
+      tableY: [-28, 28],
+      objects: {
+        obj1: {
+          name: '面霜红棕盖顶 (Face Cream)',
+          pos: [58.9, -9.4, 8.8],
+          h: 10.0,
+          r: 3.1,
+          defaultHover: 11.2,
+          col: '--c6'
+        },
+        obj2: {
+          name: '白色餐盘中心 (Plate)',
+          pos: [56.0, 12.5, 0.4],
+          h: 1.6,
+          r: 7.5,
+          defaultHover: 9.6,
+          col: '--c3'
+        }
+      }
+    },
+    piper: {
+      badge: '真机 AgileX PiPER + Pika (Azure Kinect DK) · Figure 2 原文标定参数',
+      task: 'Put the tape roll over the can.',
+      C: [85.7, -35.0, 54.2],
+      f: 323.8,
+      cx: 191.8,
+      cy: 196.7,
+      // Exact orthonormal R_wc columns from Figure 2
+      rx: [0.398, 0.917, 0.000],
+      ry: [0.575, -0.249, -0.779],
+      rz: [-0.715, 0.310, -0.627],
+      zTable: 1.5,
+      eef: [32.3, 0.9, 20.7],
+      wrist: {
+        C: [36.5, -4.0, 25.0],
+        f: 240.0,
+        uvLabel: '(200, 287)',
+        estAtDefault: [41.4, -10.4, 6.3]
+      },
+      xRange: [-6, 98],
+      zRange: [-5, 64],
+      tableX: [18, 68],
+      tableY: [-26, 22],
+      objects: {
+        obj1: {
+          name: '透明胶带卷顶面 (Tape Roll)',
+          pos: [40.8, -9.1, 6.3],
+          h: 4.8,
+          r: 4.2,
+          defaultHover: 6.7,
+          col: '--c1'
+        },
+        obj2: {
+          name: '直立可乐罐顶盖 (Coca-Cola Can)',
+          pos: [44.5, 4.2, 13.5],
+          h: 12.0,
+          r: 3.3,
+          defaultHover: 6.5,
+          col: '--c6'
+        }
+      }
+    }
+  };
+
+  function project3Dto2D(sc, p) {
+    const dx = p[0] - sc.C[0];
+    const dy = p[1] - sc.C[1];
+    const dz = p[2] - sc.C[2];
+    const xc = dx * sc.rx[0] + dy * sc.rx[1] + dz * sc.rx[2];
+    const yc = dx * sc.ry[0] + dy * sc.ry[1] + dz * sc.ry[2];
+    const zc = dx * sc.rz[0] + dy * sc.rz[1] + dz * sc.rz[2];
+    if (zc <= 1.0) return null;
+    return [sc.cx + sc.f * (xc / zc), sc.cy + sc.f * (yc / zc), zc];
+  }
+
+  function backProjectRay(sc, u, v, zPlane) {
+    const xn = (u - sc.cx) / sc.f;
+    const yn = (v - sc.cy) / sc.f;
+    const dRaw = [
+      sc.rz[0] + xn * sc.rx[0] + yn * sc.ry[0],
+      sc.rz[1] + xn * sc.rx[1] + yn * sc.ry[1],
+      sc.rz[2] + xn * sc.rx[2] + yn * sc.ry[2]
+    ];
+    const norm = Math.hypot(dRaw[0], dRaw[1], dRaw[2]) || 1;
+    const d = [dRaw[0] / norm, dRaw[1] / norm, dRaw[2] / norm];
+    const dzSafe = Math.abs(d[2]) < 1e-4 ? -1e-4 : d[2];
+    const t = (zPlane - sc.C[2]) / dzSafe;
+    const pw = [
+      sc.C[0] + t * d[0],
+      sc.C[1] + t * d[1],
+      zPlane
+    ];
+    return { xn, yn, dRaw, d, t, pw };
+  }
+
+  const rayImgSvg = document.getElementById('ray-img-svg');
+  const rayGeoSvg = document.getElementById('ray-geo-svg');
+  const rayRead = document.getElementById('ray-read');
+  const rayCode = document.getElementById('ray-code');
+  const rayBadge = document.getElementById('ray-preset-badge');
+  const zSlider = document.getElementById('ray-z-slider');
+  const zOut = document.getElementById('ray-z-out');
+  const hSlider = document.getElementById('ray-hover-slider');
+  const hOut = document.getElementById('ray-hover-out');
+  const wristChk = document.getElementById('ray-wrist-chk');
+
+  let curSceneKey = 'libero';
+  let curObjKey = 'obj1';
+  let curU = 146;
+  let curV = 200;
+  let curZ = 8.8;
+  let curHover = 11.2;
+
+  // Viewport frame inside rayImgSvg (360x320) mapping 384x384 image
+  const IMG_BOX = { x: 46, y: 30, size: 256 };
+  const uvToSvg = (u, v) => [
+    IMG_BOX.x + (u / 384) * IMG_BOX.size,
+    IMG_BOX.y + (v / 384) * IMG_BOX.size
+  ];
+  const svgToUv = (sx, sy) => [
+    Math.round(V4U.clamp(((sx - IMG_BOX.x) / IMG_BOX.size) * 384, 0, 384)),
+    Math.round(V4U.clamp(((sy - IMG_BOX.y) / IMG_BOX.size) * 384, 0, 384))
+  ];
+
+  function snapToObject(sceneKey, objKey) {
+    const sc = SCENES[sceneKey];
+    const obj = sc.objects[objKey];
+    const pr = project3Dto2D(sc, obj.pos);
+    if (pr) {
+      curU = Math.round(V4U.clamp(pr[0], 0, 384));
+      curV = Math.round(V4U.clamp(pr[1], 0, 384));
+    }
+    curZ = obj.pos[2];
+    curHover = obj.defaultHover;
+    zSlider.value = curZ.toFixed(1);
+    hSlider.value = curHover.toFixed(1);
+  }
+
+  function renderRayViz() {
+    const sc = SCENES[curSceneKey];
+    const activeObj = sc.objects[curObjKey];
+    rayBadge.textContent = sc.badge;
+    zOut.textContent = `${curZ.toFixed(1)} cm`;
+    hOut.textContent = `${curHover.toFixed(1)} cm`;
+
+    const res = backProjectRay(sc, curU, curV, curZ);
+    const hoverPt = [res.pw[0], res.pw[1], curZ + curHover];
+    const moveDelta = [
+      hoverPt[0] - sc.eef[0],
+      hoverPt[1] - sc.eef[1],
+      hoverPt[2] - sc.eef[2]
+    ];
+    const errXY = Math.hypot(res.pw[0] - activeObj.pos[0], res.pw[1] - activeObj.pos[1]);
+
+    // ---- 1. Draw Left Panel: 384x384 Front Camera RGB Image Plane ----
+    rayImgSvg.innerHTML = '';
+    rayImgSvg.appendChild(el('text', { x: 14, y: 18, class: 't', style: 'font-size:12.5px' }, '前置相机 384×384 图像平面（拖拽十字）'));
+
+    const clipId = 'roma-img-clip';
+    const defs = el('defs');
+    const cp = el('clipPath', { id: clipId });
+    cp.appendChild(el('rect', { x: IMG_BOX.x, y: IMG_BOX.y, width: IMG_BOX.size, height: IMG_BOX.size, rx: 4 }));
+    defs.appendChild(cp);
+    rayImgSvg.appendChild(defs);
+
+    // Frame background
+    rayImgSvg.appendChild(el('rect', {
+      x: IMG_BOX.x, y: IMG_BOX.y, width: IMG_BOX.size, height: IMG_BOX.size, rx: 4,
+      fill: 'var(--bg)', stroke: 'var(--line-2)', 'stroke-width': '1.2'
+    }));
+
+    const gClip = el('g', { 'clip-path': `url(#${clipId})` });
+
+    // Project tabletop quad
+    const corners3D = [
+      [sc.tableX[0], sc.tableY[0], sc.zTable],
+      [sc.tableX[1], sc.tableY[0], sc.zTable],
+      [sc.tableX[1], sc.tableY[1], sc.zTable],
+      [sc.tableX[0], sc.tableY[1], sc.zTable]
+    ];
+    const corners2D = corners3D.map((c) => project3Dto2D(sc, c)).filter(Boolean);
+    if (corners2D.length === 4) {
+      const pts = corners2D.map((q) => uvToSvg(q[0], q[1]).join(',')).join(' ');
+      gClip.appendChild(el('polygon', {
+        points: pts,
+        fill: 'var(--surface-2)',
+        stroke: 'var(--line-2)',
+        'stroke-width': '1'
+      }));
+    }
+
+    // Subtle pixel grid
+    [96, 192, 288].forEach((px) => {
+      const [gx, gy] = uvToSvg(px, px);
+      gClip.appendChild(el('line', { x1: gx, y1: IMG_BOX.y, x2: gx, y2: IMG_BOX.y + IMG_BOX.size, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      gClip.appendChild(el('line', { x1: IMG_BOX.x, y1: gy, x2: IMG_BOX.x + IMG_BOX.size, y2: gy, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+    });
+
+    // Principal point (cx, cy)
+    const [pcx, pcy] = uvToSvg(sc.cx, sc.cy);
+    gClip.appendChild(el('circle', { cx: pcx, cy: pcy, r: 2.5, fill: 'var(--muted)' }));
+    gClip.appendChild(el('text', { x: pcx + 5, y: pcy - 4, class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `c(${sc.cx.toFixed(0)},${sc.cy.toFixed(0)})`));
+
+    // Render 3D objects projected into Front RGB camera
+    Object.entries(sc.objects).forEach(([key, obj]) => {
+      const top2D = project3Dto2D(sc, obj.pos);
+      const bot2D = project3Dto2D(sc, [obj.pos[0], obj.pos[1], sc.zTable]);
+      if (!top2D || !bot2D) return;
+      const [tx, ty] = uvToSvg(top2D[0], top2D[1]);
+      const [bx, by] = uvToSvg(bot2D[0], bot2D[1]);
+      const radPx = Math.max(7, (sc.f * obj.r / top2D[2]) * (IMG_BOX.size / 384));
+      const col = `var(${obj.col})`;
+
+      // Body cylinder connecting base to top
+      gClip.appendChild(el('line', {
+        x1: bx, y1: by, x2: tx, y2: ty,
+        stroke: col, 'stroke-width': (radPx * 1.85).toFixed(1), 'stroke-linecap': 'round', opacity: '0.24'
+      }));
+      // Base ellipse
+      gClip.appendChild(el('ellipse', {
+        cx: bx, cy: by, rx: radPx.toFixed(1), ry: (radPx * 0.58).toFixed(1),
+        fill: 'none', stroke: col, 'stroke-width': '1', 'stroke-dasharray': '2 2', opacity: '0.6'
+      }));
+      // Top cap ellipse
+      gClip.appendChild(el('ellipse', {
+        cx: tx, cy: ty, rx: radPx.toFixed(1), ry: (radPx * 0.62).toFixed(1),
+        fill: col, 'fill-opacity': key === curObjKey ? '0.32' : '0.16',
+        stroke: col, 'stroke-width': key === curObjKey ? '1.8' : '1.2'
+      }));
+      gClip.appendChild(el('circle', { cx: tx, cy: ty, r: 2.3, fill: col }));
+      gClip.appendChild(el('text', {
+        x: tx, y: ty - radPx * 0.72 - 5, 'text-anchor': 'middle',
+        style: `font-size:10px;font-weight:${key === curObjKey ? '600' : '400'};fill:${col}`
+      }, key === 'obj1' ? '目标 A' : '目标 B'));
+    });
+
+    // Current fingertip projected if inside view
+    const eef2D = project3Dto2D(sc, sc.eef);
+    if (eef2D) {
+      const [ex, ey] = uvToSvg(eef2D[0], eef2D[1]);
+      gClip.appendChild(el('rect', { x: ex - 4, y: ey - 4, width: 8, height: 8, rx: 1.5, fill: 'none', stroke: 'var(--ink)', 'stroke-width': '1.3' }));
+    }
+
+    // Offset vector from principal point to grounded pixel (u, v)
+    const [ux, uy] = uvToSvg(curU, curV);
+    gClip.appendChild(el('line', {
+      x1: pcx, y1: pcy, x2: ux, y2: uy,
+      stroke: 'var(--c1)', 'stroke-width': '1.1', 'stroke-dasharray': '3 2', opacity: '0.75'
+    }));
+
+    // Crosshair at (u, v)
+    gClip.appendChild(el('circle', { cx: ux, cy: uy, r: 10, fill: 'var(--c1)', 'fill-opacity': '0.15', stroke: 'var(--c1)', 'stroke-width': '1.8' }));
+    gClip.appendChild(el('line', { x1: ux - 14, y1: uy, x2: ux + 14, y2: uy, stroke: 'var(--c1)', 'stroke-width': '1.4' }));
+    gClip.appendChild(el('line', { x1: ux, y1: uy - 14, x2: ux, y2: uy + 14, stroke: 'var(--c1)', 'stroke-width': '1.4' }));
+    gClip.appendChild(el('circle', { cx: ux, cy: uy, r: 2.6, fill: 'var(--c1)' }));
+
+    rayImgSvg.appendChild(gClip);
+
+    // Axis ticks around image box
+    rayImgSvg.appendChild(el('text', { x: IMG_BOX.x, y: IMG_BOX.y + IMG_BOX.size + 15, class: 'm', style: 'font-size:10px;fill:var(--muted)' }, 'u=0'));
+    rayImgSvg.appendChild(el('text', { x: IMG_BOX.x + IMG_BOX.size, y: IMG_BOX.y + IMG_BOX.size + 15, 'text-anchor': 'end', class: 'm', style: 'font-size:10px;fill:var(--muted)' }, 'u=384 px'));
+    rayImgSvg.appendChild(el('text', { x: IMG_BOX.x - 6, y: IMG_BOX.y + 9, 'text-anchor': 'end', class: 'm', style: 'font-size:10px;fill:var(--muted)' }, 'v=0'));
+    rayImgSvg.appendChild(el('text', { x: IMG_BOX.x - 6, y: IMG_BOX.y + IMG_BOX.size, 'text-anchor': 'end', class: 'm', style: 'font-size:10px;fill:var(--muted)' }, '384'));
+    rayImgSvg.appendChild(el('text', {
+      x: IMG_BOX.x + IMG_BOX.size / 2, y: 308, 'text-anchor': 'middle', class: 'm',
+      style: 'font-size:11px;font-weight:600;fill:var(--c1)'
+    }, `定位像素 (u, v) = (${curU}, ${curV})  [Δu=${(curU - sc.cx >= 0 ? '+' : '') + (curU - sc.cx).toFixed(1)}, Δv=${(curV - sc.cy >= 0 ? '+' : '') + (curV - sc.cy).toFixed(1)}]`));
+
+    // ---- 2. Draw Right Panel: Base-Frame Side Metric Geometry (x-z view) ----
+    rayGeoSvg.innerHTML = '';
+    rayGeoSvg.appendChild(el('text', { x: 14, y: 18, class: 't', style: 'font-size:12.5px' }, '机器人基座坐标系 x–z 侧视几何（单位: cm）'));
+
+    const GX = { x: 40, y: 30, w: 356, h: 248 };
+    const mapX = (xVal) => GX.x + ((xVal - sc.xRange[0]) / (sc.xRange[1] - sc.xRange[0])) * GX.w;
+    const mapZ = (zVal) => GX.y + GX.h - ((zVal - sc.zRange[0]) / (sc.zRange[1] - sc.zRange[0])) * GX.h;
+
+    const defsG = el('defs');
+    const mk = el('marker', { id: 'roma-arr', viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '6.5', markerHeight: '6.5', orient: 'auto-start-reverse' });
+    mk.appendChild(el('path', { d: 'M 0 1 L 10 5 L 0 9 z', fill: 'var(--c4)' }));
+    defsG.appendChild(mk);
+    rayGeoSvg.appendChild(defsG);
+
+    rayGeoSvg.appendChild(el('rect', {
+      x: GX.x, y: GX.y, width: GX.w, height: GX.h, rx: 4,
+      fill: 'var(--bg)', stroke: 'var(--line-2)', 'stroke-width': '1'
+    }));
+
+    // Coordinate grid lines in cm
+    for (let xv = 0; xv <= sc.xRange[1]; xv += 20) {
+      const sx = mapX(xv);
+      rayGeoSvg.appendChild(el('line', { x1: sx, y1: GX.y, x2: sx, y2: GX.y + GX.h, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      rayGeoSvg.appendChild(el('text', { x: sx, y: GX.y + GX.h + 14, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${xv}`));
+    }
+    for (let zv = 0; zv <= sc.zRange[1]; zv += 20) {
+      const sz = mapZ(zv);
+      rayGeoSvg.appendChild(el('line', { x1: GX.x, y1: sz, x2: GX.x + GX.w, y2: sz, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      rayGeoSvg.appendChild(el('text', { x: GX.x - 6, y: sz + 3, 'text-anchor': 'end', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${zv}`));
+    }
+    rayGeoSvg.appendChild(el('text', { x: GX.x + GX.w, y: GX.y + GX.h + 26, 'text-anchor': 'end', class: 'm', style: 'font-size:10px;fill:var(--muted)' }, '基座前向 +x (cm) →'));
+
+    // Tabletop surface z = zTable
+    const zTabY = mapZ(sc.zTable);
+    rayGeoSvg.appendChild(el('line', {
+      x1: mapX(sc.tableX[0] - 8), y1: zTabY, x2: mapX(sc.tableX[1] + 10), y2: zTabY,
+      stroke: 'var(--ink-2)', 'stroke-width': '1.6'
+    }));
+    rayGeoSvg.appendChild(el('text', {
+      x: mapX(sc.tableX[1] + 8), y: zTabY + 12, 'text-anchor': 'end', class: 'm', style: 'font-size:9.5px;fill:var(--muted)'
+    }, `桌面 z=${sc.zTable.toFixed(1)}`));
+
+    // Robot base block at (0, 0)
+    const b0x = mapX(0), b0z = mapZ(0);
+    rayGeoSvg.appendChild(el('rect', { x: b0x - 10, y: b0z - 14, width: 20, height: 18, rx: 2.5, fill: 'var(--surface-2)', stroke: 'var(--ink-2)', 'stroke-width': '1.2' }));
+    rayGeoSvg.appendChild(el('text', { x: b0x, y: b0z + 15, 'text-anchor': 'middle', style: 'font-size:9.5px;fill:var(--muted)' }, '基座(0,0)'));
+
+    // True active 3D object cylinder on table
+    const objTopX = mapX(activeObj.pos[0]);
+    const objTopZ = mapZ(activeObj.pos[2]);
+    const objBotZ = mapZ(sc.zTable);
+    const objHalfW = Math.max(5, ((activeObj.r) / (sc.xRange[1] - sc.xRange[0])) * GX.w);
+    const objCol = `var(${activeObj.col})`;
+    rayGeoSvg.appendChild(el('rect', {
+      x: objTopX - objHalfW, y: objTopZ, width: objHalfW * 2, height: Math.max(2, objBotZ - objTopZ),
+      rx: 2, fill: objCol, 'fill-opacity': '0.22', stroke: objCol, 'stroke-width': '1.4'
+    }));
+    rayGeoSvg.appendChild(el('text', {
+      x: objTopX, y: objBotZ + 12, 'text-anchor': 'middle', class: 'm', style: `font-size:9.5px;fill:${objCol}`
+    }, `真值(${activeObj.pos[0]},${activeObj.pos[1]},${activeObj.pos[2]})`));
+
+    // Assumed horizontal intersection plane z = curZ
+    const zPlaneY = mapZ(curZ);
+    rayGeoSvg.appendChild(el('line', {
+      x1: GX.x + 8, y1: zPlaneY, x2: GX.x + GX.w - 8, y2: zPlaneY,
+      stroke: 'var(--c4)', 'stroke-width': '1.2', 'stroke-dasharray': '5 3'
+    }));
+    rayGeoSvg.appendChild(el('text', {
+      x: GX.x + 12, y: zPlaneY - 5, class: 'm', style: 'font-size:10px;font-weight:600;fill:var(--c4)'
+    }, `求交平面 z = ${curZ.toFixed(1)} cm`));
+
+    // Front Camera C_w
+    const camX = mapX(sc.C[0]), camZ = mapZ(sc.C[2]);
+    rayGeoSvg.appendChild(el('rect', { x: camX - 8, y: camZ - 6, width: 16, height: 12, rx: 2.5, fill: 'var(--c1s)', stroke: 'var(--c1)', 'stroke-width': '1.6' }));
+    rayGeoSvg.appendChild(el('text', { x: camX - 10, y: camZ - 9, 'text-anchor': 'end', class: 'm', style: 'font-size:9.8px;font-weight:600;fill:var(--c1)' }, `前相机 C=(${sc.C[0]}, ${sc.C[1]}, ${sc.C[2]})`));
+
+    // Pinhole Ray from C_w to intersection p_w (clipped cleanly inside view)
+    const intX = mapX(V4U.clamp(res.pw[0], sc.xRange[0], sc.xRange[1]));
+    const intZ = mapZ(V4U.clamp(res.pw[2], sc.zRange[0], sc.zRange[1]));
+    rayGeoSvg.appendChild(el('line', {
+      x1: camX, y1: camZ, x2: intX, y2: intZ,
+      stroke: 'var(--c1)', 'stroke-width': '1.8'
+    }));
+    // Extended dashed ray past plane to table
+    if (curZ > sc.zTable) {
+      const resTab = backProjectRay(sc, curU, curV, sc.zTable);
+      rayGeoSvg.appendChild(el('line', {
+        x1: intX, y1: intZ,
+        x2: mapX(V4U.clamp(resTab.pw[0], sc.xRange[0], sc.xRange[1])),
+        y2: mapZ(sc.zTable),
+        stroke: 'var(--c1)', 'stroke-width': '1.1', 'stroke-dasharray': '3 3', opacity: '0.55'
+      }));
+    }
+
+    // Optional Wrist Camera Cross-Check Ray
+    if (wristChk.checked) {
+      const wx = mapX(sc.wrist.C[0]), wz = mapZ(sc.wrist.C[2]);
+      rayGeoSvg.appendChild(el('rect', { x: wx - 7, y: wz - 5, width: 14, height: 10, rx: 2, fill: 'var(--c5s)', stroke: 'var(--c5)', 'stroke-width': '1.5' }));
+      rayGeoSvg.appendChild(el('line', {
+        x1: wx, y1: wz, x2: intX, y2: intZ,
+        stroke: 'var(--c5)', 'stroke-width': '1.5', 'stroke-dasharray': '4 3'
+      }));
+      rayGeoSvg.appendChild(el('text', {
+        x: wx + 9, y: wz - 5, class: 'm', style: 'font-size:9.5px;font-weight:600;fill:var(--c5)'
+      }, `腕相机 (${sc.wrist.C[0]},${sc.wrist.C[1]},${sc.wrist.C[2]})`));
+    }
+
+    // Computed 3D intersection dot p_w
+    rayGeoSvg.appendChild(el('circle', { cx: intX, cy: intZ, r: 4.5, fill: 'var(--c4)' }));
+
+    // Current fingertip & hover target vector
+    const eefX = mapX(sc.eef[0]), eefZ = mapZ(sc.eef[2]);
+    const hovX = mapX(V4U.clamp(hoverPt[0], sc.xRange[0], sc.xRange[1]));
+    const hovZ = mapZ(V4U.clamp(hoverPt[2], sc.zRange[0], sc.zRange[1]));
+
+    // Simple kinematic arm link from base to fingertip
+    rayGeoSvg.appendChild(el('polyline', {
+      points: `${b0x},${b0z - 14} ${(b0x + eefX) * 0.45},${Math.min(b0z, eefZ) - 34} ${eefX},${eefZ}`,
+      fill: 'none', stroke: 'var(--line-2)', 'stroke-width': '3.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+    }));
+    rayGeoSvg.appendChild(el('circle', { cx: eefX, cy: eefZ, r: 3.8, fill: 'var(--ink)' }));
+    rayGeoSvg.appendChild(el('text', { x: eefX - 6, y: eefZ + 13, 'text-anchor': 'end', class: 'm', style: 'font-size:9.5px;fill:var(--ink-2)' }, `指尖(${sc.eef[0]},${sc.eef[1]},${sc.eef[2]})`));
+
+    // Move vector arrow to hover pose
+    rayGeoSvg.appendChild(el('line', {
+      x1: eefX, y1: eefZ, x2: hovX, y2: hovZ,
+      stroke: 'var(--c4)', 'stroke-width': '1.8', 'marker-end': 'url(#roma-arr)'
+    }));
+    rayGeoSvg.appendChild(el('circle', { cx: hovX, cy: hovZ, r: 4.2, fill: 'none', stroke: 'var(--c4)', 'stroke-width': '1.6' }));
+
+    // Horizontal error callout if > 0.5 cm
+    const errCol = errXY <= 2.0 ? 'var(--ok)' : 'var(--bad)';
+    rayGeoSvg.appendChild(el('text', {
+      x: GX.x + GX.w / 2, y: 308, 'text-anchor': 'middle', class: 'm',
+      style: `font-size:10.8px;font-weight:600;fill:${errCol}`
+    }, `射线交点 p = (${res.pw[0].toFixed(1)}, ${res.pw[1].toFixed(1)}, ${res.pw[2].toFixed(1)}) cm · 距目标水平误差 ${errXY.toFixed(1)} cm`));
+
+    // ---- 3. Live Readout & Verbatim-Style <think> + COMMANDS Trace ----
+    const fmtSign = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
+    rayRead.innerHTML =
+      `<span>像素：<b>(${curU}, ${curV})</b></span>` +
+      `<span>焦距 f：<b>${sc.f} px</b></span>` +
+      `<span>单位射线 d：<b>(${res.d[0].toFixed(3)}, ${res.d[1].toFixed(3)}, ${res.d[2].toFixed(3)})</b></span>` +
+      `<span>深度参数 t：<b>${res.t.toFixed(1)} cm</b></span>` +
+      `<span>3D 目标：<b>(${res.pw[0].toFixed(1)}, ${res.pw[1].toFixed(1)}, ${res.pw[2].toFixed(1)}) cm</b></span>`;
+
+    const wristLine = wristChk.checked
+      ? `\n[腕相机交叉验证] wrist C=(${sc.wrist.C.join(', ')}), pixel ${sc.wrist.uvLabel} -> 与前相机估计互验，悬停后垂直俯视可消除高度视差`
+      : '';
+
+    rayCode.textContent =
+`TASK: ${sc.task}
+<think>
+1. [2D Grounding] 目标 "${activeObj.name}" 位于前置图像像素 (u, v) = (${curU}, ${curV})，距主点 (${sc.cx}, ${sc.cy}) 偏移 (${fmtSign(curU - sc.cx)}, ${fmtSign(curV - sc.cy)}) px。
+2. [Calibrated Ray] d = normalize(r_z + ((u - c_x)/f)*r_x + ((v - c_y)/f)*r_y) = (${res.d[0].toFixed(3)}, ${res.d[1].toFixed(3)}, ${res.d[2].toFixed(3)})。
+3. [Plane Intersection] 令 p_z = z_plane = ${curZ.toFixed(1)} cm => t = (${curZ.toFixed(1)} - ${sc.C[2].toFixed(1)}) / ${res.d[2].toFixed(3)} = ${res.t.toFixed(1)} cm => p_w = (${res.pw[0].toFixed(1)}, ${res.pw[1].toFixed(1)}, ${res.pw[2].toFixed(1)}) cm。${wristLine}
+4. [Hover Plan] 先悬停在交点上方 Δz = ${curHover.toFixed(1)} cm 处 (${hoverPt[0].toFixed(1)}, ${hoverPt[1].toFixed(1)}, ${hoverPt[2].toFixed(1)}) cm 供腕部相机垂直复核。
+</think>
+NOTES: target_est = (${res.pw[0].toFixed(1)}, ${res.pw[1].toFixed(1)}, ${res.pw[2].toFixed(1)}) cm; hover_z = ${hoverPt[2].toFixed(1)} cm
+COMMANDS:
+move ${fmtSign(moveDelta[0])} ${fmtSign(moveDelta[1])} ${fmtSign(moveDelta[2])}`;
+  }
+
+  V4U.drag(rayImgSvg, (sx, sy) => {
+    const [u, v] = svgToUv(sx, sy);
+    curU = u;
+    curV = v;
+    renderRayViz();
+  });
+
+  const setTargetSeg = V4U.seg(document.getElementById('ray-target-seg'), (v) => {
+    curObjKey = v;
+    snapToObject(curSceneKey, curObjKey);
+    renderRayViz();
+  });
+
+  V4U.seg(document.getElementById('ray-scene-seg'), (v) => {
+    curSceneKey = v;
+    setTargetSeg('obj1');
+  });
+
+  zSlider.addEventListener('input', () => {
+    curZ = parseFloat(zSlider.value);
+    renderRayViz();
+  });
+  hSlider.addEventListener('input', () => {
+    curHover = parseFloat(hSlider.value);
+    renderRayViz();
+  });
+  wristChk.addEventListener('change', renderRayViz);
+  V4U.onTheme(renderRayViz);
+
+  // =========================================================================
+  // Interactive Viz 2: Programmatic check() Three-Condition Verifier & Scaling
+  // Exact data from Figure 3, Figure 7, and Table 10
+  // =========================================================================
+  const CHK_STATES = {
+    start: {
+      title: '① start · build() 起始状态',
+      expected: false,
+      lemonPos: 'a0',
+      tomatoPos: 'b0',
+      lemonOk: false,
+      tomatoOk: false,
+      restOk: true,
+      desc: '柠檬在起点 a0，番茄在起点 b0（尚未交换）'
+    },
+    goal: {
+      title: '② goal · goal() 完成状态',
+      expected: true,
+      lemonPos: 'b0',
+      tomatoPos: 'a0',
+      lemonOk: true,
+      tomatoOk: true,
+      restOk: true,
+      desc: '柠檬到达 b0 且番茄到达 a0，夹爪已松开并静止沉降'
+    },
+    ce1: {
+      title: '③ 反例 · tomato_parked_only',
+      expected: false,
+      lemonPos: 'a0',
+      tomatoPos: 'mid',
+      lemonOk: false,
+      tomatoOk: false,
+      restOk: true,
+      desc: '仅把番茄移到旁边暂存区，柠檬未动'
+    },
+    ce2: {
+      title: '④ 反例 · lemon_swapped_tomato_parked',
+      expected: false,
+      lemonPos: 'b0',
+      tomatoPos: 'hover',
+      lemonOk: true,
+      tomatoOk: false,
+      restOk: false,
+      desc: '柠檬已换到 b0，但番茄仍停在暂存位或夹爪未松开静止'
+    }
+  };
+
+  const SCALING_DATA = {
+    '100': { n: 100, label: '100 环境', sp: 8.8, ob: 14.8, go: 9.6, all: 11.07, solved: 332, turns: 16.37, tok: '—', malf: '—' },
+    '500': { n: 500, label: '500 环境', sp: 24.0, ob: 21.9, go: 17.6, all: 21.17, solved: 635, turns: 15.55, tok: '—', malf: '—' },
+    '1000': { n: 1000, label: '1,000 环境', sp: 27.3, ob: 34.4, go: 21.9, all: 27.87, solved: 836, turns: 13.29, tok: '—', malf: '—' },
+    '5000_sft': { n: 5000, label: '5,000 环境 (仅 SFT)', sp: null, ob: null, go: null, all: 53.30, solved: 1599, turns: null, tok: '4,438 tok（共同解出 1,268 局，中位 7 轮）', malf: '格式错误回复 1,394 · 格式终止 178 局', isSftOnly: true },
+    '5000': { n: 5000, label: '5,000 环境 (+GRPO RL)', sp: 70.8, ob: 53.4, go: 44.0, all: 56.07, solved: 1682, turns: 11.29, tok: '3,806 tok (−14.2%)', malf: '格式错误回复 121 (−91.3%) · 格式终止 3 局 (−98.3%)' }
+  };
+
+  const chkSvg = document.getElementById('chk-sim-svg');
+  const scaleSvg = document.getElementById('scale-curve-svg');
+  const chkBadge = document.getElementById('chk-status-badge');
+  const chkRead = document.getElementById('chk-scale-read');
+  const pLemon = document.getElementById('pred-lemon');
+  const pTomato = document.getElementById('pred-tomato');
+  const pRest = document.getElementById('pred-rest');
+
+  let curChkState = 'goal';
+  let curPoolKey = '5000';
+
+  function evalCheckOnState(st) {
+    let verdict = true;
+    if (pLemon.checked) verdict = verdict && st.lemonOk;
+    if (pTomato.checked) verdict = verdict && st.tomatoOk;
+    if (pRest.checked) verdict = verdict && st.restOk;
+    return verdict;
+  }
+
+  function renderCheckAndScaling() {
+    // Evaluate all 4 states to check 3-condition acceptance
+    const results = {};
+    let allPass = true;
+    for (const [k, st] of Object.entries(CHK_STATES)) {
+      const v = evalCheckOnState(st);
+      const ok = v === st.expected;
+      results[k] = { v, ok };
+      if (!ok) allPass = false;
+    }
+
+    const sd = SCALING_DATA[curPoolKey];
+    chkBadge.textContent = allPass
+      ? `check() 通过三条件验收 · 当前查看：${sd.label}`
+      : `check() 存在漏判漏洞（环境被拒收，占报告 12.9%）`;
+    chkBadge.style.color = allPass ? 'var(--ok)' : 'var(--bad)';
+
+    // ---- Draw Left SVG: Swap the lemon and the tomato check() verifier ----
+    chkSvg.innerHTML = '';
+    const st = CHK_STATES[curChkState];
+    const curRes = results[curChkState];
+
+    chkSvg.appendChild(el('text', { x: 12, y: 18, class: 't', style: 'font-size:12.5px' }, st.title));
+    chkSvg.appendChild(el('text', { x: 12, y: 34, style: 'font-size:11px;fill:var(--muted)' }, st.desc));
+
+    // Tabletop arena
+    chkSvg.appendChild(el('rect', {
+      x: 12, y: 44, width: 346, height: 122, rx: 6,
+      fill: 'var(--surface-2)', stroke: 'var(--line-2)', 'stroke-width': '1'
+    }));
+
+    const slots = {
+      a0: [86, 105],
+      b0: [282, 105],
+      mid: [184, 134],
+      hover: [184, 74]
+    };
+
+    // Draw target rings a0 and b0
+    [['a0', '起点 a0 (番茄目标)'], ['b0', '起点 b0 (柠檬目标)']].forEach(([k, lbl]) => {
+      const [sx, sy] = slots[k];
+      chkSvg.appendChild(el('circle', {
+        cx: sx, cy: sy, r: 24,
+        fill: 'none', stroke: 'var(--muted)', 'stroke-width': '1.2', 'stroke-dasharray': '3 3'
+      }));
+      chkSvg.appendChild(el('text', { x: sx, y: sy + 38, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.8px;fill:var(--muted)' }, lbl));
+    });
+
+    // Draw Lemon (yellow/ochre) and Tomato (rose/red)
+    const [lx, ly] = slots[st.lemonPos];
+    const [tx, ty] = slots[st.tomatoPos];
+    chkSvg.appendChild(el('ellipse', { cx: lx, cy: ly, rx: 16, ry: 13, fill: 'var(--c5)', stroke: 'var(--ink)', 'stroke-width': '1' }));
+    chkSvg.appendChild(el('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', class: 'm t', style: 'font-size:10px;fill:var(--bg)' }, '柠檬'));
+
+    chkSvg.appendChild(el('circle', { cx: tx, cy: ty, r: 14.5, fill: 'var(--c6)', stroke: 'var(--ink)', 'stroke-width': '1' }));
+    chkSvg.appendChild(el('text', { x: tx, y: ty + 4, 'text-anchor': 'middle', class: 'm t', style: 'font-size:10px;fill:var(--bg)' }, '番茄'));
+    if (st.tomatoPos === 'hover') {
+      chkSvg.appendChild(el('text', { x: tx, y: ty - 19, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.5px;fill:var(--bad)' }, '未松爪/未沉降'));
+    }
+
+    // Current state verdict pill
+    const pillFill = curRes.ok ? 'var(--ok-soft)' : 'var(--bad-soft)';
+    const pillStroke = curRes.ok ? 'var(--ok)' : 'var(--bad)';
+    chkSvg.appendChild(el('rect', { x: 12, y: 176, width: 346, height: 28, rx: 5, fill: pillFill, stroke: pillStroke, 'stroke-width': '1.2' }));
+    chkSvg.appendChild(el('text', {
+      x: 185, y: 194, 'text-anchor': 'middle', class: 'm t', style: `font-size:11.2px;fill:${pillStroke}`
+    }, `check() 返回 ${curRes.v ? 'True' : 'False'}（期望 ${st.expected ? 'True' : 'False'}）→ ${curRes.ok ? '判定正确' : '漏判/误判 Bug!'}`));
+
+    // 4-condition mini matrix bar at bottom
+    const keys = [['start', 'start→F'], ['goal', 'goal→T'], ['ce1', '反例1→F'], ['ce2', '反例2→F']];
+    keys.forEach(([k, lbl], idx) => {
+      const bx = 12 + idx * 88;
+      const r = results[k];
+      const col = r.ok ? 'var(--ok)' : 'var(--bad)';
+      chkSvg.appendChild(el('rect', {
+        x: bx, y: 214, width: 82, height: 24, rx: 4,
+        fill: k === curChkState ? (r.ok ? 'var(--ok-soft)' : 'var(--bad-soft)') : 'var(--bg)',
+        stroke: col, 'stroke-width': k === curChkState ? '1.6' : '1'
+      }));
+      chkSvg.appendChild(el('text', {
+        x: bx + 41, y: 230, 'text-anchor': 'middle', class: 'm', style: `font-size:10px;font-weight:600;fill:${col}`
+      }, `${lbl} ${r.ok ? '✓' : '✗'}`));
+    });
+
+    // ---- Draw Right SVG: 100 -> 5,000 Log-Scaling Curve (Table 10 & Fig 7) ----
+    scaleSvg.innerHTML = '';
+    scaleSvg.appendChild(el('text', { x: 14, y: 18, class: 't', style: 'font-size:12.5px' }, '零样本 LIBERO-Pro 环境数缩放曲线（log 横轴）'));
+
+    const SX = { x: 42, y: 34, w: 348, h: 178 };
+    const logMapX = (n) => {
+      const lMin = Math.log10(100), lMax = Math.log10(5000);
+      return SX.x + 16 + ((Math.log10(n) - lMin) / (lMax - lMin)) * (SX.w - 32);
+    };
+    const mapY = (pct) => SX.y + SX.h - (pct / 80) * SX.h;
+
+    scaleSvg.appendChild(el('rect', { x: SX.x, y: SX.y, width: SX.w, height: SX.h, rx: 4, fill: 'var(--bg)', stroke: 'var(--line-2)' }));
+
+    [0, 20, 40, 60, 80].forEach((yv) => {
+      const sy = mapY(yv);
+      scaleSvg.appendChild(el('line', { x1: SX.x, y1: sy, x2: SX.x + SX.w, y2: sy, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      scaleSvg.appendChild(el('text', { x: SX.x - 6, y: sy + 3.5, 'text-anchor': 'end', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${yv}%`));
+    });
+
+    const pools = ['100', '500', '1000', '5000'];
+    pools.forEach((pk) => {
+      const d = SCALING_DATA[pk];
+      const sx = logMapX(d.n);
+      scaleSvg.appendChild(el('line', { x1: sx, y1: SX.y, x2: sx, y2: SX.y + SX.h, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      scaleSvg.appendChild(el('text', { x: sx, y: SX.y + SX.h + 15, 'text-anchor': 'middle', class: 'm', style: 'font-size:10px;fill:var(--muted)' }, d.n === 1000 ? '1k' : d.n === 5000 ? '5k' : `${d.n}`));
+    });
+
+    // Series: Spatial (--c5), Object (--c3), Goal (--c2), Overall (--c1 thick)
+    const series = [
+      { key: 'sp', name: 'Spatial', col: 'var(--c5)', w: 1.5, dash: '' },
+      { key: 'ob', name: 'Object', col: 'var(--c3)', w: 1.4, dash: '3 2' },
+      { key: 'go', name: 'Goal', col: 'var(--c2)', w: 1.4, dash: '2 2' },
+      { key: 'all', name: 'Overall (R²=0.98)', col: 'var(--c1)', w: 2.4, dash: '' }
+    ];
+
+    series.forEach((sr, idx) => {
+      const pts = pools.map((pk) => `${logMapX(SCALING_DATA[pk].n).toFixed(1)},${mapY(SCALING_DATA[pk][sr.key]).toFixed(1)}`).join(' ');
+      scaleSvg.appendChild(el('polyline', {
+        points: pts, fill: 'none', stroke: sr.col, 'stroke-width': sr.w,
+        'stroke-dasharray': sr.dash
+      }));
+      // Legend inside top-left of chart
+      const lx = SX.x + 12 + (idx % 2) * 145;
+      const ly = SX.y + 16 + Math.floor(idx / 2) * 16;
+      scaleSvg.appendChild(el('line', { x1: lx, y1: ly - 3, x2: lx + 14, y2: ly - 3, stroke: sr.col, 'stroke-width': sr.w + 0.4, 'stroke-dasharray': sr.dash }));
+      scaleSvg.appendChild(el('text', { x: lx + 18, y: ly, style: `font-size:10px;fill:${sr.col};font-weight:${sr.key === 'all' ? '600' : '400'}` }, sr.name));
+    });
+
+    // Plot dots and highlight active pool
+    pools.forEach((pk) => {
+      const d = SCALING_DATA[pk];
+      const sx = logMapX(d.n);
+      const isSelected = (pk === curPoolKey) || (pk === '5000' && curPoolKey === '5000_sft');
+      series.forEach((sr) => {
+        const val = (isSelected && curPoolKey === '5000_sft' && sr.key === 'all') ? 53.30 : d[sr.key];
+        if (sr.key !== 'all' && curPoolKey === '5000_sft' && pk === '5000') return;
+        scaleSvg.appendChild(el('circle', {
+          cx: sx, cy: mapY(val), r: isSelected ? (sr.key === 'all' ? 5.2 : 3.6) : 2.8,
+          fill: sr.col, stroke: 'var(--bg)', 'stroke-width': '1.2'
+        }));
+      });
+    });
+
+    // If 5000_sft selected, also mark 56.07% +RL ghost dot for direct comparison
+    if (curPoolKey === '5000_sft') {
+      const sx = logMapX(5000);
+      scaleSvg.appendChild(el('circle', { cx: sx, cy: mapY(56.07), r: 4.5, fill: 'none', stroke: 'var(--c1)', 'stroke-width': '1.5', 'stroke-dasharray': '2 2' }));
+      scaleSvg.appendChild(el('text', { x: sx - 8, y: mapY(53.3) + 13, 'text-anchor': 'end', class: 'm t', style: 'font-size:10px;fill:var(--c1)' }, 'SFT 53.30% (RL→56.07%)'));
+    } else {
+      const sx = logMapX(sd.n);
+      scaleSvg.appendChild(el('text', {
+        x: sd.n === 5000 ? sx - 8 : sx + 7,
+        y: mapY(sd.all) - 7,
+        'text-anchor': sd.n === 5000 ? 'end' : 'start',
+        class: 'm t', style: 'font-size:10.5px;fill:var(--c1)'
+      }, `${sd.all.toFixed(2)}%`));
+    }
+
+    scaleSvg.appendChild(el('text', { x: SX.x + SX.w / 2, y: 242, 'text-anchor': 'middle', style: 'font-size:10.5px;fill:var(--muted)' }, '合成 SAPIEN 训练环境数量（每点评测 3,000 回合 LIBERO-Pro）'));
+
+    const sftNote = curPoolKey === '5000_sft'
+      ? `<span>Overall：<b>53.30% (1,599/3,000)</b></span><span>分套件：<b>原文未披露</b></span><span>每局 Token：<b>${sd.tok}</b></span><span>格式统计：<b>${sd.malf}</b></span>`
+      : `<span>Overall：<b>${sd.all.toFixed(2)}% (${sd.solved}/3,000)</b></span>` +
+        `<span>Spatial / Object / Goal：<b>${sd.sp}% / ${sd.ob}% / ${sd.go}%</b></span>` +
+        `<span>已解局平均轮数：<b>${sd.turns} 轮</b></span>` +
+        (curPoolKey === '5000' ? `<span>RL 增益：<b>${sd.tok} · ${sd.malf}</b></span>` : '');
+
+    chkRead.innerHTML = `<span>当前规模：<b>${sd.label}</b></span>` + sftNote;
+  }
+
+  V4U.seg(document.getElementById('chk-state-seg'), (v) => {
+    curChkState = v;
+    renderCheckAndScaling();
+  });
+  V4U.seg(document.getElementById('scale-pool-seg'), (v) => {
+    curPoolKey = v;
+    renderCheckAndScaling();
+  });
+  [pLemon, pTomato, pRest].forEach((cb) => cb.addEventListener('change', renderCheckAndScaling));
+  V4U.onTheme(renderCheckAndScaling);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../yuheng/"><span>较新</span>Yuheng</a><a class="nx" href="../robouniverse-10k/"><span>较早</span>RoboUniverse-10K</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

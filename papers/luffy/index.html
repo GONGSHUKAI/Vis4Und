@@ -1,0 +1,1376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>LUFFY：在离策略引导下兼顾模仿与探索的推理强化学习 · Vis4Und</title>
+<meta name="description" content="LUFFY (arXiv:2504.14945) 中文学术精读：在 GRPO 采样组中混入离策略专家推理轨迹，并通过正则化重要性采样 f(r)=r/(r+γ) 放大低概率关键推理词元梯度，突破同策略强化学习探索上限并避免监督微调的熵坍缩与域外退化。">
+<style>
+.luffy-subgrid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0;
+}
+@media (max-width:640px){.luffy-subgrid{grid-template-columns:1fr}}
+.luffy-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 15px/1.68 var(--f-serif);
+  color:var(--ink-2);
+}
+.luffy-card b{
+  display:block;
+  font:600 13.5px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:5px;
+}
+.luffy-fig-pair{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  align-items:stretch;
+}
+@media (max-width:620px){.luffy-fig-pair{grid-template-columns:1fr}}
+.luffy-fig-pair .luffy-fig-box{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#FFFFFF;
+  padding:8px;
+}
+.luffy-fig-pair .luffy-fig-box img{
+  border:0;
+  border-radius:3px;
+  width:100%;
+  height:auto;
+  object-fit:contain;
+  margin:auto 0;
+}
+.luffy-fig-tag{
+  font:500 12px/1.35 var(--f-sans);
+  color:#444440;
+  text-align:center;
+  padding-top:6px;
+}
+.luffy-case-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:16px 0;
+}
+@media (max-width:720px){.luffy-case-grid{grid-template-columns:1fr}}
+.luffy-case{
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  padding:12px 14px;
+  font:400 13.5px/1.6 var(--f-sans);
+  color:var(--ink-2);
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:8px;
+}
+.luffy-case-h{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  padding-bottom:6px;
+  border-bottom:1px solid var(--line);
+}
+.luffy-case-h b{font:600 13.5px/1.3 var(--f-sans);color:var(--ink)}
+.luffy-case-h span{font:500 11.5px/1.2 var(--f-mono)}
+.luffy-case-meta{
+  font:400 11.8px/1.4 var(--f-mono);
+  color:var(--muted);
+  padding-top:6px;
+  border-top:1px solid var(--line);
+}
+.viz-subbar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 14px;
+  padding:8px 16px;
+  border-top:1px solid var(--line);
+  background:var(--surface);
+  font:400 12.5px/1.4 var(--f-sans);
+  color:var(--muted);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/llm/">LLM</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2025-04</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2504.14945" target="_blank" rel="noopener">arXiv:2504.14945</a>
+      <span>·</span>
+      <span>Shanghai AI Lab · Westlake University · Nanjing University · CUHK</span>
+    </p>
+    <h1>LUFFY：在离策略引导下兼顾模仿与探索的推理强化学习</h1>
+    <p class="blog-subtitle">在 GRPO 采样组中混入一条专家推理轨迹，并用正则化重要性采样 $f(r)=r/(r+\gamma)$ 放大低概率关键推理词元的梯度，使模型在自主采样失败时借力模仿、在采样成功时平滑退回自主探索。</p>
+    <p class="blog-byline">Learning to Reason under Off-Policy Guidance · Jianhao Yan*, Yafu Li*, Zican Hu, Zhi Wang, Ganqu Cui, Xiaoye Qu, Yu Cheng, Yue Zhang · <a href="https://github.com/ElliottYan/LUFFY" target="_blank" rel="noopener">github.com/ElliottYan/LUFFY</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/off-grpo_v3_drawio.jpg" alt="LUFFY 总体框架：混合策略 GRPO 与策略塑形">
+      <figcaption>图 1（原文 Figure 1）：LUFFY 总体框架。对于问题 $q$，模型将自身生成的 $n-1$ 条同策略轨迹 $\tau_1,\dots,\tau_{n-1}$ 与更强教师模型提供的离策略推理轨迹 $\tau_n$ 合并送入可验证奖励器计算组内相对优势，同时对离策略轨迹施加策略塑形 $f(\pi_n)$，强化模型尚未掌握的低概率关键推理动作。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>混合策略组优势（7 On-Policy + 1 Off-Policy）</strong>：每题将 7 条当前策略采样与 1 条经验证正确的 DeepSeek-R1 离策略轨迹合并计算组优势。当学生全错（$0/7$）时，专家轨迹提供唯一正梯度打破零方差冷启动；随着学生答对数上升，专家在正样本中的权重按 $1/(k+1)$ 自动衰减，直至全对（$7/7$）时优势归零退场。</li>
+          <li><strong>策略塑形抑制混合训练的“捷径熵坍缩”</strong>：直接混入离策略轨迹时，Softmax 词元梯度受 $\pi_\theta(1-\pi_\theta)$ 约束，模型会跳过 $\pi_\theta\to 0$ 的陌生关键推理词元、转而快速锐化已有高概率词元，使生成熵在 40 步内坍缩。引入 $f(r)=r/(r+\gamma)$（$\gamma=0.1$）后，词元梯度权重峰值从 $\pi_\theta=0.50$ 左移至 $\pi_\theta\approx 0.083$，$\pi_\theta=0.01$ 处的梯度放大 $8.26$ 倍，并在整个 500 步训练中维持高探索熵。</li>
+          <li><strong>数学域内与跨领域 OOD 同步领先</strong>：在 <code>Qwen2.5-Math-7B</code> 上，LUFFY 在 AIME 24/25、AMC、MATH-500、Minerva、OlympiadBench 六项数学基准上取得 <strong>50.1</strong> 均分（较此前最优 RLVR 方法 Oat-Zero 提升 <strong>+6.4</strong> 分，较同设置 On-Policy RL 提升 <strong>+4.6</strong> 分）；在 ARC-c、GPQA-diamond、MMLU-Pro 三项域外基准上达 <strong>57.8</strong>（同算力 <code>LUFFY†</code> 达 <strong>61.8</strong>），仅用 <code>SFT+RL</code> <strong>59%</strong> 的 GPU 小时即在域外高出 <strong>+13.0</strong> 分（<code>LUFFY†</code> 高出 <strong>+17.0</strong> 分）。</li>
+          <li><strong>救活纯同策略 RL 彻底失效的弱基座难题训练</strong>：在 DeepSeek-R1 需最多 4k tokens 求解的 Hard 训练集上，<code>LLaMA-3.1-8B</code> 的纯同策略 RL 因采样不到正奖励而使训练奖励逐步归零；LUFFY 则将训练奖励从 ~0.01 稳定推高至 ~0.20，并在 <code>Qwen2.5-Math-1.5B</code>（+8.0）、<code>Qwen2.5-Instruct-7B</code>（+5.5）与 <code>LLaMA-3.1-8B</code>（+3.6）上全面超越同策略 RL 与 SFT。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>以 DeepSeek-R1 与 OpenAI-o1 为代表的可验证奖励强化学习（RLVR）证明：仅凭规则提取最终答案并赋予二值结果奖励 $R(\tau)\in\{0,1\}$，就能在基座模型上激发长思维链（CoT）与自我反思能力。然而，现有 Zero-RL 范式（如 GRPO、Dr.GRPO、PRIME-Zero）本质上局限于<strong>同策略（On-Policy）采样空间</strong>，在能力边界与知识蒸馏两端面临尖锐矛盾：</p>
+
+      <div class="luffy-subgrid">
+        <div class="luffy-card">
+          <b>同策略 Zero-RL 的认知回音室</b>
+          策略更新完全依赖模型自身采样 $\tau \sim \pi_{\theta_{\text{old}}}$。RL 本质上只是放大基座分布中已具雏形的解题路径，无法凭空注入基座缺失的认知行为（如反证构造、回溯验算）。面对超出初始能力圈的难题（或如 <code>LLaMA-3.1-8B</code> 这类较弱基座），组内 $N$ 次采样全部答错（$R\equiv 0$），组优势恒为零，学习完全停滞。
+        </div>
+        <div class="luffy-card">
+          <b>离策略 SFT 的表层死记与熵坍缩</b>
+          用更强教师（如 DeepSeek-R1）的推理轨迹做监督微调（SFT）或两阶段 <code>SFT+RL</code>，会对轨迹中每一个词元无差别施加对数似然梯度 $\nabla \log \pi_\theta$。模型极易陷入对冗长表层句式（如反复输出 <code>Wait, but...</code>）的僵化模仿：不仅错误解答经常撑满 8,192 tokens 上限，还会破坏测试时高温度采样的多路径探索能力，导致跨领域 OOD 性能大幅倒退。
+        </div>
+      </div>
+
+      <p>LUFFY（<strong>L</strong>earning to reason <strong>U</strong>nder o<strong>FF</strong>-polic<strong>Y</strong> guidance）试图在同一强化学习目标内弥合这一鸿沟：将外部强策略轨迹作为“认知脚手架（cognitive scaffolding）”直接并入 GRPO 的组采样与优势估计中，让模型在<strong>自身解不出时选择性吸收专家轨迹中的陌生关键步骤</strong>，而在<strong>自身能解出时保留同策略探索自由度</strong>。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>可验证奖励与 Mixed-Policy GRPO 目标</h3>
+      <p>给定数学问题 $q$ 与模型输出轨迹 $\tau$，系统通过正则与符号等价工具 <code>Math-Verify</code> 提取 <code>\boxed{}</code> 中的最终答案与标准答案比对，不设置任何格式奖励或长度奖励：</p>
+      <div class="eq">
+        $$R(\tau) = \begin{cases} 1, & \text{若 } \tau \text{ 给出了问题 } q \text{ 的正确最终答案} \\ 0, & \text{其他情况} \end{cases}$$
+      </div>
+      <p>标准同策略 GRPO 从旧策略 $\pi_{\theta_{\text{old}}}$ 采样 $N$ 条轨迹计算组内标准化优势。LUFFY 将其扩展为<strong>混合策略组相对策略优化（Mixed-Policy GRPO）</strong>：在每道题的采样组中，同时包含由当前旧策略生成的 $N_{\text{on}}$ 条同策略轨迹 $\mathcal{G}_{\text{on}} = \{R(\tau_i) \mid \tau_i \sim \pi_{\theta_{\text{old}}}, i=1,\dots,N_{\text{on}}\}$，以及来自更强外部策略 $\pi_\phi$（如 DeepSeek-R1）的 $N_{\text{off}}$ 条离策略正确轨迹 $\mathcal{G}_{\text{off}} = \{R(\tau_j) \mid \tau_j \sim \pi_\phi, j=1,\dots,N_{\text{off}}\}$（默认实验配置取 $N_{\text{on}}=7,\ N_{\text{off}}=1$，保持总组大小 $G=8$ 与标准同策略 RL 完全一致）：</p>
+      <div class="eq">
+        $$\hat{A}_i = \frac{R(\tau_i) - \operatorname{mean}(\mathcal{G}_{\text{on}} \cup \mathcal{G}_{\text{off}})}{\operatorname{std}(\mathcal{G}_{\text{on}} \cup \mathcal{G}_{\text{off}})}$$
+      </div>
+      <p>在工程实现（原文第 4 节 RL Practice）中，作者遵循 Dr.GRPO 统一移除了损失函数中的序列长度归一化与优势分母中的标准差项（即实际参与梯度的中心化优势正比于 $R(\tau_i) - \operatorname{mean}(\mathcal{G}_{\text{on}} \cup \mathcal{G}_{\text{off}})$），同时去掉参考模型 KL 惩罚（$\beta=0$）并保留系数为 $0.01$ 的熵正则项。对离策略轨迹引入重要性采样比率 $\hat{r}_{j,t}(\theta,\phi)$ 校准分布偏移后，基础混合策略目标写为：</p>
+      <div class="eq">
+        $$\mathcal{J}_{\text{Mixed}}(\theta) = \frac{1}{Z} \left( \underbrace{\sum_{j=1}^{N_{\text{off}}} \sum_{t=1}^{|\tau_j|} \operatorname{CLIP}\big(\hat{r}_{j,t}(\theta,\phi), \hat{A}_j, \epsilon\big)}_{\text{离策略引导项 (off-policy objective)}} + \underbrace{\sum_{i=1}^{N_{\text{on}}} \sum_{t=1}^{|\tau_i|} \operatorname{CLIP}\big(r_{i,t}(\theta), \hat{A}_i, \epsilon\big)}_{\text{同策略探索项 (on-policy objective)}} \right)$$
+      </div>
+      <p>其中同策略比率为 $r_{i,t}(\theta) = \frac{\pi_\theta(\tau_{i,t}\mid q,\tau_{i,&lt;t})}{\pi_{\theta_{\text{old}}}(\tau_{i,t}\mid q,\tau_{i,&lt;t})}$，离策略比率为 $\hat{r}_{j,t}(\theta,\phi) = \frac{\pi_\theta(\tau_{j,t}\mid q,\tau_{j,&lt;t})}{\pi_\phi(\tau_{j,t}\mid q,\tau_{j,&lt;t})}$，归一化因子 $Z = \sum_{j=1}^{N_{\text{off}}}|\tau_j| + \sum_{i=1}^{N_{\text{on}}}|\tau_i|$。论文定理 1（附录 B.1）基于非凸有限和光滑优化理论证明：在梯度有界（$\|\nabla J_i(\boldsymbol{\theta})\|\le \sigma$）且重要性权重有界（$w\in[\underline{w},\overline{w}]$）假设下，取步长 $\alpha = c/\sqrt{K}$ 时，该重要性加权策略梯度估计器以 $\mathcal{O}(1/\sqrt{K})$ 速率收敛至驻点：</p>
+      <div class="eq">
+        $$\min_{0 \le k \le K-1} \mathbb{E}\big[\|\nabla J(\boldsymbol{\theta}^k)\|^2\big] \le \sqrt{\frac{2\big(J(\boldsymbol{\theta}^*) - J(\boldsymbol{\theta}^0)\big)L\overline{w}}{K\underline{w}}}\,\sigma$$
+      </div>
+      <p>为了直接复用开源社区现成的教师推理数据集（如 OpenR1-Math-220k）并<strong>规避异构模型分词器（Tokenizer）不一致</strong>带来的词元概率对齐难题（例如用 DeepSeek-R1 轨迹训练 Qwen 或 LLaMA），LUFFY 在实际计算中令行为策略概率 <strong>$\pi_\phi \equiv 1$</strong>，即 $\hat{r}_{j,t}(\theta,\phi) = \pi_\theta(\tau_{j,t}\mid q,\tau_{j,&lt;t}) \in (0,1]$；同时由于 $\pi_\phi=1$ 时围绕 $1\pm\epsilon$ 的对称裁剪区间不再平衡，离策略项直接省去 $\operatorname{CLIP}$ 操作。</p>
+
+      <h3>为什么单纯混入专家会触发“捷径熵坍缩”？</h3>
+      <p>将专家轨迹并入组优势看似已经完成了“不会就模仿、会了就探索”的闭环，但作者在实验中发现了一个反直觉现象（下图 2 左）：<strong>不加修饰的 Mixed-Policy GRPO 不仅没有拓宽探索，反而比纯同策略 RL 更快陷入熵坍缩</strong>——生成熵在不到 50 步内便从 ~0.45 骤降至 0.04 以下，验证集准确率也在早期冲高后迅速停滞。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/entropy_func.png" alt="训练过程中的生成熵坍缩、策略塑形函数值与词元梯度权重曲线">
+        <figcaption>图 2（原文 Figure 2）：左：训练过程中的生成熵演化，未塑形的 Mixed-Policy（浅蓝）比纯 On-Policy RL（深蓝）更快发生熵坍缩，加入策略塑形后的 LUFFY（红）全程保持高熵探索；中：塑形函数 $f(p)=p/(p+\gamma)$（$\gamma=0.1$）与线性比率 $f(p)=p$ 对比；右：Softmax 词元对数几率（Logit）梯度权重对比，策略塑形将学习重心显著推向低概率区间。</figcaption>
+      </figure>
+
+      <p>病根在于模型对混合目标的“走捷径（Objective Hacking）”，可以通过对输出层词表 Logits 的梯度分解严格导出。设引入一般可微变换函数 $f(\cdot)$ 替换原始离策略比率 $\hat{r}_{j,t}$，塑形后的目标函数为：</p>
+      <div class="eq">
+        $$\mathcal{J}_{\text{SHAPING}}(\theta) = \frac{1}{Z} \left( \sum_{j=1}^{N_{\text{off}}} \sum_{t=1}^{|\tau_j|} f\big(\hat{r}_{j,t}(\theta,\phi)\big)\cdot \hat{A}_j + \sum_{i=1}^{N_{\text{on}}} \sum_{t=1}^{|\tau_i|} \operatorname{CLIP}\big(r_{i,t}(\theta), \hat{A}_i, \epsilon\big) \right)$$
+      </div>
+      <p>记简写 $\pi_\theta = \pi_\theta(\tau_{j,t}\mid q,\tau_{j,&lt;t})$。当 $\pi_\phi=1$ 时，离策略项关于参数 $\theta$ 的策略梯度为 $\nabla_\theta \mathcal{J}_{\text{SHAPING-OFF}}(\theta) = \mathbb{E}_{\tau\sim\pi_\phi}\big[f'(\pi_\theta)\,\pi_\theta \nabla_\theta \log \pi_\theta \cdot \hat{A}_j\big]$。进一步对第 $j$ 条轨迹第 $t$ 个位置上任意候选词元 $\tau'_{j,t}$ 的输出 Logit $M_\theta(\tau'_{j,t})$ 求偏导（利用 Softmax 导数 $\frac{\partial \log \pi_\theta(\tau_{j,t})}{\partial M_\theta(\tau'_{j,t})} = \mathbb{I}(\tau'_{j,t}=\tau_{j,t}) - \pi_\theta(\tau'_{j,t})$）：</p>
+      <div class="eq">
+        $$\frac{\partial \mathcal{J}_{\text{SHAPING-OFF}}(\theta)}{\partial M_\theta(\tau'_{j,t})} = \mathbb{E}_{\tau\sim\pi_\phi}\Big[ f'(\pi_\theta)\,\pi_\theta \big(\mathbb{I}(\tau'_{j,t}=\tau_{j,t}) - \pi_\theta(\tau'_{j,t})\big)\cdot \hat{A}_j \Big]$$
+      </div>
+      <p>由此得到任意词元 Logit 梯度幅值的紧上界（且在目标专家词元 $\tau'_{j,t}=\tau_{j,t}$ 处恰好取到该有效梯度权重 $W_f(\pi_\theta)$）：</p>
+      <div class="eq">
+        $$\left|\frac{\partial \mathcal{J}_{\text{SHAPING-OFF}}(\theta)}{\partial M_\theta(\tau'_{j,t})}\right| \le \mathbb{E}_{\tau\sim\pi_\phi}\Big[ \underbrace{|f'(\pi_\theta)|\,\pi_\theta(1-\pi_\theta)}_{\text{词元级有效梯度权重 } W_f(\pi_\theta)} \cdot |\hat{A}_j| \Big]$$
+      </div>
+      <p>对比三种不同权重机制在 $\pi_\theta \in (0,1)$ 上的行为，即可看清为何线性重要性采样会导致熵坍缩、而 SFT 会导致过拟合：</p>
+      <ul>
+        <li><strong>未塑形 Mixed-Policy（$f(\pi_\theta)=\pi_\theta \implies f'(\pi_\theta)=1$）</strong>：权重退化为抛物线 $W_{\text{IS}}(\pi_\theta) = \pi_\theta(1-\pi_\theta)$，峰值位于 $\pi_\theta = 0.50$（权重 $0.25$），而在 <strong>$\pi_\theta \to 0$ 与 $\pi_\theta \to 1$ 两端双双趋于零</strong>。专家推理链中真正代表新认知能力的“枢纽词元（pivotal tokens，如关键辅助构造或反思转折词）”在学生基座下往往概率极低（例如 $\pi_\theta = 0.01$ 时 $W_{\text{IS}} = 0.0099$，不足峰值的 $1/25$）；相反，学生本就大概率会写的常规词元（$\pi_\theta \in [0.3, 0.7]$）获得最大正梯度，结果模型迅速把已有高概率路径推向确定性分布，在学到新推理结构前就已丧失探索熵。</li>
+        <li><strong>监督微调 SFT（等价于 $\log \pi_\theta$，即 $f'(\pi_\theta) = 1/\pi_\theta$）</strong>：目标词元 Logit 梯度为 $1 - \pi_\theta$，在 $\pi_\theta \to 0$ 时无条件施加最大恒定推力 $1$——既不随组优势自动关停，也会在极端低概率噪声或风格词元上产生巨大的重要性权重方差，诱发表层句式死记硬背。</li>
+        <li><strong>LUFFY 正则化重要性采样塑形（$f(x) = \frac{x}{x+\gamma}$，默认 $\gamma = 0.1$）</strong>：此时 $f'(\pi_\theta) = \frac{\gamma}{(\pi_\theta+\gamma)^2}$，代入得词元梯度权重：</li>
+      </ul>
+      <div class="eq">
+        $$W_{\text{LUFFY}}(\pi_\theta; \gamma) = \frac{\gamma}{(\pi_\theta + \gamma)^2}\,\pi_\theta(1 - \pi_\theta)$$
+      </div>
+      <p>对 $\pi_\theta$ 求导可知，$W_{\text{LUFFY}}$ 的解析峰值位置从 $0.50$ 精确左移至 $p^*(\gamma) = \frac{\gamma}{1+2\gamma}$，峰值高度为 $\frac{1}{4(1+\gamma)}$，且与未塑形曲线的交点位于 $p_{\text{cross}}(\gamma) = \sqrt{\gamma} - \gamma$。当取论文默认值 <strong>$\gamma = 0.1$</strong> 时：</p>
+      <ol>
+        <li><strong>低概率关键推理词元定向放大</strong>：峰值落在 $p^*(0.1) = 1/12 \approx \mathbf{0.0833}$（高度 $\approx 0.227$）；在所有 $\pi_\theta \in (0, 0.216)$ 的陌生词元区间梯度均被显著放大（$\pi_\theta=0.01$ 处放大倍数为 $0.1/0.11^2 \approx \mathbf{8.26\times}$），同时在 $\pi_\theta = 0$ 处仍收敛于 $0$，不会像无界逆概率加权那样引发梯度爆炸。</li>
+        <li><strong>高概率熟知词元自动降权保熵</strong>：当 $\pi_\theta &gt; 0.216$ 时权重低于线性 IS（如 $\pi_\theta=0.5$ 处降至原来的 $0.278\times$，$\pi_\theta=0.8$ 处降至 $0.123\times$），阻止策略过早锐化已掌握词元，从而维持生成熵。</li>
+        <li><strong>重要性权重方差压缩（附录 B.2）</strong>：在 $\mathbb{E}[x]=1$ 处做一阶泰勒展开有 $\operatorname{Var}[f(x)] \approx \left(\frac{\gamma}{(1+\gamma)^2}\right)^2 \operatorname{Var}[x] \ll \operatorname{Var}[x]$；在指数分布先验 $p(x)=e^{-x}$（$x&gt;0,\ \operatorname{Var}[x]=1$）下可严格闭式算出 $\operatorname{Var}[f(x)] = 1 - 2\gamma^2 e^\gamma E_3(\gamma) - \gamma^2 e^{2\gamma} E_1(\gamma)^2 &lt; 1$（$\gamma=0.1$ 时精确方差仅约 $0.035$）。</li>
+      </ol>
+
+      <h3>移除同策略裁剪（Removing On-Policy Clip）</h3>
+      <p>除离策略项外，附录 E.1 揭示了另一项关键设计：<strong>最终版 LUFFY 同时移除了同策略项中的 PPO 裁剪（<code>+ NoClip</code>）</strong>。原因在于同策略裁剪原本假设策略仅在旧分布 $\pi_{\theta_{\text{old}}}$ 邻域内微幅移动；但引入离策略引导与策略塑形后，模型参数会更快向陌生有效动作迁移，导致同策略轨迹中比率超出 $1\pm\epsilon$ 而被截断的比例比纯同策略 RL 高出 2–4 倍（下图 3 左，峰值逾 0.20% vs. ~0.05%）。去掉同策略裁剪可释放这部分与专家知识协同的更新步幅，将六项数学基准均分从 47.8 进一步推高至 <strong>50.1</strong>；而在没有离策略引导的纯同策略 RL 中，去掉裁剪反而使均分从 45.5 降至 44.9。</p>
+
+      <figure class="blog-figure">
+        <div class="luffy-fig-pair">
+          <div class="luffy-fig-box">
+            <img src="fig/clip_ratio.png" alt="训练过程中被 PPO 裁剪截断的信号比例对比">
+            <div class="luffy-fig-tag">（a）原文 Figure 8：被裁剪信号比例（Clip Ratio %）</div>
+          </div>
+          <div class="luffy-fig-box">
+            <img src="fig/gamma.png" alt="策略塑形超参数 γ 对六项数学基准均分的影响">
+            <div class="luffy-fig-tag">（b）原文 Figure 9：塑形系数 $\gamma$ 敏感性曲线（Qwen2.5-Math-7B）</div>
+          </div>
+        </div>
+        <figcaption>图 3（原文附录 Figure 8 &amp; Figure 9）：左：加入离策略塑形引导后，策略向新分布迁移加快，触发同策略裁剪的频率显著高于纯 On-Policy RL，移除该裁剪可解锁额外 +2.3 分增益；右：塑形参数 $\gamma \in \{0.05, 0.1, 0.2, 0.3, 0.5\}$ 的六基准均分呈单峰分布，$\gamma=0.1$ 最优（50.1%），过小（退化向激进逆概率加权）或过大（退化向线性无塑形）均导致性能回落至 47.1%–47.7%。</figcaption>
+      </figure>
+
+      <!-- Interactive Visualization 1: Policy Shaping Function & Dynamic Mixed-Group Imitation-Exploration Explorer -->
+      <figure class="blog-figure viz" id="viz-luffy-shaping">
+        <div class="viz-h">
+          <b>交互推演 1：策略塑形 $f(r)=r/(r+\gamma)$ 与 $7+1$ 混合组动态模仿-探索权重</b>
+          <span>联动调节塑形系数 $\gamma$、学生词元概率 $\pi_\theta$ 与同策略答对数 $k/7$</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="luffy-preset-seg" aria-label="典型训练阶段预设">
+            <button type="button" data-v="cold" aria-pressed="true">冷启动枢纽词 (k=0, π=0.02)</button>
+            <button type="button" data-v="mid">中期混合探索 (k=3, π=0.08)</button>
+            <button type="button" data-v="master">已掌握自动退场 (k=7, π=0.60)</button>
+            <button type="button" data-v="weakgamma">弱塑形退化 (γ=0.50)</button>
+          </div>
+          <div class="seg" id="luffy-curve-seg" aria-label="左图纵轴模式">
+            <button type="button" data-v="grad" aria-pressed="true">梯度权重 W(π)</button>
+            <button type="button" data-v="func">塑形函数 f(π)</button>
+          </div>
+        </div>
+        <div class="viz-ctrl">
+          <label>塑形系数 $\gamma$
+            <input type="range" id="luffy-gamma" min="0.02" max="0.50" step="0.01" value="0.10">
+            <output id="luffy-gamma-out">0.10</output>
+          </label>
+          <label>学生词元概率 $\pi_\theta$
+            <input type="range" id="luffy-prob" min="0.005" max="0.985" step="0.005" value="0.020">
+            <output id="luffy-prob-out">0.020</output>
+          </label>
+          <label>学生答对数 $k/7$
+            <input type="range" id="luffy-k" min="0" max="7" step="1" value="0">
+            <output id="luffy-k-out">0 / 7</output>
+          </label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="luffy-shape-svg" viewBox="0 0 380 280" aria-label="策略塑形函数与词元梯度权重交互曲线"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="luffy-group-svg" viewBox="0 0 380 280" aria-label="7+1 混合组相对优势与专家有效推力动态衰减"></svg>
+          </div>
+        </div>
+        <div class="viz-read" id="luffy-shape-read"></div>
+        <figcaption>左图实时绘制式 (9) 导出的词元 Logit 梯度权重 $W_{\text{LUFFY}}(\pi_\theta)=\frac{\gamma}{(\pi_\theta+\gamma)^2}\pi_\theta(1-\pi_\theta)$（森林绿）、未塑形线性 IS 权重 $\pi_\theta(1-\pi_\theta)$（灰蓝虚线）及 SFT 梯度形状参考 $0.25(1-\pi_\theta)$（玫瑰点线），浅绿底纹标出 $W_{\text{LUFFY}} &gt; W_{\text{IS}}$ 的低概率增益区间 $(0, \sqrt{\gamma}-\gamma)$；右图对比同一答对数 $k$ 下纯同策略 GRPO（8 条自采样）与 LUFFY（7 条自采样 + 1 条专家轨迹）的 Dr.GRPO 中心化优势 $R_i-\bar{R}$，以及专家词元最终有效更新推力 $W(\pi_\theta)\times \tilde{A}_{\text{off}}(k)$ 与模仿/自主探索在正样本中的占比。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>实验设置与训练协议</h3>
+      <p>训练集取自 <strong>OpenR1-Math-220k</strong> 默认子集（94k 条来自 NuminaMath 1.5 的数学问题，配套 DeepSeek-R1 生成的离策略推理轨迹）；剔除长度超过 8,192 tokens 或未通过 <code>Math-Verify</code> 验证的样本后，保留 <strong>45k 条问题及对应 R1 正确轨迹</strong>。核心训练与评测参数如下：</p>
+      <ul>
+        <li><strong>基座与上下文扩展</strong>：主实验采用 <code>Qwen2.5-Math-7B</code>（原生窗口仅 4,096，作者将 <code>rope_theta</code> 从 $10{,}000$ 调至 $40{,}000$ 并将窗口扩展至 $16{,}384$）；扩展实验覆盖小模型 <code>Qwen2.5-Math-1.5B</code>（同样扩展至 16k）、指令模型 <code>Qwen2.5-Instruct-7B</code> 与弱数学基座 <code>LLaMA-3.1-8B</code>。</li>
+        <li><strong>优化与采样</strong>：基于 <code>verl</code> + <code>vLLM</code> 在 $8\times\text{A100}$ 上训练 500 步（学习率恒为 $10^{-6}$，Rollout 批大小 128，更新批大小 64，采样温度 $T=1.0$）；每题固定 8 条轨迹（同策略 RL 为 8 条自采样，LUFFY 为 7 条自采样 + 1 条离策略轨迹）。为与两阶段 <code>SFT+RL</code> 对齐总算力，额外提供训练 860 步的 <code>LUFFY†</code>。</li>
+        <li><strong>九项评测基准</strong>：测试温度统一设为 $T=0.6$。域内包含 6 项竞赛级数学基准——样本量较小的 <strong>AIME 2024、AIME 2025、AMC</strong> 汇报 <code>avg@32</code>，<strong>MATH-500、Minerva、OlympiadBench</strong> 汇报 <code>pass@1</code>；域外（OOD）包含 <strong>ARC-c</strong>（开放域推理）、<strong>GPQA-diamond</strong>（研究生级科学问答，记为 $\text{GPQA}^*$）与 <strong>MMLU-Pro</strong>（学术考试推理），评测前随机打乱多选项顺序以防位置污染。显著性由 1,000 次配对自助重采样（paired bootstrap）检验。</li>
+      </ul>
+
+      <h3>主实验（Qwen2.5-Math-7B）：数学域内 SOTA 与跨领域 OOD 泛化</h3>
+      <p>在 <code>Qwen2.5-Math-7B</code> 上（下图 4 与折叠表 1–2），LUFFY 在 6 项数学基准上取得 <strong>50.1</strong> 均分（860 步的 <code>LUFFY†</code> 达 <strong>50.4</strong>），较此前最优开源 RLVR 基线 <code>Oat-Zero</code>（43.7）提升 <strong>+6.4 分</strong>，较严格同数据同奖励复现的 <code>On-Policy RL</code>（45.5）提升 <strong>+4.6 分</strong>。分项来看，LUFFY 在最新发布的 <strong>AIME 2025（23.1 vs. On-Policy 15.3 / OpenReasoner-Zero 15.0）</strong>与 <strong>OlympiadBench（57.2 vs. On-Policy 46.8）</strong>上优势尤为突出，表明模型真正吸收了教师在复杂多步推导上的深层策略，而非拟合旧题库分布。</p>
+      <p>更关键的分水岭出现在<strong>跨领域 OOD 评测与计算开销对比</strong>中：所有包含 SFT 损失的离策略基线（<code>SFT</code> 47.5、<code>RL w/ SFT Loss</code> 46.0、两阶段 <code>SFT+RL</code> 44.8）在域外表现均较纯同策略 RL（57.3）大幅退化 9.8–12.5 分；同时由于 SFT 诱发了过长思维链，<code>RL w/ SFT Loss</code> 与 <code>SFT+RL</code> 在 RL 采样阶段耗时剧增，总算力高达 $133\times 8$ 与 $130\times 8$ A100 GPU 小时。相比之下，标准 <code>LUFFY</code> 仅消耗 <strong>$77\times 8$ GPU 小时（<code>SFT+RL</code> 的 59%）</strong>即在域内（50.1 vs. 48.2）和域外（<strong>57.8</strong> vs. 44.8，高出 <strong>+13.0 分</strong>）双向胜出；对齐算力预算的 <code>LUFFY†</code>（$130\times 8$ GPU 小时）更将 OOD 均分推至 <strong>61.8</strong>（其中 GPQA-diamond 从同策略 RL 的 40.4 跃升至 <strong>49.0</strong>）。</p>
+
+      <!-- Proportional SVG Chart 1: Main Results ID vs OOD on Qwen2.5-Math-7B (Table 1 & Table 2) -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 4（按原文 Table 1 &amp; Table 2 精确比例重绘）：Qwen2.5-Math-7B 域内数学（6 基准）与域外 OOD（3 基准）均分对比</b>
+          <span>左右两栏采用统一比例尺（3.2 px / 分，零点对齐），括号标注 8×A100 GPU 小时</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 390" style="min-width:600px" aria-label="Qwen2.5-Math-7B 域内与域外基准比例柱状图">
+            <!-- Headers -->
+            <text x="148" y="20" class="t" style="font-size:12.5px">（a）域内数学推理 6 基准均分（ID Avg. %）</text>
+            <text x="458" y="20" class="t" style="font-size:12.5px">（b）跨领域推理 3 基准均分（OOD Avg. %）</text>
+
+            <!-- Grid lines Left: x0=148, 0..65 => 0=148, 25=228, 50=308, 65=356 (3.2px per %) -->
+            <line x1="148" y1="32" x2="148" y2="358" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="228" y1="32" x2="228" y2="358" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="308" y1="32" x2="308" y2="358" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="148" y="374" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="228" y="374" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">25</text>
+            <text x="308" y="374" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50</text>
+
+            <!-- Center Divider -->
+            <line x1="434" y1="12" x2="434" y2="374" stroke="var(--line)"/>
+
+            <!-- Grid lines Right: x1=458, 0..70 => 0=458, 25=538, 50=618, 70=682 (3.2px per %) -->
+            <line x1="458" y1="32" x2="458" y2="358" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="538" y1="32" x2="538" y2="358" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="618" y1="32" x2="618" y2="358" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="458" y="374" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="538" y="374" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)" class="m">25</text>
+            <text x="618" y="374" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)" class="m">50</text>
+
+            <!-- 12 Rows, y spacing 27px starting y=40 -->
+            <!-- 1. Qwen-Base: ID 19.0 (60.8), OOD 15.4 (49.3) -->
+            <text x="142" y="51" text-anchor="end" style="font-size:11.2px;fill:var(--muted)">Qwen-Base</text>
+            <rect x="148" y="39" width="60.8" height="15" rx="2" fill="var(--line-2)"/>
+            <text x="214" y="51" class="m" style="font-size:10.5px;fill:var(--muted)">19.0</text>
+            <rect x="458" y="39" width="49.3" height="15" rx="2" fill="var(--line-2)"/>
+            <text x="513" y="51" class="m" style="font-size:10.5px;fill:var(--muted)">15.4</text>
+
+            <!-- 2. Qwen-Instruct: ID 37.6 (120.3), OOD 43.0 (137.6) -->
+            <text x="142" y="78" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Qwen-Instruct</text>
+            <rect x="148" y="66" width="120.3" height="15" rx="2" fill="var(--c3)" opacity="0.55"/>
+            <text x="274" y="78" class="m" style="font-size:10.5px;fill:var(--ink-2)">37.6</text>
+            <rect x="458" y="66" width="137.6" height="15" rx="2" fill="var(--c3)" opacity="0.55"/>
+            <text x="601" y="78" class="m" style="font-size:10.5px;fill:var(--ink-2)">43.0</text>
+
+            <!-- 3. SimpleRL-Zero: ID 37.4 (119.7), OOD 29.3 (93.8) -->
+            <text x="142" y="105" text-anchor="end" style="font-size:11.2px;fill:var(--muted)">SimpleRL-Zero</text>
+            <rect x="148" y="93" width="119.7" height="15" rx="2" fill="var(--c3)" opacity="0.45"/>
+            <text x="273" y="105" class="m" style="font-size:10.5px;fill:var(--muted)">37.4</text>
+            <rect x="458" y="93" width="93.8" height="15" rx="2" fill="var(--c3)" opacity="0.45"/>
+            <text x="557" y="105" class="m" style="font-size:10.5px;fill:var(--muted)">29.3</text>
+
+            <!-- 4. PRIME-Zero: ID 40.7 (130.2), OOD 41.4 (132.5) -->
+            <text x="142" y="132" text-anchor="end" style="font-size:11.2px;fill:var(--muted)">PRIME-Zero</text>
+            <rect x="148" y="120" width="130.2" height="15" rx="2" fill="var(--c3)" opacity="0.55"/>
+            <text x="284" y="132" class="m" style="font-size:10.5px;fill:var(--muted)">40.7</text>
+            <rect x="458" y="120" width="132.5" height="15" rx="2" fill="var(--c3)" opacity="0.55"/>
+            <text x="596" y="132" class="m" style="font-size:10.5px;fill:var(--muted)">41.4</text>
+
+            <!-- 5. OpenReasoner-Zero: ID 41.0 (131.2), OOD 51.6 (165.1) -->
+            <text x="142" y="159" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">OpenReasoner-Zero</text>
+            <rect x="148" y="147" width="131.2" height="15" rx="2" fill="var(--c3)" opacity="0.72"/>
+            <text x="285" y="159" class="m" style="font-size:10.5px;fill:var(--ink-2)">41.0</text>
+            <rect x="458" y="147" width="165.1" height="15" rx="2" fill="var(--c3)" opacity="0.72"/>
+            <text x="629" y="159" class="m" style="font-size:10.5px;fill:var(--ink-2)">51.6</text>
+
+            <!-- 6. Oat-Zero (Dr.GRPO): ID 43.7 (139.8), OOD 45.2 (144.6) -->
+            <text x="142" y="186" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Oat-Zero (Dr.GRPO)</text>
+            <rect x="148" y="174" width="139.8" height="15" rx="2" fill="var(--c3)" opacity="0.82"/>
+            <text x="293" y="186" class="m" style="font-size:10.5px;fill:var(--ink-2)">43.7</text>
+            <rect x="458" y="174" width="144.6" height="15" rx="2" fill="var(--c3)" opacity="0.82"/>
+            <text x="608" y="186" class="m" style="font-size:10.5px;fill:var(--ink-2)">45.2</text>
+
+            <!-- 7. On-Policy RL (Ours): ID 45.5 (145.6), OOD 57.3 (183.4) -->
+            <text x="142" y="213" text-anchor="end" style="font-size:11.4px;font-weight:500;fill:var(--ink)">On-Policy RL (同设)</text>
+            <rect x="148" y="201" width="145.6" height="15" rx="2" fill="var(--c3)"/>
+            <text x="299" y="213" class="m" style="font-size:10.6px;fill:var(--ink)">45.5</text>
+            <rect x="458" y="201" width="183.4" height="15" rx="2" fill="var(--c3)"/>
+            <text x="647" y="213" class="m" style="font-size:10.6px;fill:var(--ink)">57.3</text>
+
+            <!-- 8. RL w/ SFT Loss (133x8h): ID 40.1 (128.3), OOD 46.0 (147.2) -->
+            <text x="142" y="240" text-anchor="end" style="font-size:11.2px;fill:var(--c2)">RL w/ SFT (133×8h)</text>
+            <rect x="148" y="228" width="128.3" height="15" rx="2" fill="var(--c2)" opacity="0.68"/>
+            <text x="282" y="240" class="m" style="font-size:10.5px;fill:var(--c2)">40.1</text>
+            <rect x="458" y="228" width="147.2" height="15" rx="2" fill="var(--c2)" opacity="0.68"/>
+            <text x="611" y="240" class="m" style="font-size:10.5px;fill:var(--c2)">46.0</text>
+
+            <!-- 9. SFT (24x8h): ID 44.1 (141.1), OOD 47.5 (152.0) -->
+            <text x="142" y="267" text-anchor="end" style="font-size:11.2px;fill:var(--c2)">SFT (24×8h)</text>
+            <rect x="148" y="255" width="141.1" height="15" rx="2" fill="var(--c2)" opacity="0.82"/>
+            <text x="295" y="267" class="m" style="font-size:10.5px;fill:var(--c2)">44.1</text>
+            <rect x="458" y="255" width="152.0" height="15" rx="2" fill="var(--c2)" opacity="0.82"/>
+            <text x="616" y="267" class="m" style="font-size:10.5px;fill:var(--c2)">47.5</text>
+
+            <!-- 10. SFT + RL (130x8h): ID 48.2 (154.2), OOD 44.8 (143.4) -->
+            <text x="142" y="294" text-anchor="end" style="font-size:11.2px;fill:var(--c2)">SFT + RL (130×8h)</text>
+            <rect x="148" y="282" width="154.2" height="15" rx="2" fill="var(--c2)"/>
+            <text x="308" y="294" class="m" style="font-size:10.5px;fill:var(--c2)">48.2</text>
+            <rect x="458" y="282" width="143.4" height="15" rx="2" fill="var(--bad)" opacity="0.82"/>
+            <text x="607" y="294" class="m" style="font-size:10.5px;fill:var(--bad);font-weight:600">44.8 (-12.5 vs On-RL)</text>
+
+            <!-- 11. LUFFY (77x8h): ID 50.1 (160.3), OOD 57.8 (185.0) -->
+            <text x="142" y="321" text-anchor="end" style="font-size:11.6px;font-weight:600;fill:var(--c1)">LUFFY (77×8h)</text>
+            <rect x="148" y="309" width="160.3" height="15" rx="2" fill="var(--c1)"/>
+            <text x="314" y="321" class="m" style="font-size:10.8px;fill:var(--c1);font-weight:600">50.1* (+4.6 vs On-RL)</text>
+            <rect x="458" y="309" width="185.0" height="15" rx="2" fill="var(--c1)"/>
+            <text x="649" y="321" class="m" style="font-size:10.8px;fill:var(--c1);font-weight:600">57.8* (+13.0 vs SFT+RL)</text>
+
+            <!-- 12. LUFFY† (130x8h): ID 50.4 (161.3), OOD 61.8 (197.8) -->
+            <text x="142" y="348" text-anchor="end" style="font-size:11.6px;font-weight:600;fill:var(--c1)">LUFFY† (130×8h)</text>
+            <rect x="148" y="336" width="161.3" height="15" rx="2" fill="var(--c1)"/>
+            <text x="315" y="348" class="m" style="font-size:10.8px;fill:var(--c1);font-weight:600">50.4* (+6.7 vs Oat)</text>
+            <rect x="458" y="336" width="197.8" height="15" rx="2" fill="var(--c1)"/>
+            <text x="662" y="348" class="m" style="font-size:10.8px;fill:var(--c1);font-weight:600">61.8* (+17.0)</text>
+          </svg>
+        </div>
+        <figcaption>灰蓝色（<code>--c3</code>）为纯同策略 RLVR 系列，暖褐色（<code>--c2</code>）为基于 SFT 的离策略学习基线，森林绿（<code>--c1</code>）为 LUFFY。<code>SFT+RL</code> 虽能在域内数学达到 48.2，但域外 OOD 跌至 44.8（红色标注）；LUFFY 在省去 41% GPU 小时的前提下同步刷新域内与域外表现（$*$: $p&lt;0.05$ 显著优于基线）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 1 &amp; Table 2：Qwen2.5-Math-7B 全部九项基准分项得分与训练资源消耗明细</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型（基于 Qwen2.5-Math-7B）</th>
+                  <th class="num">AIME 24</th>
+                  <th class="num">AIME 25</th>
+                  <th class="num">AMC</th>
+                  <th class="num">MATH-500</th>
+                  <th class="num">Minerva</th>
+                  <th class="num">Olympiad</th>
+                  <th class="num">ID Avg.</th>
+                  <th class="num">ARC-c</th>
+                  <th class="num">GPQA*</th>
+                  <th class="num">MMLU-Pro</th>
+                  <th class="num">OOD Avg.</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Qwen-Base</td><td class="num">11.5</td><td class="num">4.9</td><td class="num">31.3</td><td class="num">43.6</td><td class="num">7.4</td><td class="num">15.6</td><td class="num">19.0</td><td class="num">18.2</td><td class="num">11.1</td><td class="num">16.9</td><td class="num">15.4</td></tr>
+                <tr><td>Qwen-Instruct</td><td class="num">12.5</td><td class="num">10.2</td><td class="num">48.5</td><td class="num">80.4</td><td class="num">32.7</td><td class="num">41.0</td><td class="num">37.6</td><td class="num">70.3</td><td class="num">24.7</td><td class="num">34.1</td><td class="num">43.0</td></tr>
+                <tr><td>SimpleRL-Zero</td><td class="num">27.0</td><td class="num">6.8</td><td class="num">54.9</td><td class="num">76.0</td><td class="num">25.0</td><td class="num">34.7</td><td class="num">37.4</td><td class="num">30.2</td><td class="num">23.2</td><td class="num">34.5</td><td class="num">29.3</td></tr>
+                <tr><td>OpenReasoner-Zero</td><td class="num">16.5</td><td class="num">15.0</td><td class="num">52.1</td><td class="num">82.4</td><td class="num">33.1</td><td class="num">47.1</td><td class="num">41.0</td><td class="num">66.2</td><td class="num">29.8</td><td class="num"><strong>58.7</strong></td><td class="num">51.6</td></tr>
+                <tr><td>PRIME-Zero</td><td class="num">17.0</td><td class="num">12.8</td><td class="num">54.0</td><td class="num">81.4</td><td class="num">39.0</td><td class="num">40.3</td><td class="num">40.7</td><td class="num">73.3</td><td class="num">18.2</td><td class="num">32.7</td><td class="num">41.4</td></tr>
+                <tr><td>Oat-Zero (Dr.GRPO)</td><td class="num"><strong>33.4</strong></td><td class="num">11.9</td><td class="num">61.2</td><td class="num">78.0</td><td class="num">34.6</td><td class="num">43.4</td><td class="num">43.7</td><td class="num">70.1</td><td class="num">23.7</td><td class="num">41.7</td><td class="num">45.2</td></tr>
+                <tr><td>On-Policy RL（本文同设复现）</td><td class="num">25.1</td><td class="num">15.3</td><td class="num">62.0</td><td class="num">84.4</td><td class="num">39.3</td><td class="num">46.8</td><td class="num">45.5</td><td class="num"><strong>82.3</strong></td><td class="num"><u>40.4</u></td><td class="num">49.3</td><td class="num">57.3</td></tr>
+                <tr><td>SFT</td><td class="num">22.2</td><td class="num">22.3</td><td class="num">52.8</td><td class="num">82.6</td><td class="num"><u>40.8</u></td><td class="num">43.7</td><td class="num">44.1</td><td class="num">75.2</td><td class="num">24.7</td><td class="num">42.7</td><td class="num">47.5</td></tr>
+                <tr><td>RL w/ SFT Loss</td><td class="num">19.5</td><td class="num">16.4</td><td class="num">49.7</td><td class="num">80.4</td><td class="num">34.9</td><td class="num">39.4</td><td class="num">40.1</td><td class="num">71.2</td><td class="num">23.7</td><td class="num">43.2</td><td class="num">46.0</td></tr>
+                <tr><td>SFT + RL</td><td class="num">25.8</td><td class="num"><strong>23.1</strong></td><td class="num">62.7</td><td class="num"><u>87.2</u></td><td class="num">39.7</td><td class="num">50.4</td><td class="num">48.2</td><td class="num">72.4</td><td class="num">24.2</td><td class="num">37.7</td><td class="num">44.8</td></tr>
+                <tr><td><strong>LUFFY（500 步）</strong></td><td class="num">29.4</td><td class="num"><strong>23.1</strong></td><td class="num"><u>65.6</u></td><td class="num"><strong>87.6</strong></td><td class="num">37.5</td><td class="num"><strong>57.2</strong></td><td class="num"><u>50.1*</u></td><td class="num">80.5</td><td class="num">39.9</td><td class="num">53.0</td><td class="num"><u>57.8*</u></td></tr>
+                <tr><td><strong>LUFFY†（860 步）</strong></td><td class="num"><u>30.7</u></td><td class="num"><u>22.5</u></td><td class="num"><strong>66.2</strong></td><td class="num">86.8</td><td class="num"><strong>41.2</strong></td><td class="num"><u>55.3</u></td><td class="num"><strong>50.4*</strong></td><td class="num"><u>81.8</u></td><td class="num"><strong>49.0</strong></td><td class="num"><u>54.7</u></td><td class="num"><strong>61.8*</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>离策略训练方案（Table 2）</th><th class="num">GPU Hours（A100）</th><th class="num">训练步数 / 轮数</th><th class="num">轨迹消耗量（On-Policy / Off-Policy）</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>LUFFY</strong></td><td class="num">77 × 8（616 GPUh）</td><td class="num">500 steps</td><td class="num">64K × 7 / 64K</td></tr>
+                <tr><td><strong>LUFFY†</strong></td><td class="num">130 × 8（1,040 GPUh）</td><td class="num">860 steps</td><td class="num">110K × 7 / 110K</td></tr>
+                <tr><td>SFT</td><td class="num">24 × 8（192 GPUh）</td><td class="num">3 epochs</td><td class="num">0 / 64K（注：45k 样本 × 3 轮 = 135k）</td></tr>
+                <tr><td>RL w/ SFT Loss</td><td class="num">133 × 8（1,064 GPUh）</td><td class="num">500 steps</td><td class="num">64K × 7 / 64K</td></tr>
+                <tr><td>SFT + RL</td><td class="num">130 × 8（1,040 GPUh）</td><td class="num">3 epochs + 500 steps</td><td class="num">64K × 8 / 135K</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>多模型泛化（1.5B / Instruct / LLaMA-3.1-8B）与组件正交消融</h3>
+      <p>为检验方法对不同参数规模、指令微调起点及异构分词器基座的普适性，作者在另外三个模型上复现了完整对比（下图 5 左及折叠表 3）：</p>
+      <ul>
+        <li><strong>小尺寸模型 <code>Qwen2.5-Math-1.5B</code></strong>：LUFFY 将六基准均分从 Base 的 16.0 提升至 <strong>38.0</strong>，大幅超越同策略 RL（30.0，<strong>+8.0 分</strong>）、SFT（31.9，<strong>+6.1 分</strong>）以及官方 <code>Qwen2.5-Math-1.5B-Instruct</code>（35.7）。</li>
+        <li><strong>通用指令模型 <code>Qwen2.5-Instruct-7B</code></strong>：直接对指令微调模型做 SFT 会使其数学均分从 34.4 倒退至 29.0，纯同策略 RL 仅微增至 35.2；LUFFY 则稳步提升至 <strong>40.7</strong>（较同策略 RL <strong>+5.5 分</strong>）。</li>
+        <li><strong>弱数学基座 <code>LLaMA-3.1-8B</code></strong>：在 R1 解答不超过 2k tokens 的 Easy 训练集（7.3k 题）上，LUFFY 取得 <strong>13.2</strong> 均分，同样显著优于 SFT（5.9）与同策略 RL（9.6，<strong>+3.6 分</strong>）。</li>
+      </ul>
+      <p>组件正交消融（下图 5 右及折叠表 4）清晰印证了前文机理分析：单纯混入专家轨迹（<code>Mixed-Policy RL</code> 44.4）因早期熵坍缩甚至略逊于纯同策略 RL（45.5）；加上策略塑形后跃升 <strong>+3.4 分</strong>至 47.8，再移除同策略裁剪又增 <strong>+2.3 分</strong>至 50.1。反之，在<strong>没有离策略轨迹</strong>的纯同策略 RL 上强加策略塑形或去掉裁剪，均分反而跌至 42.0 与 44.9——两项机制是专为消化外部离策略分布偏移而生的配套设计。</p>
+
+      <!-- Proportional SVG Chart 2: Multi-Backbone (Table 3) & Ablation (Table 4) -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 5（按原文 Table 3 &amp; Table 4 精确比例重绘）：跨基座泛化与组件正交消融实验</b>
+          <span>六项竞赛数学基准均分（%）</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 296" style="min-width:590px" aria-label="多基座对比与消融实验比例图">
+            <!-- Left Panel: Multi-Backbone (0..45%, x0=146, 4.2px per %) -->
+            <text x="12" y="20" class="t" style="font-size:12.5px">（a）三种不同类型基座的六基准均分（Table 3）</text>
+            <line x1="146" y1="34" x2="146" y2="268" stroke="var(--line-2)"/>
+            <line x1="230" y1="34" x2="230" y2="268" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="314" y1="34" x2="314" y2="268" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="146" y="283" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="230" y="283" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">20</text>
+            <text x="314" y="283" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">40</text>
+
+            <!-- Group 1: Qwen2.5-Math-1.5B (Instruct 35.7, SFT 31.9, On-RL 30.0, LUFFY 38.0) -->
+            <text x="12" y="47" style="font-size:11.5px;font-weight:600;fill:var(--ink)">Qwen2.5-Math-1.5B</text>
+            <text x="140" y="62" text-anchor="end" style="font-size:10.8px;fill:var(--muted)">官方 Instruct</text>
+            <rect x="146" y="52" width="149.9" height="12" rx="2" fill="var(--line-2)"/>
+            <text x="301" y="62" class="m" style="font-size:10.2px;fill:var(--muted)">35.7</text>
+
+            <text x="140" y="78" text-anchor="end" style="font-size:10.8px;fill:var(--c2)">SFT</text>
+            <rect x="146" y="68" width="134.0" height="12" rx="2" fill="var(--c2)" opacity="0.8"/>
+            <text x="285" y="78" class="m" style="font-size:10.2px;fill:var(--c2)">31.9</text>
+
+            <text x="140" y="94" text-anchor="end" style="font-size:10.8px;fill:var(--c3)">On-Policy RL</text>
+            <rect x="146" y="84" width="126.0" height="12" rx="2" fill="var(--c3)"/>
+            <text x="277" y="94" class="m" style="font-size:10.2px;fill:var(--ink-2)">30.0</text>
+
+            <text x="140" y="110" text-anchor="end" style="font-size:11px;font-weight:600;fill:var(--c1)">LUFFY</text>
+            <rect x="146" y="100" width="159.6" height="12" rx="2" fill="var(--c1)"/>
+            <text x="311" y="110" class="m" style="font-size:10.4px;font-weight:600;fill:var(--c1)">38.0 (+8.0)</text>
+
+            <!-- Group 2: Qwen2.5-Instruct-7B (34.4, 29.0, 35.2, 40.7) -->
+            <text x="12" y="133" style="font-size:11.5px;font-weight:600;fill:var(--ink)">Qwen2.5-Instruct-7B</text>
+            <text x="140" y="148" text-anchor="end" style="font-size:10.8px;fill:var(--muted)">基座 Instruct</text>
+            <rect x="146" y="138" width="144.5" height="12" rx="2" fill="var(--line-2)"/>
+            <text x="296" y="148" class="m" style="font-size:10.2px;fill:var(--muted)">34.4</text>
+
+            <text x="140" y="164" text-anchor="end" style="font-size:10.8px;fill:var(--c2)">SFT</text>
+            <rect x="146" y="154" width="121.8" height="12" rx="2" fill="var(--c2)" opacity="0.8"/>
+            <text x="273" y="164" class="m" style="font-size:10.2px;fill:var(--c2)">29.0</text>
+
+            <text x="140" y="180" text-anchor="end" style="font-size:10.8px;fill:var(--c3)">On-Policy RL</text>
+            <rect x="146" y="170" width="147.8" height="12" rx="2" fill="var(--c3)"/>
+            <text x="299" y="180" class="m" style="font-size:10.2px;fill:var(--ink-2)">35.2</text>
+
+            <text x="140" y="196" text-anchor="end" style="font-size:11px;font-weight:600;fill:var(--c1)">LUFFY</text>
+            <rect x="146" y="186" width="170.9" height="12" rx="2" fill="var(--c1)"/>
+            <text x="322" y="196" class="m" style="font-size:10.4px;font-weight:600;fill:var(--c1)">40.7 (+5.5)</text>
+
+            <!-- Group 3: LLaMA-3.1-8B (17.1, 5.9, 9.6, 13.2) -->
+            <text x="12" y="219" style="font-size:11.5px;font-weight:600;fill:var(--ink)">LLaMA-3.1-8B (Easy 集)</text>
+            <text x="140" y="232" text-anchor="end" style="font-size:10.8px;fill:var(--muted)">官方 Instruct</text>
+            <rect x="146" y="222" width="71.8" height="11" rx="2" fill="var(--line-2)"/>
+            <text x="223" y="232" class="m" style="font-size:10.2px;fill:var(--muted)">17.1</text>
+
+            <text x="140" y="246" text-anchor="end" style="font-size:10.8px;fill:var(--c2)">SFT</text>
+            <rect x="146" y="236" width="24.8" height="11" rx="2" fill="var(--c2)" opacity="0.8"/>
+            <text x="176" y="246" class="m" style="font-size:10.2px;fill:var(--c2)">5.9</text>
+
+            <text x="140" y="260" text-anchor="end" style="font-size:10.8px;fill:var(--c3)">On-Policy RL</text>
+            <rect x="146" y="250" width="40.3" height="11" rx="2" fill="var(--c3)"/>
+            <text x="191" y="260" class="m" style="font-size:10.2px;fill:var(--ink-2)">9.6</text>
+
+            <text x="140" y="274" text-anchor="end" style="font-size:11px;font-weight:600;fill:var(--c1)">LUFFY</text>
+            <rect x="146" y="264" width="55.4" height="11" rx="2" fill="var(--c1)"/>
+            <text x="207" y="274" class="m" style="font-size:10.4px;font-weight:600;fill:var(--c1)">13.2 (+3.6)</text>
+
+            <!-- Divider -->
+            <line x1="392" y1="14" x2="392" y2="282" stroke="var(--line)"/>
+
+            <!-- Right Panel: Orthogonal Ablation Table 4 (0..55%, x1=536, 3.3px per %) -->
+            <text x="408" y="20" class="t" style="font-size:12.5px">（b）组件正交消融（Table 4，Qwen2.5-Math-7B）</text>
+            <line x1="536" y1="34" x2="536" y2="268" stroke="var(--line-2)"/>
+            <line x1="618.5" y1="34" x2="618.5" y2="268" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="701" y1="34" x2="701" y2="268" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="536" y="283" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="618.5" y="283" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">25</text>
+            <text x="701" y="283" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50</text>
+
+            <!-- Subgroup A: With Off-Policy Guidance -->
+            <text x="408" y="52" style="font-size:11.5px;font-weight:600;fill:var(--c1)">含离策略引导（7 On + 1 Off）</text>
+
+            <text x="530" y="76" text-anchor="end" style="font-size:11px;fill:var(--ink-2)">Mixed-Policy RL</text>
+            <rect x="536" y="63" width="146.5" height="17" rx="2" fill="var(--c4)" opacity="0.72"/>
+            <text x="688" y="76" class="m" style="font-size:10.6px;fill:var(--ink-2)">44.4</text>
+
+            <text x="530" y="106" text-anchor="end" style="font-size:11px;fill:var(--ink)">+ Shaping</text>
+            <rect x="536" y="93" width="157.7" height="17" rx="2" fill="var(--c1)" opacity="0.78"/>
+            <text x="699" y="106" class="m" style="font-size:10.6px;fill:var(--c1)">47.8 (+3.4)</text>
+
+            <text x="530" y="136" text-anchor="end" style="font-size:11.2px;font-weight:600;fill:var(--c1)">+ Shaping + NoClip</text>
+            <rect x="536" y="123" width="165.3" height="17" rx="2" fill="var(--c1)"/>
+            <text x="706" y="136" class="m" style="font-size:10.8px;font-weight:600;fill:var(--c1)">50.1 (+5.7)</text>
+
+            <!-- Subgroup B: Pure On-Policy Control -->
+            <text x="408" y="176" style="font-size:11.5px;font-weight:600;fill:var(--c3)">纯同策略对照（8 On-Policy）</text>
+
+            <text x="530" y="200" text-anchor="end" style="font-size:11px;font-weight:500;fill:var(--ink)">On-Policy RL</text>
+            <rect x="536" y="187" width="150.2" height="17" rx="2" fill="var(--c3)"/>
+            <text x="691" y="200" class="m" style="font-size:10.6px;fill:var(--ink)">45.5</text>
+
+            <text x="530" y="230" text-anchor="end" style="font-size:11px;fill:var(--muted)">+ Shaping</text>
+            <rect x="536" y="217" width="138.6" height="17" rx="2" fill="var(--bad)" opacity="0.75"/>
+            <text x="680" y="230" class="m" style="font-size:10.6px;fill:var(--bad)">42.0 (-3.5)</text>
+
+            <text x="530" y="260" text-anchor="end" style="font-size:11px;fill:var(--muted)">+ NoClip</text>
+            <rect x="536" y="247" width="148.2" height="17" rx="2" fill="var(--c3)" opacity="0.6"/>
+            <text x="689" y="260" class="m" style="font-size:10.6px;fill:var(--muted)">44.9 (-0.6)</text>
+          </svg>
+        </div>
+        <figcaption>左：在三类额外基座上 LUFFY 均超越 SFT 与同策略 RL（注：<code>LLaMA-3.1-8B</code> 从 Base 训练，仍低于官方多阶段微调的 Instruct 17.1）；右：策略塑形与去裁剪在混合策略下带来 +5.7 分净增益，但在纯同策略下反而损伤性能。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 3 &amp; Table 4：跨基座六项基准完整数据表与组件消融明细</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>基座与方法（Table 3）</th><th class="num">AIME 24</th><th class="num">AIME 25</th><th class="num">AMC</th><th class="num">MATH-500</th><th class="num">Minerva</th><th class="num">Olympiad</th><th class="num">Avg.</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Qwen2.5-Math-1.5B-Base</td><td class="num">7.2</td><td class="num">3.6</td><td class="num">26.4</td><td class="num">28.0</td><td class="num">9.6</td><td class="num">21.2</td><td class="num">16.0</td></tr>
+                <tr><td>Qwen2.5-Math-1.5B-Instruct</td><td class="num">12.1</td><td class="num">8.9</td><td class="num">48.1</td><td class="num">77.4</td><td class="num">28.7</td><td class="num">39.1</td><td class="num">35.7</td></tr>
+                <tr><td>Qwen2.5-Math-1.5B + SFT</td><td class="num">11.7</td><td class="num"><strong>13.2</strong></td><td class="num">37.8</td><td class="num">70.6</td><td class="num">26.8</td><td class="num">31.3</td><td class="num">31.9</td></tr>
+                <tr><td>Qwen2.5-Math-1.5B + On-Policy RL</td><td class="num">11.8</td><td class="num">7.7</td><td class="num">40.2</td><td class="num">61.8</td><td class="num">26.8</td><td class="num">32.0</td><td class="num">30.0</td></tr>
+                <tr><td><strong>Qwen2.5-Math-1.5B + LUFFY</strong></td><td class="num"><strong>16.0</strong></td><td class="num">13.1</td><td class="num"><strong>47.1</strong></td><td class="num"><strong>80.2</strong></td><td class="num"><strong>30.5</strong></td><td class="num"><strong>41.0</strong></td><td class="num"><strong>38.0</strong></td></tr>
+                <tr><td>Qwen2.5-7B-Instruct（起点）</td><td class="num">11.7</td><td class="num">7.5</td><td class="num">43.8</td><td class="num">71.8</td><td class="num">30.9</td><td class="num">40.4</td><td class="num">34.4</td></tr>
+                <tr><td>Qwen2.5-Instruct-7B + SFT</td><td class="num">7.9</td><td class="num">9.2</td><td class="num">36.0</td><td class="num">68.6</td><td class="num">21.3</td><td class="num">31.1</td><td class="num">29.0</td></tr>
+                <tr><td>Qwen2.5-Instruct-7B + On-Policy RL</td><td class="num">14.1</td><td class="num">8.3</td><td class="num">43.5</td><td class="num">74.0</td><td class="num"><strong>33.8</strong></td><td class="num">37.6</td><td class="num">35.2</td></tr>
+                <tr><td><strong>Qwen2.5-Instruct-7B + LUFFY</strong></td><td class="num"><strong>17.7</strong></td><td class="num"><strong>14.8</strong></td><td class="num"><strong>50.9</strong></td><td class="num"><strong>82.0</strong></td><td class="num">31.3</td><td class="num"><strong>47.4</strong></td><td class="num"><strong>40.7</strong></td></tr>
+                <tr><td>LLaMA-3.1-8B-Instruct（官方参照）</td><td class="num">5.1</td><td class="num">0.4</td><td class="num">18.6</td><td class="num">44.6</td><td class="num">19.5</td><td class="num">14.1</td><td class="num">17.1</td></tr>
+                <tr><td>LLaMA-3.1-8B + SFT</td><td class="num">0.5</td><td class="num">0.1</td><td class="num">5.4</td><td class="num">20.2</td><td class="num">4.0</td><td class="num">5.3</td><td class="num">5.9</td></tr>
+                <tr><td>LLaMA-3.1-8B + On-Policy RL</td><td class="num">0.3</td><td class="num"><strong>0.5</strong></td><td class="num">9.4</td><td class="num">23.4</td><td class="num"><strong>17.6</strong></td><td class="num">6.1</td><td class="num">9.6</td></tr>
+                <tr><td><strong>LLaMA-3.1-8B + LUFFY</strong></td><td class="num"><strong>1.9</strong></td><td class="num">0.1</td><td class="num"><strong>13.5</strong></td><td class="num"><strong>39.0</strong></td><td class="num">15.1</td><td class="num"><strong>9.6</strong></td><td class="num"><strong>13.2</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>消融变体（Table 4，Qwen2.5-Math-7B）</th><th class="num">AIME 24</th><th class="num">AIME 25</th><th class="num">AMC</th><th class="num">MATH-500</th><th class="num">Minerva</th><th class="num">Olympiad</th><th class="num">Avg.</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Mixed-Policy RL</td><td class="num">19.4</td><td class="num">17.7</td><td class="num">58.9</td><td class="num">84.6</td><td class="num">35.7</td><td class="num">49.9</td><td class="num">44.4</td></tr>
+                <tr><td>&nbsp;&nbsp;+ Shaping</td><td class="num">27.4</td><td class="num">21.7</td><td class="num">61.2</td><td class="num">86.6</td><td class="num">37.1</td><td class="num">53.0</td><td class="num">47.8</td></tr>
+                <tr><td><strong>&nbsp;&nbsp;+ Shaping + NoClip (LUFFY)</strong></td><td class="num"><strong>29.4</strong></td><td class="num"><strong>23.1</strong></td><td class="num"><strong>65.6</strong></td><td class="num"><strong>87.6</strong></td><td class="num">37.5</td><td class="num"><strong>57.2</strong></td><td class="num"><strong>50.1</strong></td></tr>
+                <tr><td>On-Policy RL</td><td class="num">25.1</td><td class="num">15.3</td><td class="num">62.0</td><td class="num">84.4</td><td class="num"><strong>39.3</strong></td><td class="num">46.8</td><td class="num">45.5</td></tr>
+                <tr><td>&nbsp;&nbsp;+ Shaping</td><td class="num">21.3</td><td class="num">13.6</td><td class="num">58.0</td><td class="num">80.6</td><td class="num">36.8</td><td class="num">41.8</td><td class="num">42.0</td></tr>
+                <tr><td>&nbsp;&nbsp;+ NoClip</td><td class="num">21.5</td><td class="num">17.4</td><td class="num">61.1</td><td class="num">83.4</td><td class="num">36.8</td><td class="num">49.0</td><td class="num">44.9</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>突破弱模型能力死锁与训练动力学剖析</h3>
+      <p>为了直接检验离策略引导能否打破同策略 RL 的能力边界，作者按 DeepSeek-R1 正确解答所需的词元长度将训练题划分为两档：<strong>Easy 子集</strong>（R1 在 2k tokens 内解出，共 7.3k 题）与 <strong>Hard 子集</strong>（R1 在 4k tokens 内解出，共 25.4k 题），在弱数学基座 <code>LLaMA-3.1-8B</code> 上训练 500 步（下图 6 左，以及下方交互推演 2）。在 Easy 子集上同策略 RL 尚能正常爬升，但在 Hard 子集上由于初始采样几乎无法碰对答案，其训练奖励在 120 步内彻底归零崩溃；LUFFY 则依靠每组混入的 1 条专家正样本稳步打开突破口，将 Hard 集同策略采样奖励从 ~0.009 持续拉升至 ~0.20。</p>
+
+      <figure class="blog-figure">
+        <div class="luffy-fig-pair">
+          <div class="luffy-fig-box">
+            <img src="fig/train_rewards_llama.png" alt="LLaMA-3.1-8B 在 Easy 与 Hard 训练集上的训练奖励曲线">
+            <div class="luffy-fig-tag">（a）原文 Figure 4：LLaMA-3.1-8B 在 Easy / Hard 集的奖励</div>
+          </div>
+          <div class="luffy-fig-box">
+            <img src="fig/test_perf_with_entropy1.jpg" alt="策略塑形对验证准确率与生成熵的长期影响">
+            <div class="luffy-fig-tag">（b）原文 Figure 6：验证集准确率（实线）与熵（虚线）</div>
+          </div>
+        </div>
+        <figcaption>图 6（原文 Figure 4 &amp; Figure 6）：左：在 Hard 训练集上，<code>LLaMA-3.1-8B</code> 的同策略 RL（青色）奖励迅速坍缩至 0，而 LUFFY（红色）持续稳步增长；右：在 <code>Qwen2.5-Math-7B</code> 上，无塑形 Mixed-Policy（浅蓝）虽在前 80 步领先 On-Policy RL，但随熵跌至底部很快进入平台期，而带策略塑形的 LUFFY 在 200 步后持续拉开差距。</figcaption>
+      </figure>
+
+      <p>图 7（原文 Figure 5）进一步展示了 <code>Qwen2.5-Math-7B</code> 上<strong>“先模仿借力、再自主探索”</strong>的三阶段动力学：训练最初 20–50 步内，模型为适应外部长链推理结构，生成长度从 ~1,200 tokens 快速爬升（向 ~4,000 tokens 的离策略轨迹靠拢），训练奖励出现短暂适应性回落；随后同策略采样开始命中正确解，输出长度稳定在 <strong>2,500–3,300 tokens</strong> 区间（始终显著短于教师轨迹，并未盲目拉长），同时生成熵在第 200–330 步甚至出现阶段性回升，对应模型不断吸收低概率枢纽词元并跳出局部最优。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/train_rewards_length_box2.jpg" alt="LUFFY 与同策略 RL 的训练奖励、输出长度与生成熵对比">
+        <figcaption>图 7（原文 Figure 5）：<code>Qwen2.5-Math-7B</code> 训练动力学。左：结果训练奖励（初期经历短暂的外部引导适应期后稳定反超同策略 RL）；中：生成长度（LUFFY 吸收长链推理但稳定在 3,000 tokens 左右，远低于黄色离策略轨迹的 ~4,000 tokens）；右：生成熵（同策略 RL 在 200 步后趋近于 0，LUFFY 全程维持探索活力）。</figcaption>
+      </figure>
+
+      <!-- Interactive Visualization 2: Vector-Extracted Training Dynamics & Per-Benchmark Ablation Probe -->
+      <figure class="blog-figure viz" id="viz-luffy-dynamics">
+        <div class="viz-h">
+          <b>交互推演 2：500 步熵演化、难题集冷启动曲线与六基准消融探针</b>
+          <span>基于论文矢量曲线提取数据与 Table 4 逐项分值</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="luffy-dyn-seg" aria-label="动力学与消融视图切换">
+            <button type="button" data-v="entropy" aria-pressed="true">生成熵演化 (Fig. 2 左)</button>
+            <button type="button" data-v="hard">LLaMA 难题集冷启动 (Fig. 4 下)</button>
+            <button type="button" data-v="ablate">逐基准正交消融 (Table 4)</button>
+          </div>
+          <label id="luffy-step-wrap">训练步数 $t$
+            <input type="range" id="luffy-step" min="0" max="495" step="5" value="250">
+            <output id="luffy-step-out">Step 250</output>
+          </label>
+          <div class="seg" id="luffy-bench-seg" hidden aria-label="选择具体评测基准">
+            <button type="button" data-v="Avg" aria-pressed="true">Avg.</button>
+            <button type="button" data-v="AIME24">AIME 24</button>
+            <button type="button" data-v="AIME25">AIME 25</button>
+            <button type="button" data-v="AMC">AMC</button>
+            <button type="button" data-v="MATH500">MATH-500</button>
+            <button type="button" data-v="Minerva">Minerva</button>
+            <button type="button" data-v="Olympiad">Olympiad</button>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="luffy-dyn-svg" viewBox="0 0 720 270" aria-label="训练动力学与逐基准消融交互图"></svg>
+        </div>
+        <div class="viz-read" id="luffy-dyn-read"></div>
+        <figcaption>前两个标签页可在图上直接拖动或用滑块检视任意训练步的精确数值：观察无塑形 <code>Mixed-Policy</code> 在第 40 步前后的急速熵坍缩，以及 <code>LLaMA-3.1-8B</code> 在 Hard 集上同策略 RL 归零与 LUFFY 逆势攀升的分叉过程；第三个标签页可切换 6 个数学基准，查看 <code>+ Shaping</code> 与 <code>+ NoClip</code> 在有无离策略引导时的正负双向效应。</figcaption>
+      </figure>
+
+      <h3>战略性内化对比 SFT 僵化模仿：长度分布、测试时温度缩放与案例</h3>
+      <p>附录 D 与附录 F 从三个定量维度证明了 LUFFY 学到的是可泛化的推理结构，而非对 DeepSeek-R1 文本的表层复刻：</p>
+      <ol>
+        <li><strong>教师相似度与生成长度分布（下图 8 左）</strong>：在 1,000 条留出样本上与 DeepSeek-R1 输出计算 BLEU，<code>SFT</code> 高达 <strong>57.5</strong>（纯同策略 RL 仅 <strong>8.8</strong>），而 <code>LUFFY</code> 居中为 <strong>44.8</strong>。在六大数学基准上，<code>LUFFY</code> 平均生成长度仅 <strong>2,832 tokens</strong>，比 <code>SFT</code>（<strong>4,646 tokens</strong>）缩短 39%；尤其在答错样本上，SFT 有近 300 题陷入死循环直至撞上 8,192 tokens 截断墙，而 LUFFY 的错误样本分布平缓受控。</li>
+        <li><strong>测试时温度缩放能力（Test-Time Exploration，下图 8 右）</strong>：在 AIME 2024 + AMC 合并集上测量不同解码温度 $T \in [0.1, 1.0]$ 下的 <code>pass@8</code>。近贪心解码（$T=0.1$）时 SFT 与 LUFFY 同为 ~76.1%；但当温度升高至 $0.8\text{--}1.0$ 以鼓励多样化采样搜索时，<strong>LUFFY 的 <code>pass@8</code> 攀升至 ~80.6%</strong>，而 SFT 反而震荡下跌至 70%–74.3%——印证了“SFT 记忆单一路线、RL 保持多路径探索”的规律。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <div class="luffy-fig-pair">
+          <div class="luffy-fig-box">
+            <img src="fig/length_dist.png" alt="LUFFY 与 SFT 在正确与错误解答上的词元长度分布">
+            <div class="luffy-fig-tag">（a）原文 Figure 10：正确/错误解答长度分布</div>
+          </div>
+          <div class="luffy-fig-box">
+            <img src="fig/temp.png" alt="不同解码温度下 AIME24+AMC 的 Pass@8 准确率变化">
+            <div class="luffy-fig-tag">（b）原文 Figure 12：不同采样温度下的 Pass@8</div>
+          </div>
+        </div>
+        <figcaption>图 8（原文附录 Figure 10 &amp; Figure 12）：左：SFT 在错误解答（下）上大量堆积于 8,192 tokens 上限，而 LUFFY 推理紧凑高效（均长 2,832 vs. 4,646 tokens）；右：提高采样温度时，LUFFY 与 On-Policy RL 均能通过多路径探索提升 <code>pass@8</code>，而 SFT 在高温度下性能退化。</figcaption>
+      </figure>
+
+      <p>附录 D（原文 Figure 7）给出了一道经典组合几何题（正 2006 边形由 2003 条不相交对角线剖分为三角形，求含两条“奇边/奇对角线”的等腰三角形最大数量，标准答案 $1003$）的三方输出对照：</p>
+      <div class="luffy-case-grid">
+        <div class="luffy-case">
+          <div class="luffy-case-h">
+            <b>SFT（刚性模仿崩溃）</b>
+            <span style="color:var(--bad)">✗ 错误</span>
+          </div>
+          <div>反复重述“奇对角线”定义，陷入 <code>Wait, but in the problem statement...</code> 循环瘫痪，末尾甚至出现词元退化乱码（<code>but diagon diagon polygon...</code>）。</div>
+          <div class="luffy-case-meta">长度：&gt; 8,192 tokens（截断）</div>
+        </div>
+        <div class="luffy-case">
+          <div class="luffy-case-h">
+            <b>On-Policy RL（伪严谨臆断）</b>
+            <span style="color:var(--bad)">✗ \boxed{501}</span>
+          </div>
+          <div>套用分步编号外壳，但在关键组合计数处缺乏推导工具，直接诉诸虚假权威（称其为“组合几何著名结论”）并给出无依据的错误上界 501。</div>
+          <div class="luffy-case-meta">长度：1,002 tokens</div>
+        </div>
+        <div class="luffy-case">
+          <div class="luffy-case-h">
+            <b>LUFFY（结构分解与验算）</b>
+            <span style="color:var(--ok)">✓ \boxed{1003}</span>
+          </div>
+          <div>清晰定义奇距离顶点性质 → 拆解等腰三角形奇边与剖分约束 → 精确算出每顶点对应 1,002 个奇距离顶点 → 独立做逻辑一致性复核后导出 1,003。</div>
+          <div class="luffy-case-meta">长度：2,623 tokens</div>
+        </div>
+      </div>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>组内混入离策略轨迹的本质是“随能力自动退火的脚手架”</strong>：相比给 RL 损失硬加一个固定权重的 SFT 交叉熵项（<code>RL w/ SFT Loss</code> 仅 40.1 分），将专家轨迹放入组优势分母的核心巧妙之处在于<strong>奖励空间共享</strong>。专家轨迹只有在“学生自己答错”时才拥有显著正优势；随着学生同策略命中率升高，专家的正优势幅值 $(7-k)/8$ 与正样本占比 $1/(k+1)$ 同步衰减至零，从机制上杜绝了后期过拟合教师文本。</li>
+        <li><strong>未塑形混合 RL 的失败揭示了 Softmax 策略梯度的“中概率舒适区陷阱”</strong>：由于 $\frac{\partial \log \pi_\theta}{\partial M_\theta} = 1 - \pi_\theta$ 与重要性采样项 $\pi_\theta$ 相乘后恰好构成对称抛物线 $\pi_\theta(1-\pi_\theta)$，直接做离策略重要性采样天然排斥 $\pi_\theta \ll 0.1$ 的未知推理词元。$f(r)=r/(r+\gamma)$ 看似只是一个简单有理函数，实则是用 $f'(\pi_\theta)=\gamma/(\pi_\theta+\gamma)^2$ 抵消了低概率端的线性衰减，同时保留了 $\pi_\theta=0$ 处的有界零点，在“SFT 的全词元强推”与“线性 IS 的低概率失明”之间找到了精确的中间态。</li>
+        <li><strong>单阶段混合策略 RL 是比“SFT 蒸馏 → RL 微调”更干净的知识迁移路径</strong>：主流推理蒸馏往往先用 SFT 注入长 CoT 格式再接 RL，但实验表明 SFT 阶段写入的冗长句式惯性不仅拖慢后续 RL 采样吞吐（多耗费 69% 算力），还会永久损伤域外泛化（<code>SFT+RL</code> OOD 仅 44.8 vs. <code>LUFFY†</code> 61.8）。在基座原始先验上直接用结果奖励过滤和吸收离策略信号，能最大限度保留模型的通用表征流形。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>论文自述局限（Appendix A）</strong>：</p>
+      <ul>
+        <li>仅聚焦于拥有标准答案与规则验证器（<code>Math-Verify</code>）的数学推理任务，尚未推广到缺乏客观可验证奖励的开放式生成或通用指令遵循场景（作者亦提及纯推理扩展可能削弱指令遵循，需引入更综合的奖励信号）。</li>
+        <li>受限于计算资源，实验仅覆盖 1.5B–8B 规模基座，尚未在 32B/70B 等更大参数量级上检验离策略引导的缩放效应。</li>
+        <li>每道题仅静态混入 1 条来自单一教师（DeepSeek-R1）的离线轨迹，尚未探索多条离策略轨迹或多教师异构推理风格的联合引导。</li>
+      </ul>
+
+      <p><strong>独立审视与方法疑点</strong>：</p>
+      <ul>
+        <li><span class="interp">解读</span><strong>$\pi_\phi \equiv 1$ 近似与收敛定理（Theorem 1）之间的理论断层</strong>：定理 1 证明 $\mathcal{O}(1/\sqrt{K})$ 收敛率时，明确假设重要性权重通过裁剪满足严格正上下界 $w = \pi_\theta/\pi_\phi \in [\underline{w}, \overline{w}]$（$\underline{w}&gt;0$）且随机梯度是目标的无偏估计；但实际运行的 LUFFY 同时做了三件事——令行为分布 $\pi_\phi \equiv 1$、移除裁剪、以及施加非线性变换 $f(r)$（主动引入有偏梯度重加权）。尤其 $\pi_\phi \equiv 1$ 抹平了教师模型自身在不同位置上的置信度差异：教师在某步偶然采出的低概率口癖词与高置信度逻辑词被一视同仁地放大。此外，附录 B.1 证明末尾式 (21) 中常数 $c$ 分子误写为 $J(\boldsymbol{\theta}^0)-J(\boldsymbol{\theta}^*)$（与定理 1 正文符号相反）。因此附录理论更宜视为标准有界重要性采样 SGD 的参考性质，而非对实际无裁剪塑形算法的严格收敛刻画。</li>
+        <li><span class="interp">解读</span><strong>对“每题预先配有一条已验证正确教师轨迹”的强 Oracle 依赖</strong>：LUFFY 的 45k 训练集预先筛除了 DeepSeek-R1 答错或超长的题目，意味着训练期每道题都保底拥有一条 $R(\tau_{\text{off}})=1$ 的黄金推理链。在教师模型本身准确率不高的新兴科学领域、复杂代码工程或多步工具交互任务中，这一前提难以满足；若混入未验证、次优甚至触发验证器伪阳性的离策略轨迹，策略塑形放大低概率词元的机制是否反而会加速污染策略，原文未披露。</li>
+        <li><span class="interp">解读</span><strong>弱基座 <code>LLaMA-3.1-8B</code> 的评测妥协与未披露的 Hard 集测试分</strong>：尽管图 6（左）展示了 LUFFY 在 Hard 子集（25.4k 题）上使 <code>LLaMA-3.1-8B</code> 避免奖励归零，但附录 C.1 说明 Table 3 中汇报的 <code>LLaMA-3.1-8B</code> 基准测试结果实际仅在 <strong>Easy 子集（7.3k 题）</strong>上训练，且因基座无法遵循 <code>&lt;think&gt;</code> 系统提示词而改用了简化版 <code>Let's think step by step.</code>。其最终数学均分（13.2）虽高于同设置 SFT（5.9）和同策略 RL（9.6），仍低于官方 <code>LLaMA-3.1-8B-Instruct</code>（17.1），且 Hard 子集训练后的最终基准测试得分原文未披露。</li>
+        <li><span class="interp">解读</span><strong>塑形超参数 $\gamma$ 的窄窗口敏感性与正文一处算术笔误</strong>：图 3（右）显示 $\gamma$ 从 $0.10$ 仅变动到 $0.05$ 或 $0.30$，六基准均分便从 $50.1$ 跌至 $47.6\text{--}47.7$（损失约一半的相对同策略 RL 增益），说明在异构任务或不同词表熵分布下迁移时，$\gamma$ 可能需要精细重调。另外，正文第 5.1 节文字称标准 LUFFY 在 OOD 任务上领先 <code>SFT+RL</code> 达 <code>+16.1</code> 分，核对 Table 1 实测列（<code>57.8</code> vs. <code>44.8</code>）实际差值为 <strong>+13.0 分</strong>（同算力 <code>LUFFY†</code> 为 $61.8 - 44.8 = +17.0$ 分），引用时应以 Table 1 原始数据为准。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <p><strong>RLVR（Reinforcement Learning with Verifiable Rewards）</strong>：基于规则或程序自动核验最终答案正误并给予二值/离散奖励的强化学习范式，无需训练神经网络奖励模型，大幅降低了奖励黑客（Reward Hacking）风险。</p>
+          <p><strong>Mixed-Policy GRPO（混合策略组相对策略优化）</strong>：在每道题的采样组中同时放入 $N_{\text{on}}$ 条当前模型自采样轨迹与 $N_{\text{off}}$ 条外部强策略离策略轨迹，合并计算组内中心化相对优势并分别结合重要性采样更新策略。</p>
+          <p><strong>Policy Shaping（正则化重要性采样策略塑形）</strong>：用非线性凹函数 $f(r)=r/(r+\gamma)$ 替换离策略目标中的原始重要性比率 $r$，通过导数因子 $f'(r)=\gamma/(r+\gamma)^2$ 放大模型当前概率较低但关键的专家推理词元梯度，防止早期熵坍缩。</p>
+          <p><strong>Dr.GRPO</strong>：Liu 等人（Oat-Zero, 2025）提出的无偏 GRPO 变体，移除了词元级序列长度归一化（避免模型故意拉长错误回答稀释负梯度）与组内标准差归一化（避免极易/极难题上微小波动被过度放大），本文所有 RL 实验均采用该基础实现。</p>
+          <p><strong>Pivotal Tokens（枢纽词元）</strong>：长链推理中决定解题方向转折的关键少数词元（如引入辅助变量、自我纠错反思词），在弱学生基座下的先验概率通常很低，是纯同策略采样与未塑形重要性采样最难捕捉的信号。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  /* =========================================================================
+     Interactive 1: Policy Shaping f(r)=r/(r+gamma) & 7+1 Mixed-Group Explorer
+     ========================================================================= */
+  const shapeSvg = document.getElementById('luffy-shape-svg');
+  const groupSvg = document.getElementById('luffy-group-svg');
+  const shapeRead = document.getElementById('luffy-shape-read');
+  const gammaInp = document.getElementById('luffy-gamma');
+  const probInp = document.getElementById('luffy-prob');
+  const kInp = document.getElementById('luffy-k');
+  const gammaOut = document.getElementById('luffy-gamma-out');
+  const probOut = document.getElementById('luffy-prob-out');
+  const kOut = document.getElementById('luffy-k-out');
+
+  let curveMode = 'grad'; // 'grad' | 'func'
+  let syncingPreset = false;
+
+  // Numerical integration of Var[f(x)] under p(x)=exp(-x), x>0 (Appendix B.2 Eq. 28)
+  // Using Gauss-Laguerre / transformed midpoint quadrature x = -ln(u), u in (0, 1]
+  function exactExpPriorVariance(g) {
+    const M = 80;
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < M; i++) {
+      const u = (i + 0.5) / M;
+      const x = -Math.log(u);
+      const fx = x / (x + g);
+      s1 += fx;
+      s2 += fx * fx;
+    }
+    const mean = s1 / M;
+    const mean2 = s2 / M;
+    return Math.max(0, mean2 - mean * mean);
+  }
+
+  // Empirical Qwen2.5-Math-7B 6-benchmark average from Figure 9 (gamma study)
+  function empiricalGammaHint(g) {
+    const pts = [
+      [0.05, 47.6],
+      [0.10, 50.1],
+      [0.20, 48.8],
+      [0.30, 47.7],
+      [0.50, 47.1]
+    ];
+    for (const [pg, acc] of pts) {
+      if (Math.abs(g - pg) < 0.006) return `${acc.toFixed(1)}% (Fig.9 实测)`;
+    }
+    return '未单测（最优 γ=0.10 → 50.1%）';
+  }
+
+  const wIS = (p) => p * (1 - p);
+  const wLuffy = (p, g) => (g / ((p + g) * (p + g))) * p * (1 - p);
+  const fLuffy = (p, g) => p / (p + g);
+
+  function renderShapingViz() {
+    const g = parseFloat(gammaInp.value);
+    const p = parseFloat(probInp.value);
+    const k = parseInt(kInp.value, 10);
+
+    gammaOut.textContent = g.toFixed(2);
+    probOut.textContent = p.toFixed(3);
+    kOut.textContent = `${k} / 7`;
+
+    // ---- Left SVG: W(pi) or f(pi) ----
+    shapeSvg.innerHTML = '';
+    const L = 44, R = 364, T = 28, B = 238;
+    const W = R - L, H = B - T;
+    const pPeak = g / (1 + 2 * g);
+    const wPeak = 1 / (4 * (1 + g));
+    const pCross = Math.max(0, Math.sqrt(g) - g);
+    const yMax = curveMode === 'grad' ? Math.max(0.28, Math.ceil((wPeak + 0.02) * 20) / 20) : 1.0;
+
+    const X = (v) => L + v * W;
+    const Y = (v) => B - (Math.min(yMax, Math.max(0, v)) / yMax) * H;
+
+    // Title
+    shapeSvg.appendChild(el('text', { x: 12, y: 17, class: 't', style: 'font-size:12px' },
+      curveMode === 'grad' ? '（a）专家词元 Logit 梯度权重 W(πθ)' : '（a）离策略损失塑形函数 f(πθ)'));
+
+    // Low-prob amplification shaded zone
+    if (pCross > 0.005) {
+      const xCross = X(Math.min(1, pCross));
+      shapeSvg.appendChild(el('rect', {
+        x: L, y: T, width: xCross - L, height: H,
+        fill: 'var(--c1s)', opacity: '0.75'
+      }));
+      if (xCross - L > 46) {
+        shapeSvg.appendChild(el('text', {
+          x: L + 5, y: T + 13,
+          style: 'font-size:9.8px;fill:var(--c1);font-weight:500'
+        }, `低概率放大区 (<${pCross.toFixed(2)})`));
+      }
+    }
+
+    // Grid lines
+    const yTicks = curveMode === 'grad' ? [0, yMax / 2, yMax] : [0, 0.5, 1.0];
+    yTicks.forEach((yv) => {
+      const yy = Y(yv);
+      shapeSvg.appendChild(el('line', {
+        x1: L, y1: yy, x2: R, y2: yy,
+        stroke: yv === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': yv === 0 ? 'none' : '3 3'
+      }));
+      shapeSvg.appendChild(el('text', {
+        x: L - 6, y: yy + 3.5, 'text-anchor': 'end', class: 'm',
+        style: 'font-size:9.8px;fill:var(--muted)'
+      }, yv.toFixed(2)));
+    });
+
+    [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach((xv) => {
+      const xx = X(xv);
+      if (xv === 0) {
+        shapeSvg.appendChild(el('line', { x1: xx, y1: T, x2: xx, y2: B, stroke: 'var(--line-2)' }));
+      }
+      shapeSvg.appendChild(el('text', {
+        x: xx, y: B + 14, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:9.8px;fill:var(--muted)'
+      }, xv.toFixed(1)));
+    });
+    shapeSvg.appendChild(el('text', {
+      x: (L + R) / 2, y: B + 30, 'text-anchor': 'middle',
+      style: 'font-size:10.8px;fill:var(--muted)'
+    }, '学生当前对该专家词元的预测概率 πθ'));
+
+    // Build polyline paths
+    const N = 160;
+    const buildPath = (fn) => {
+      let d = '';
+      for (let i = 0; i <= N; i++) {
+        const px = i / N;
+        const py = fn(px);
+        d += (i === 0 ? 'M' : 'L') + X(px).toFixed(1) + ',' + Y(py).toFixed(1);
+      }
+      return d;
+    };
+
+    if (curveMode === 'grad') {
+      // SFT scaled shape reference: 0.25*(1-p)
+      shapeSvg.appendChild(el('path', {
+        d: buildPath((px) => 0.25 * (1 - px)),
+        fill: 'none', stroke: 'var(--c6)', 'stroke-width': '1.4', 'stroke-dasharray': '2 3'
+      }));
+      // Unshaped IS: p*(1-p)
+      shapeSvg.appendChild(el('path', {
+        d: buildPath((px) => wIS(px)),
+        fill: 'none', stroke: 'var(--c3)', 'stroke-width': '1.7', 'stroke-dasharray': '5 3'
+      }));
+      // LUFFY: wLuffy(p, g)
+      shapeSvg.appendChild(el('path', {
+        d: buildPath((px) => wLuffy(px, g)),
+        fill: 'none', stroke: 'var(--c1)', 'stroke-width': '2.4'
+      }));
+
+      // Peak marker
+      shapeSvg.appendChild(el('circle', {
+        cx: X(pPeak), cy: Y(wPeak), r: '3.2',
+        fill: 'var(--bg)', stroke: 'var(--c1)', 'stroke-width': '1.6'
+      }));
+    } else {
+      // Unshaped linear f(p)=p
+      shapeSvg.appendChild(el('path', {
+        d: buildPath((px) => px),
+        fill: 'none', stroke: 'var(--c3)', 'stroke-width': '1.7', 'stroke-dasharray': '5 3'
+      }));
+      // LUFFY f(p)=p/(p+g)
+      shapeSvg.appendChild(el('path', {
+        d: buildPath((px) => fLuffy(px, g)),
+        fill: 'none', stroke: 'var(--c1)', 'stroke-width': '2.4'
+      }));
+    }
+
+    // Current pi_theta vertical cursor & active points
+    const curX = X(p);
+    const curYMain = Y(curveMode === 'grad' ? wLuffy(p, g) : fLuffy(p, g));
+    const curYRef = Y(curveMode === 'grad' ? wIS(p) : p);
+
+    shapeSvg.appendChild(el('line', {
+      x1: curX, y1: T, x2: curX, y2: B,
+      stroke: 'var(--c2)', 'stroke-width': '1.2', 'stroke-dasharray': '3 2'
+    }));
+    shapeSvg.appendChild(el('circle', { cx: curX, cy: curYRef, r: '3.6', fill: 'var(--c3)' }));
+    shapeSvg.appendChild(el('circle', { cx: curX, cy: curYMain, r: '4.5', fill: 'var(--c1)' }));
+
+    // Legend inside top-right
+    const legX = 186;
+    shapeSvg.appendChild(el('line', { x1: legX, y1: 38, x2: legX + 14, y2: 38, stroke: 'var(--c1)', 'stroke-width': '2.4' }));
+    shapeSvg.appendChild(el('text', { x: legX + 18, y: 41.5, style: 'font-size:10px;fill:var(--ink)' }, 'LUFFY 塑形'));
+    shapeSvg.appendChild(el('line', { x1: legX + 86, y1: 38, x2: legX + 100, y2: 38, stroke: 'var(--c3)', 'stroke-width': '1.7', 'stroke-dasharray': '4 2' }));
+    shapeSvg.appendChild(el('text', { x: legX + 104, y: 41.5, style: 'font-size:10px;fill:var(--muted)' }, '未塑形 IS'));
+    if (curveMode === 'grad') {
+      shapeSvg.appendChild(el('line', { x1: legX, y1: 52, x2: legX + 14, y2: 52, stroke: 'var(--c6)', 'stroke-width': '1.4', 'stroke-dasharray': '2 2' }));
+      shapeSvg.appendChild(el('text', { x: legX + 18, y: 55.5, style: 'font-size:9.8px;fill:var(--muted)' }, 'SFT 形状 0.25(1−π)'));
+    }
+
+    // ---- Right SVG: 7+1 Mixed-Group Advantage & Effective Expert Drive ----
+    groupSvg.innerHTML = '';
+    groupSvg.appendChild(el('text', { x: 12, y: 17, class: 't', style: 'font-size:12px' },
+      '（b）组内中心化优势 (Dr.GRPO) 与模仿/探索配比'));
+
+    // Pure On-Policy GRPO (8 student, k correct out of 8) vs LUFFY (7 student, k correct + 1 expert correct)
+    const meanOn = k / 8;
+    const meanMix = (k + 1) / 8;
+
+    // Draw two rows of 8 rollout bars: Row 1 = Pure GRPO (8 student), Row 2 = LUFFY (7 student + 1 expert)
+    const drawGroupRow = (yMid, label, sub, isMixed) => {
+      groupSvg.appendChild(el('text', { x: 12, y: yMid - 14, style: 'font-size:11px;font-weight:600;fill:var(--ink)' }, label));
+      groupSvg.appendChild(el('text', { x: 12, y: yMid + 1, style: 'font-size:9.8px;fill:var(--muted)' }, sub));
+
+      const xStart = 108, slotW = 32, maxBarH = 32;
+      groupSvg.appendChild(el('line', {
+        x1: xStart - 4, y1: yMid, x2: xStart + 8 * slotW, y2: yMid,
+        stroke: 'var(--line-2)', 'stroke-width': '1'
+      }));
+
+      for (let i = 0; i < 8; i++) {
+        const isExpert = isMixed && i === 7;
+        const ok = isExpert ? true : (i < k);
+        const r = ok ? 1 : 0;
+        const adv = r - (isMixed ? meanMix : meanOn); // in [-1, 1]
+        const bh = Math.abs(adv) * maxBarH;
+        const bx = xStart + i * slotW + 4;
+        const bw = 22;
+        const by = adv >= 0 ? yMid - bh : yMid;
+        const col = isExpert ? 'var(--c5)' : (adv > 0 ? 'var(--c1)' : (adv < 0 ? 'var(--c3)' : 'var(--line-2)'));
+
+        if (bh < 1) {
+          groupSvg.appendChild(el('rect', { x: bx, y: yMid - 1, width: bw, height: 2, fill: 'var(--line-2)' }));
+        } else {
+          groupSvg.appendChild(el('rect', {
+            x: bx, y: by, width: bw, height: bh, rx: '2',
+            fill: col, opacity: adv < 0 ? '0.55' : '0.95'
+          }));
+        }
+
+        // Value label
+        const valTxt = Math.abs(adv) < 1e-6 ? '0' : (adv > 0 ? '+' : '−') + Math.abs(adv).toFixed(2);
+        groupSvg.appendChild(el('text', {
+          x: bx + bw / 2,
+          y: adv >= 0 ? Math.max(yMid - bh - 4, yMid - maxBarH - 3) : yMid + bh + 10,
+          'text-anchor': 'middle', class: 'm',
+          style: `font-size:8.6px;fill:${isExpert ? 'var(--c5)' : 'var(--muted)'};font-weight:${isExpert ? '600' : '400'}`
+        }, valTxt));
+
+        // Tag icon at bottom of row
+        groupSvg.appendChild(el('text', {
+          x: bx + bw / 2, y: yMid + maxBarH + 13,
+          'text-anchor': 'middle', class: 'm',
+          style: `font-size:9px;fill:${isExpert ? 'var(--c5)' : (ok ? 'var(--c1)' : 'var(--muted)')};font-weight:${isExpert ? '600' : '400'}`
+        }, isExpert ? '专家' : (ok ? '✓' : '✗')));
+      }
+    };
+
+    drawGroupRow(68, '纯同策略 GRPO', `8 条自采样 (${k}/8 对)`, false);
+    drawGroupRow(152, 'LUFFY 混合组', `7 自采样 + 1 专家`, true);
+
+    // Bottom meter: Share of positive signal & Effective expert token push W(pi)*A_off
+    const advOff = 1 - meanMix; // (7 - k) / 8
+    const effLuffy = wLuffy(p, g) * advOff;
+    const effIS = wIS(p) * advOff;
+
+    const barX = 12, barY = 216, barW = 352, barH = 15;
+    groupSvg.appendChild(el('text', { x: 12, y: 209, style: 'font-size:10.5px;font-weight:600;fill:var(--ink)' },
+      k === 7 ? '正优势信号分配：全组 8/8 均正确，优势归零（专家自动退场）'
+        : `正优势信号构成：专家模仿 1/${k + 1} (${(100 / (k + 1)).toFixed(0)}%)  vs  学生自主探索 ${k}/${k + 1} (${(100 * k / (k + 1)).toFixed(0)}%)`));
+
+    if (k === 7) {
+      groupSvg.appendChild(el('rect', { x: barX, y: barY, width: barW, height: barH, rx: '3', fill: 'var(--surface-2)', stroke: 'var(--line)' }));
+      groupSvg.appendChild(el('text', { x: barX + barW / 2, y: barY + 11, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.8px;fill:var(--muted)' },
+        'R_i − mean = 0（无梯度拉扯，保留学生自有解法）'));
+    } else {
+      const expFrac = 1 / (k + 1);
+      const expW = barW * expFrac;
+      const stuW = barW - expW;
+      groupSvg.appendChild(el('rect', { x: barX, y: barY, width: expW, height: barH, rx: '2', fill: 'var(--c5)' }));
+      if (stuW > 0.5) {
+        groupSvg.appendChild(el('rect', { x: barX + expW, y: barY, width: stuW, height: barH, rx: '2', fill: 'var(--c1)' }));
+      }
+    }
+
+    // Effective per-token logit push comparison box
+    const maxPush = 0.25; // reference scale
+    const wPushL = Math.min(220, (effLuffy / maxPush) * 220);
+    const wPush0 = Math.min(220, (effIS / maxPush) * 220);
+    groupSvg.appendChild(el('text', { x: 12, y: 250, style: 'font-size:10.2px;fill:var(--ink-2)' }, '专家词元有效推力 W·A：'));
+    groupSvg.appendChild(el('text', { x: 128, y: 249, class: 'm', style: 'font-size:9.6px;fill:var(--c1)' }, 'LUFFY'));
+    groupSvg.appendChild(el('rect', { x: 168, y: 240, width: Math.max(1.5, wPushL), height: 9, rx: '2', fill: 'var(--c1)' }));
+    groupSvg.appendChild(el('text', { x: 173 + wPushL, y: 248.5, class: 'm', style: 'font-size:9.8px;fill:var(--c1);font-weight:600' }, effLuffy.toFixed(4)));
+
+    groupSvg.appendChild(el('text', { x: 128, y: 264, class: 'm', style: 'font-size:9.6px;fill:var(--muted)' }, '无塑形'));
+    groupSvg.appendChild(el('rect', { x: 168, y: 255, width: Math.max(1.5, wPush0), height: 9, rx: '2', fill: 'var(--c3)' }));
+    groupSvg.appendChild(el('text', { x: 173 + wPush0, y: 263.5, class: 'm', style: 'font-size:9.8px;fill:var(--muted)' }, effIS.toFixed(4)));
+
+    // Bottom readout strip
+    const amp = g / ((p + g) * (p + g));
+    const varFx = exactExpPriorVariance(g);
+    shapeRead.innerHTML =
+      `<span>梯度放大倍数 f'(πθ)：<b>${amp.toFixed(2)}×</b></span>` +
+      `<span>权重峰值位置 p*：<b>${pPeak.toFixed(3)}</b></span>` +
+      `<span>专家组优势 R−R̄：<b>+${advOff.toFixed(3)}</b></span>` +
+      `<span>指数先验权重方差 Var[f(x)]：<b>${varFx.toFixed(3)}</b> (原始 IS = 1.000)</span>` +
+      `<span>Qwen-7B 精度参考：<b>${empiricalGammaHint(g)}</b></span>`;
+  }
+
+  const setPresetSeg = V4U.seg(document.getElementById('luffy-preset-seg'), (v) => {
+    syncingPreset = true;
+    if (v === 'cold') { gammaInp.value = '0.10'; probInp.value = '0.020'; kInp.value = '0'; }
+    else if (v === 'mid') { gammaInp.value = '0.10'; probInp.value = '0.080'; kInp.value = '3'; }
+    else if (v === 'master') { gammaInp.value = '0.10'; probInp.value = '0.600'; kInp.value = '7'; }
+    else if (v === 'weakgamma') { gammaInp.value = '0.50'; probInp.value = '0.020'; kInp.value = '1'; }
+    syncingPreset = false;
+    renderShapingViz();
+  });
+
+  V4U.seg(document.getElementById('luffy-curve-seg'), (v) => {
+    curveMode = v;
+    renderShapingViz();
+  });
+
+  [gammaInp, probInp, kInp].forEach((inp) => {
+    inp.addEventListener('input', () => {
+      if (!syncingPreset) {
+        document.querySelectorAll('#luffy-preset-seg button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      }
+      renderShapingViz();
+    });
+  });
+
+  /* =========================================================================
+     Interactive 2: Vector-Extracted Training Dynamics & Per-Benchmark Ablation
+     ========================================================================= */
+  // Vector-extracted 5-step curves from paper Fig. 2 (Left) & Fig. 4 (Bottom)
+  const ENT_ON = [[3,0.41],[8,0.313],[12,0.285],[18,0.272],[23,0.254],[28,0.226],[33,0.224],[38,0.213],[43,0.206],[48,0.201],[53,0.18],[58,0.181],[63,0.182],[68,0.161],[73,0.181],[78,0.165],[83,0.146],[88,0.143],[92,0.129],[98,0.129],[103,0.125],[108,0.117],[113,0.106],[118,0.105],[123,0.096],[128,0.092],[133,0.085],[138,0.076],[143,0.073],[148,0.069],[153,0.066],[158,0.072],[163,0.06],[168,0.054],[173,0.047],[178,0.044],[183,0.045],[188,0.045],[193,0.038],[198,0.036],[203,0.034],[212,0.032],[222,0.03],[233,0.027],[243,0.024],[252,0.022],[262,0.022],[272,0.021],[282,0.022],[292,0.021],[302,0.02],[312,0.02],[322,0.019],[332,0.018],[342,0.023],[352,0.017],[362,0.017],[372,0.016],[382,0.017],[392,0.017],[402,0.017],[412,0.017],[422,0.017],[432,0.019],[442,0.018],[452,0.016],[462,0.017],[472,0.019],[482,0.017],[497,0.017]];
+  const ENT_MIX = [[2,0.452],[8,0.327],[13,0.225],[18,0.104],[23,0.074],[28,0.062],[33,0.049],[38,0.044],[43,0.037],[48,0.035],[53,0.032],[58,0.03],[63,0.03],[68,0.032],[73,0.029],[78,0.03],[83,0.029],[88,0.028],[93,0.029],[98,0.031],[103,0.027],[113,0.026],[123,0.027],[133,0.027],[143,0.027],[152,0.029],[163,0.029],[173,0.026],[182,0.028],[192,0.028],[203,0.027],[212,0.028],[222,0.027],[233,0.029],[243,0.026],[252,0.028],[262,0.027],[272,0.028],[282,0.027],[292,0.027],[302,0.028],[312,0.027],[323,0.026],[332,0.027],[342,0.026],[352,0.026],[362,0.025],[372,0.025],[382,0.025],[392,0.024],[402,0.025],[412,0.024],[422,0.024],[432,0.024],[442,0.024],[452,0.023],[462,0.024],[471,0.024],[482,0.024],[497,0.024]];
+  const ENT_LUFFY = [[2,0.472],[8,0.501],[13,0.384],[18,0.373],[23,0.334],[28,0.348],[33,0.339],[38,0.338],[43,0.314],[48,0.302],[53,0.288],[58,0.312],[63,0.275],[68,0.262],[73,0.26],[78,0.258],[83,0.255],[88,0.25],[93,0.23],[97,0.222],[103,0.26],[108,0.24],[113,0.211],[118,0.23],[123,0.217],[128,0.235],[133,0.202],[138,0.209],[143,0.206],[148,0.184],[153,0.182],[158,0.197],[163,0.168],[168,0.191],[173,0.173],[178,0.15],[183,0.163],[188,0.143],[193,0.17],[198,0.168],[203,0.153],[212,0.148],[217,0.16],[227,0.143],[238,0.135],[247,0.144],[252,0.152],[262,0.152],[272,0.147],[282,0.164],[292,0.152],[302,0.169],[312,0.148],[322,0.164],[332,0.162],[342,0.154],[352,0.153],[362,0.145],[367,0.159],[377,0.145],[387,0.139],[397,0.116],[407,0.14],[417,0.144],[427,0.147],[437,0.141],[447,0.152],[457,0.125],[467,0.128],[477,0.11],[487,0.119],[497,0.138]];
+
+  const HARD_ON = [[2,0.0275],[12,0.026],[22,0.0237],[32,0.0239],[42,0.0228],[47,0.0172],[52,0.0132],[58,0.0098],[67,0.0073],[78,0.0051],[82,0.0033],[97,0.0023],[112,0.0014],[122,0.0012],[138,0.0011],[161,0.0008],[176,0.0015],[250,0.0005],[350,0.0003],[498,0.0002]];
+  const HARD_LUFFY = [[2,0.0089],[7,0.0105],[13,0.0159],[17,0.0242],[22,0.0331],[26,0.0399],[32,0.0578],[36,0.0659],[42,0.0772],[48,0.0845],[57,0.0869],[67,0.096],[77,0.0957],[87,0.1],[97,0.0965],[107,0.1205],[117,0.124],[127,0.1241],[137,0.1158],[147,0.1286],[157,0.1404],[167,0.1331],[177,0.1338],[187,0.1463],[197,0.1413],[207,0.1257],[218,0.1556],[227,0.1507],[237,0.1471],[248,0.1563],[258,0.1565],[268,0.1494],[278,0.1449],[288,0.1482],[298,0.1461],[308,0.1543],[318,0.1521],[328,0.1602],[338,0.182],[342,0.1855],[352,0.1613],[363,0.1758],[373,0.165],[384,0.1644],[393,0.1562],[403,0.1629],[408,0.1765],[418,0.1612],[428,0.1859],[432,0.1895],[444,0.1871],[453,0.1857],[463,0.1797],[473,0.1747],[483,0.2011],[488,0.2071],[498,0.2]];
+
+  // Exact Table 4 ablation data
+  const ABLATE = {
+    Avg:      { name: '六基准均分 (Avg.)', mix: [44.4, 47.8, 50.1], on: [45.5, 42.0, 44.9], max: 60 },
+    AIME24:   { name: 'AIME 2024 (avg@32)', mix: [19.4, 27.4, 29.4], on: [25.1, 21.3, 21.5], max: 40 },
+    AIME25:   { name: 'AIME 2025 (avg@32)', mix: [17.7, 21.7, 23.1], on: [15.3, 13.6, 17.4], max: 35 },
+    AMC:      { name: 'AMC (avg@32)',       mix: [58.9, 61.2, 65.6], on: [62.0, 58.0, 61.1], max: 80 },
+    MATH500:  { name: 'MATH-500 (pass@1)',  mix: [84.6, 86.6, 87.6], on: [84.4, 80.6, 83.4], max: 100 },
+    Minerva:  { name: 'Minerva (pass@1)',   mix: [35.7, 37.1, 37.5], on: [39.3, 36.8, 36.8], max: 50 },
+    Olympiad: { name: 'OlympiadBench (pass@1)', mix: [49.9, 53.0, 57.2], on: [46.8, 41.8, 49.0], max: 70 }
+  };
+
+  const dynSvg = document.getElementById('luffy-dyn-svg');
+  const dynRead = document.getElementById('luffy-dyn-read');
+  const stepInp = document.getElementById('luffy-step');
+  const stepOut = document.getElementById('luffy-step-out');
+  const stepWrap = document.getElementById('luffy-step-wrap');
+  const benchSeg = document.getElementById('luffy-bench-seg');
+
+  let dynMode = 'entropy';
+  let curBench = 'Avg';
+
+  function interpSeries(pts, x) {
+    if (x <= pts[0][0]) return pts[0][1];
+    if (x >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i];
+      const [x1, y1] = pts[i + 1];
+      if (x >= x0 && x <= x1) {
+        const t = (x - x0) / Math.max(1e-6, x1 - x0);
+        return y0 + t * (y1 - y0);
+      }
+    }
+    return pts[pts.length - 1][1];
+  }
+
+  function renderDynViz() {
+    dynSvg.innerHTML = '';
+    const step = parseInt(stepInp.value, 10);
+    stepOut.textContent = `Step ${step}`;
+
+    if (dynMode === 'entropy' || dynMode === 'hard') {
+      stepWrap.hidden = false;
+      benchSeg.hidden = true;
+
+      const L = 54, R = 696, T = 26, B = 228;
+      const W = R - L, H = B - T;
+      const yMax = dynMode === 'entropy' ? 0.55 : 0.22;
+      const yStep = dynMode === 'entropy' ? 0.1 : 0.05;
+
+      const X = (s) => L + (s / 500) * W;
+      const Y = (v) => B - (Math.min(yMax, Math.max(0, v)) / yMax) * H;
+
+      // Grid
+      for (let yv = 0; yv <= yMax + 1e-6; yv += yStep) {
+        const yy = Y(yv);
+        dynSvg.appendChild(el('line', {
+          x1: L, y1: yy, x2: R, y2: yy,
+          stroke: yv === 0 ? 'var(--line-2)' : 'var(--line)',
+          'stroke-dasharray': yv === 0 ? 'none' : '3 3'
+        }));
+        dynSvg.appendChild(el('text', {
+          x: L - 8, y: yy + 4, 'text-anchor': 'end', class: 'm',
+          style: 'font-size:10.5px;fill:var(--muted)'
+        }, yv.toFixed(2)));
+      }
+      for (let xv = 0; xv <= 500; xv += 100) {
+        const xx = X(xv);
+        if (xv === 0) dynSvg.appendChild(el('line', { x1: xx, y1: T, x2: xx, y2: B, stroke: 'var(--line-2)' }));
+        dynSvg.appendChild(el('text', {
+          x: xx, y: B + 16, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:10.5px;fill:var(--muted)'
+        }, String(xv)));
+      }
+      dynSvg.appendChild(el('text', {
+        x: (L + R) / 2, y: B + 34, 'text-anchor': 'middle',
+        style: 'font-size:11.2px;fill:var(--muted)'
+      }, '强化学习训练步数 (Steps)'));
+
+      const drawCurve = (pts, col, width, dash) => {
+        const d = pts.map(([sx, sy], idx) => `${idx ? 'L' : 'M'}${X(sx).toFixed(1)},${Y(sy).toFixed(1)}`).join('');
+        const attrs = { d, fill: 'none', stroke: col, 'stroke-width': String(width) };
+        if (dash) attrs['stroke-dasharray'] = dash;
+        dynSvg.appendChild(el('path', attrs));
+      };
+
+      if (dynMode === 'entropy') {
+        drawCurve(ENT_ON, 'var(--c3)', 1.9);
+        drawCurve(ENT_MIX, 'var(--c6)', 1.9, '5 3');
+        drawCurve(ENT_LUFFY, 'var(--c1)', 2.5);
+
+        // Legend
+        dynSvg.appendChild(el('line', { x1: 420, y1: 18, x2: 438, y2: 18, stroke: 'var(--c1)', 'stroke-width': '2.5' }));
+        dynSvg.appendChild(el('text', { x: 443, y: 22, style: 'font-size:11px;fill:var(--ink);font-weight:500' }, 'LUFFY (+Shaping)'));
+        dynSvg.appendChild(el('line', { x1: 548, y1: 18, x2: 566, y2: 18, stroke: 'var(--c3)', 'stroke-width': '1.9' }));
+        dynSvg.appendChild(el('text', { x: 571, y: 22, style: 'font-size:11px;fill:var(--ink-2)' }, 'On-Policy RL'));
+        dynSvg.appendChild(el('line', { x1: 420, y1: 36, x2: 438, y2: 36, stroke: 'var(--c6)', 'stroke-width': '1.9', 'stroke-dasharray': '5 3' }));
+        dynSvg.appendChild(el('text', { x: 443, y: 40, style: 'font-size:11px;fill:var(--c6)' }, 'Mixed-Policy (无塑形，~40 步坍缩)'));
+
+        const vOn = interpSeries(ENT_ON, step);
+        const vMix = interpSeries(ENT_MIX, step);
+        const vLuf = interpSeries(ENT_LUFFY, step);
+        const cx = X(step);
+
+        dynSvg.appendChild(el('line', { x1: cx, y1: T, x2: cx, y2: B, stroke: 'var(--c2)', 'stroke-dasharray': '3 2' }));
+        dynSvg.appendChild(el('circle', { cx, cy: Y(vOn), r: '4', fill: 'var(--c3)' }));
+        dynSvg.appendChild(el('circle', { cx, cy: Y(vMix), r: '4', fill: 'var(--c6)' }));
+        dynSvg.appendChild(el('circle', { cx, cy: Y(vLuf), r: '4.6', fill: 'var(--c1)' }));
+
+        dynRead.innerHTML =
+          `<span>步数：<b>Step ${step}</b></span>` +
+          `<span>LUFFY 生成熵：<b>${vLuf.toFixed(3)}</b></span>` +
+          `<span>On-Policy RL 生成熵：<b>${vOn.toFixed(3)}</b></span>` +
+          `<span>Mixed-Policy (无塑形) 生成熵：<b>${vMix.toFixed(3)}</b></span>` +
+          `<span>LUFFY / 同策略熵比：<b>${(vLuf / Math.max(1e-4, vOn)).toFixed(1)}×</b></span>`;
+      } else {
+        drawCurve(HARD_ON, 'var(--c3)', 2.0, '5 3');
+        drawCurve(HARD_LUFFY, 'var(--c1)', 2.5);
+
+        dynSvg.appendChild(el('line', { x1: 420, y1: 20, x2: 438, y2: 20, stroke: 'var(--c1)', 'stroke-width': '2.5' }));
+        dynSvg.appendChild(el('text', { x: 443, y: 24, style: 'font-size:11px;fill:var(--ink);font-weight:500' }, 'Llama-LUFFY-Hard'));
+        dynSvg.appendChild(el('line', { x1: 565, y1: 20, x2: 583, y2: 20, stroke: 'var(--c3)', 'stroke-width': '2.0', 'stroke-dasharray': '5 3' }));
+        dynSvg.appendChild(el('text', { x: 588, y: 24, style: 'font-size:11px;fill:var(--ink-2)' }, 'Llama-On-Policy-Hard'));
+
+        const vOn = interpSeries(HARD_ON, step);
+        const vLuf = interpSeries(HARD_LUFFY, step);
+        const cx = X(step);
+
+        dynSvg.appendChild(el('line', { x1: cx, y1: T, x2: cx, y2: B, stroke: 'var(--c2)', 'stroke-dasharray': '3 2' }));
+        dynSvg.appendChild(el('circle', { cx, cy: Y(vOn), r: '4', fill: 'var(--c3)' }));
+        dynSvg.appendChild(el('circle', { cx, cy: Y(vLuf), r: '4.6', fill: 'var(--c1)' }));
+
+        dynRead.innerHTML =
+          `<span>步数：<b>Step ${step}</b></span>` +
+          `<span>LUFFY 训练奖励 (Hard 集)：<b>${vLuf.toFixed(4)}</b></span>` +
+          `<span>On-Policy RL 训练奖励 (Hard 集)：<b>${vOn.toFixed(4)}</b></span>` +
+          `<span>状态诊断：<b>${step < 45 ? '专家轨迹破冰期' : '同策略归零死亡 vs LUFFY 稳定爬升'}</b></span>`;
+      }
+    } else {
+      // Tab 3: Per-benchmark Orthogonal Ablation from Table 4
+      stepWrap.hidden = true;
+      benchSeg.hidden = false;
+
+      const d = ABLATE[curBench];
+      const L = 196, R = 650, W = R - L;
+      const X = (v) => L + (v / d.max) * W;
+
+      dynSvg.appendChild(el('text', { x: 20, y: 22, class: 't', style: 'font-size:13px' },
+        `Table 4 逐基准正交消融：${d.name}`));
+
+      [0, d.max / 2, d.max].forEach((xv) => {
+        const xx = X(xv);
+        dynSvg.appendChild(el('line', {
+          x1: xx, y1: 38, x2: xx, y2: 238,
+          stroke: xv === 0 ? 'var(--line-2)' : 'var(--line)',
+          'stroke-dasharray': xv === 0 ? 'none' : '3 3'
+        }));
+        dynSvg.appendChild(el('text', {
+          x: xx, y: 255, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:10.5px;fill:var(--muted)'
+        }, `${xv}%`));
+      });
+
+      const rows = [
+        { label: 'Mixed-Policy RL (基础混合)', val: d.mix[0], base: d.mix[0], col: 'var(--c4)', y: 50, bold: false },
+        { label: '  + Policy Shaping (γ=0.1)', val: d.mix[1], base: d.mix[0], col: 'var(--c1)', y: 80, bold: false },
+        { label: '  + Shaping + NoClip (LUFFY)', val: d.mix[2], base: d.mix[0], col: 'var(--c1)', y: 110, bold: true },
+        { label: 'On-Policy RL (纯同策略)', val: d.on[0], base: d.on[0], col: 'var(--c3)', y: 156, bold: false },
+        { label: '  + Policy Shaping (γ=0.1)', val: d.on[1], base: d.on[0], col: 'var(--bad)', y: 186, bold: false },
+        { label: '  + NoClip (去裁剪)', val: d.on[2], base: d.on[0], col: 'var(--c3)', y: 216, bold: false }
+      ];
+
+      rows.forEach((r) => {
+        dynSvg.appendChild(el('text', {
+          x: L - 10, y: r.y + 14, 'text-anchor': 'end',
+          style: `font-size:11.6px;fill:${r.bold ? 'var(--c1)' : 'var(--ink-2)'};font-weight:${r.bold ? '600' : '400'}`
+        }, r.label));
+        const bw = (r.val / d.max) * W;
+        dynSvg.appendChild(el('rect', {
+          x: L, y: r.y, width: bw, height: 19, rx: '2.5',
+          fill: r.col, opacity: r.bold ? '1' : '0.82'
+        }));
+        const diff = r.val - r.base;
+        const diffStr = Math.abs(diff) < 1e-6 ? '' : ` (${diff > 0 ? '+' : ''}${diff.toFixed(1)})`;
+        dynSvg.appendChild(el('text', {
+          x: L + bw + 7, y: r.y + 14, class: 'm',
+          style: `font-size:11px;fill:${r.bold ? 'var(--c1)' : (diff < 0 ? 'var(--bad)' : 'var(--ink)')};font-weight:${r.bold ? '600' : '400'}`
+        }, `${r.val.toFixed(1)}${diffStr}`));
+      });
+
+      const mixGain = d.mix[2] - d.mix[0];
+      const onShapingDiff = d.on[1] - d.on[0];
+      dynRead.innerHTML =
+        `<span>当前基准：<b>${d.name}</b></span>` +
+        `<span>混合策略叠加增益 (LUFFY − Mixed)：<b>+${mixGain.toFixed(1)} 分</b></span>` +
+        `<span>纯同策略加 Shaping 变化：<b>${onShapingDiff >= 0 ? '+' : ''}${onShapingDiff.toFixed(1)} 分</b></span>` +
+        `<span>LUFFY vs 纯同策略 RL：<b>${d.mix[2] - d.on[0] >= 0 ? '+' : ''}${(d.mix[2] - d.on[0]).toFixed(1)} 分</b></span>`;
+    }
+  }
+
+  // Pointer scrubbing directly on the SVG canvas for entropy/hard tabs
+  V4U.drag(dynSvg, (x) => {
+    if (dynMode === 'ablate') return;
+    const L = 54, R = 696;
+    const clamped = V4U.clamp((x - L) / (R - L), 0, 1);
+    const s = Math.round((clamped * 495) / 5) * 5;
+    stepInp.value = String(s);
+    renderDynViz();
+  });
+
+  V4U.seg(document.getElementById('luffy-dyn-seg'), (v) => {
+    dynMode = v;
+    renderDynViz();
+  });
+  V4U.seg(benchSeg, (v) => {
+    curBench = v;
+    renderDynViz();
+  });
+  stepInp.addEventListener('input', renderDynViz);
+
+  V4U.onTheme(() => {
+    renderShapingViz();
+    renderDynViz();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../bread/"><span>较新</span>BREAD</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

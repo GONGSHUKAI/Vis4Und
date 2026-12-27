@@ -1,0 +1,1409 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>Yuheng：通过上下文学习与语义对齐迈向通用任务进度建模 · Vis4Und</title>
+<meta name="description" content="Yuheng (arXiv:2611.38542) 中文学术精读：将单条参考示教的 K 帧关键帧与自定义锚点转化为上下文视觉标尺，通过可变基数双线性尺度头与跨轨迹语义软分类训练（仅 16,321 条双阶段准则标注轨迹），在 90 个未见任务 Yuheng Bench 上以 75.7% 综合一致率与 9.8 pp 逐帧误差超越百万轨迹奖励基线及闭源 GPT-6-Astra。">
+<style>
+.yh-subgrid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0;
+}
+@media (max-width:640px){.yh-subgrid{grid-template-columns:1fr}}
+.yh-mini{
+  padding:12px 14px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.65 var(--f-serif);
+}
+.yh-mini b{
+  display:block;
+  font:600 13px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:4px;
+}
+.yh-prompt-box{
+  margin:16px 0;
+  padding:12px 14px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 12.2px/1.62 var(--f-mono);
+  color:var(--ink-2);
+  overflow-x:auto;
+}
+.yh-prompt-row{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:4px 12px;
+}
+.yh-prompt-tag{
+  color:var(--accent);
+  font-weight:500;
+}
+.yh-scrubber-track{
+  cursor:ew-resize;
+  touch-action:pan-y;
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2611.38542" target="_blank" rel="noopener">arXiv:2611.38542</a>
+      <span>·</span>
+      <span>Primotion · 西北工业大学 · RWTH Aachen · 中科院自动化所 · 深圳理工大学</span>
+    </p>
+    <h1>Yuheng：通过上下文学习与语义对齐迈向通用任务进度建模</h1>
+    <p class="blog-subtitle">将单条参考示教的 $K$ 帧有序关键帧与自定义进度锚点转化为上下文视觉标尺，通过因果多模态注意力与可变基数双线性尺度头在单次前向传播中解码连续语义进度，彻底切断“流逝时间 $t/T$ 等于任务进度”的伪相关性。</p>
+    <p class="blog-byline">Yuheng: Toward Universal Progress Modeling through In-Context Learning and Semantic Alignment · Zihao Liu*, Chunfeng Wang*, Xinpan Meng, Siyi Lang, Yifan Bai, Xinyuan Chang, Zhiheng Ma · <a href="https://primotion-ai.github.io/yuheng.github.io/" target="_blank" rel="noopener">Project Page</a> · <a href="https://github.com/primotion-ai/Yuheng-Inference" target="_blank" rel="noopener">GitHub</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig1_teaser.jpg" alt="Yuheng 总体架构概览：单条参考示教驱动的通用上下文语义进度建模、双阶段准则标注数据引擎、Yuheng Bench 评测与下游机器人应用">
+      <figcaption>图 1（原文 Figure 1）：Yuheng 总体框架。（A）给定任意本体的单条参考示教关键帧与自定义进度刻度，<code>Yuheng-4B</code> 与 <code>Yuheng-27B</code> 无需按任务重训即可在线给跨本体查询帧打分，真实反映重试、恢复、停滞与滑脱失败；（B）两阶段语义准则标注引擎在 8 个仿真与真机数据集上构建 16,321 条去时间偏置的精标轨迹；（C）在结果均衡的分布外基准 Yuheng Bench 上超越百万轨迹开源奖励模型与闭源 <code>GPT-6-Astra</code>；（D）统一支撑策略强化精炼、数据清洗、在线异常监控与单样本跨本体关键帧迁移。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>单条示教即视觉标尺，单次前向无文本解码</strong>：将任务指令 $l$、单条示教提取的 $K$ 帧关键帧及单调进度锚点 $\{(k_i, p_i)\}_{i=1}^{K}$ 与当前查询帧 $x_t$ 交错编码，由共享可变基数双线性尺度头对 $[\mathbf{a}_i \,\|\, \mathbf{q} \,\|\, (\mathbf{a}_i \odot \mathbf{q}) \,\|\, p_i] \in \mathbb{R}^{769}$ 打分并以期望值 $\hat{p}_t = \sum_{i=1}^{K} \pi_i p_i$ 读出连续进度；测试时仅修改提示词锚点数值（如将关抽屉第 2 关键帧刻度从 20% 改为 60%），该帧预测即从 <strong>20.3% 自动重塑至 59.9%</strong>，零参数更新。</li>
+          <li><strong>65 倍数据效率反转百万轨迹 $t/T$ 范式</strong>：两阶段准则语义标注管线仅清洗 <strong>16,321 条</strong>跨成功、次优与失败结果的轨迹，结合跨轨迹分段线性软目标训练。在完全相同的 <code>Qwen3-VL-4B</code> 基座上，<code>Yuheng-4B</code> 数据量仅为 <code>Robometer-4B</code>（1,059,370 条）的 <strong>1/65</strong>，综合一致率却高出 <strong>+9.8 pp</strong>（73.3% vs. 63.5%），逐帧绝对误差（MAE）砍半（<strong>11.3 vs. 22.9 pp</strong>）。</li>
+          <li><strong>仅微调 0.65% 参数刷新开源 SOTA 并超越 GPT-6-Astra</strong>：<code>Yuheng-27B</code> 在混合线性-全注意力基座 <code>Qwen3.8-27B</code> 上仅对 16 层全注意力挂载 rank-256 LoRA（总可训参数 170.61M），在 90 个未见任务、1,101 条轨迹（59.9% 为失败或次优）的 <strong>Yuheng Bench</strong> 上取得 <strong>75.7%</strong> 综合一致率与 <strong>9.8 pp</strong> MAE，领先最强开源基线 <code>GRM 2.0 Preview 8B</code> 达 <strong>+10.8 pp</strong>，并在总均分与失败轨迹校准上超越 $>10\text{T}$ 闭源推理模型 <code>GPT-6-Astra</code>（75.5%，MAE 12.0 pp）。</li>
+          <li><strong>彻底消除“视频播完即猜 100%”与跨本体壁垒</strong>：在专测乐观偏置的 259 条中途截断前缀（Truncated Prefixes）上，<code>Robometer-4B</code> 与 <code>Flora Rewarder 27B</code> 的终点分层一致率崩塌至 <strong>37.1%</strong> 与 <strong>40.5%</strong>，而 <code>Yuheng-27B</code> 保持 <strong>81.1%</strong>（MAE 仅 7.4 pp）；单凭 <strong>4 帧人手</strong>放黄瓜视频即可零样本为平行夹爪（97.6%）与五指灵巧手（成功 90.1%，中途滑脱即刻从 42.3% 跌回 1.1%）提供精准进度信号。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>要让通用机器人操作超越纯行为克隆（Behavior Cloning），模型不仅需要模仿动作，还必须在每一步准确度量“当前物理状态究竟推进到了任务的哪一阶段”。在现代具身学习闭环中，稠密且校准良好的任务进度充当着统一的监督通货：训练前清洗混杂停顿与失误的遥操作数据，策略精炼时为在线强化学习（如 DSRL、VLA-RL）提供过程塑形奖励或为离线优势加权回归（如 IQL、AW-BC、$\pi^*_{0.6}$ RECAP）提供状态价值估计，部署时实时监测机械臂卡死与物体滑脱并触发安全停机。</p>
+      <p>然而，二值终局成功奖励（$0/1$）在真实世界中无法靠物理引擎自动获取，且在高难长程任务上极易令整批强化学习采样全拿 0 分而丧失梯度；按任务单独训练奖励评论家（如 T-REX、PEBBLE、RL-VLM-F）又无法零样本泛化至新任务、新视角与新机械臂本体。近年来社区尝试在大规模多模态基座上训练通用视觉-语言奖励与价值模型（如 RoboReward、Robometer、FLORA、RynnValue、GRM 2.0），但论文指出这些方法在面对质量参差的真实执行轨迹时普遍陷入<strong>三重结构性失配</strong>：</p>
+      <ul>
+        <li><strong>将流逝时间（$t/T$）混同于任务语义，诱发对停滞与回退的“失败失明”</strong>：主流方法（如 Robometer、RynnValue）用成功示教的归一化帧索引 $t/T$ 或剩余时长监督稠密进度，同时将失败轨迹压平为全零或直接剔除。时间代理既抹平了成功轨迹中的中途重试，也擦除了失败尝试里的部分推进与掉物回退。模型由此学到绑定于手臂运动幅度或视频时长的视觉捷径——即便机械臂在接触前犹豫不前、顶住障碍物卡死，甚至抓起物体后失手掉落，预测进度依然随帧号稳步爬升至 93%–100%。</li>
+        <li><strong>无锚定的纯语言条件留下不可约的刻度歧义（Scale Ambiguity）</strong>：自然语言指令只规定终局目标，却从未定义中间里程碑如何瓜分进度权重。同样是关抽屉或精密插孔，“伸手接触把手/孔口”在粗到达课程中可占 60% 进度，而在精细接触控制准则下仅占 20%。缺乏显式视觉参考标尺的模型面对未见任务时存在固有的尺度模糊，更难以在人手、平行夹爪与五指灵巧手之间对齐同一物理阶段。</li>
+        <li><strong>训练与评测的双重“成功偏置”掩盖了严重的乐观幻觉</strong>：既有工作试图靠暴力堆砌数据规模弥补弱时间标签（例如 Robometer 在超百万条轨迹 RBM-1M 上训练），但开源机器人仓库压倒性地由成功示教主导，致使模型染上强烈的乐观偏置（Optimism Bias）——习惯性给任意视频片段末尾打出高完成度。更隐蔽的是，以往基准大多仅在成功轨迹上计算帧序秩相关（如 VOC / Spearman），而单调递增的帧号 $t/T$ 在纯成功轨迹上天然接近满分相关，从而彻底掩盖了模型在截断前缀与失败回退上的失灵。</li>
+      </ul>
+      <p>即便是少数引入上下文视觉提示的方法也存在明显架构局限：<strong>GVL / OpenGVL</strong> 提示通用 VLM 对打乱帧以自回归文本生成百分比数字，受限于离散数字 Token 化噪声与多步解码开销，在开源模型上校准度较差；<strong>VLAC / Robo-Dopamine</strong> 则基于图像对预测单步相对进度跳变（progress hops），在长程轨迹出现停滞或往复时容易产生累积漂移。Yuheng（命名自北斗第五星“玉衡”，古义象征权衡与度量）回到物理测量的本源——<strong>度量未知状态，必须将其与显式校准的标准器直接比对</strong>——将通用进度估计重构为“以单条参考示教为上下文视觉标尺的语义对齐问题”。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>1. 问题形式化与交错多模态上下文架构</h3>
+      <p>给定自然语言任务指令 $l$ 以及一条展现任务单调推进的参考示教轨迹 $\tau^{\mathrm{ref}} = (o^{\mathrm{ref}}_1, \dots, o^{\mathrm{ref}}_{T_{\mathrm{ref}}})$，操作员或自动选择器从中抽取 $K$ 帧按时间严格递增的视觉关键帧 $\mathcal{K} = (k_1, \dots, k_K)$（$K \ge 2$，批处理上限 $K_{\max} = 11$），并赋予自定义单调进度锚点 $\mathcal{P} = (p_1, \dots, p_K)$：</p>
+      <div class="eq">
+        $$0 = p_1 < p_2 < \dots < p_K = 1.$$
+      </div>
+      <p>对于执行同一任务 $l$ 的任意查询轨迹 $\tau = (x_1, \dots, x_T)$——无论其执行快慢、物体位姿、终局结果（成功、次优或失败）乃至物理本体（平行夹爪、人手或五指灵巧手）如何变化——通用进度模型 $F_\theta$ 需在<strong>不偷看未来帧、不按任务重训、不做事后时序平滑、也不强制首尾截断（$\hat{p}_1 \equiv 0$ 或 $\hat{p}_T \equiv 1$）</strong>的在线逐帧独立模式下，直接预测当前查询帧 $x_t$ 在标尺 $(\mathcal{K}, \mathcal{P})$ 上的连续相对语义进度：</p>
+      <div class="eq">
+        $$\hat{p}_t = F_\theta\big(x_t \;\big|\; l,\, \{(k_i, p_i)\}_{i=1}^{K}\big) \in [0, 1], \qquad t \in \{1, \dots, T\}.$$
+      </div>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2_framework.jpg" alt="Yuheng 上下文进度建模框架：交错多模态序列编码、锚点与查询隐状态提取、共享双线性尺度头及软交叉熵训练与期望值推理">
+        <figcaption>图 2（原文 Figure 2）：Yuheng 上下文进度建模架构。（A）输入由自然语言指令 $l$、带单调进度标签的 $K$ 帧有序参考关键帧 $\{(k_i, p_i)\}_{i=1}^{K}$ 与当前单张查询帧 $x_t$ 组成；（B）格式化为交错多模态因果 Token 流，在各关键帧闭合视觉边界位置 $(\zeta_1, \dots, \zeta_K)$ 与序列末尾 $\zeta_{\mathrm{qry}}$ 提取隐状态，经投影器 $(\phi_{\mathrm{anc}}, \phi_{\mathrm{qry}})$ 与共享双线性尺度头输出关键帧分类概率 $\boldsymbol{\pi}$；（C）训练时在归一化语义进度空间构造保持期望一致的分段线性软目标 $\mathbf{y}$，推理时按期望值 $\hat{p}_t = \sum_{i=1}^{K} \pi_i p_i$ 单次前向读出连续进度。</figcaption>
+      </figure>
+
+      <p><strong>结构化交错多模态提示流（原文 Appendix B Box B.1）</strong>：不同于把关键帧与数值标签分开罗列的朴素提示，Yuheng 将指令 $l$、每一对参考里程碑 $(p_i, k_i)$ 与查询图像 $x_t$ 严密交错进单一因果 Token 流中，无需系统提示词或任何自回归文本生成：</p>
+      <div class="yh-prompt-box" aria-label="Yuheng 交错多模态输入提示词模板">
+        <div>Task: &lt;task instruction l&gt;</div>
+        <div>The following ordered reference keyframes define relative progress for this query. The first reference means 0% and the last means 100% of this reference segment, not necessarily completion of the entire task.</div>
+        <div>BEGIN REFERENCE KEYFRAMES</div>
+        <div class="yh-prompt-row"><span>Reference 1 of K, progress 0.0000%: &lt;vision_start&gt; [Image k₁] &lt;vision_end&gt;</span><span class="yh-prompt-tag">← 提取 h₁ = H[ζ₁]</span></div>
+        <div class="yh-prompt-row"><span>Reference 2 of K, progress &lt;100·p₂&gt;%: &lt;vision_start&gt; [Image k₂] &lt;vision_end&gt;</span><span class="yh-prompt-tag">← 提取 h₂ = H[ζ₂]</span></div>
+        <div>...</div>
+        <div class="yh-prompt-row"><span>Reference K of K, progress 100.0000%: &lt;vision_start&gt; [Image k_K] &lt;vision_end&gt;</span><span class="yh-prompt-tag">← 提取 h_K = H[ζ_K]</span></div>
+        <div>END REFERENCE KEYFRAMES</div>
+        <div>CURRENT QUERY IMAGE (not a reference): &lt;vision_start&gt; [Query Image xₜ] &lt;vision_end&gt;</div>
+        <div class="yh-prompt-row"><span>Locate the current state relative to the reference keyframes. Relative progress:</span><span class="yh-prompt-tag">← 提取 h_q = H[ζ_qry]</span></div>
+      </div>
+      <p>在因果自注意力掩码下，第 $i$ 个闭合图像边界 Token（位置 $\zeta_i$）处的最后一层隐状态 $\mathbf{h}_i = H[\zeta_i] \in \mathbb{R}^{D}$ 同时融合了任务目标 $l$、声明刻度 $p_i$、关键帧 $k_i$ 以及前序里程碑 $1, \dots, i-1$ 的上下文；末尾有效 Token（位置 $\zeta_{\mathrm{qry}}$）处的隐状态 $\mathbf{h}_q = H[\zeta_{\mathrm{qry}}] \in \mathbb{R}^{D}$ 则跨越整把参考标尺与当前查询帧 $x_t$ 完成联合跨图比对。</p>
+
+      <div class="yh-subgrid">
+        <div class="yh-mini">
+          <b>Yuheng-4B（面向低延迟闭环控制）</b>
+          基于 <code>Qwen3-VL-4B</code>（隐层维度 $D = 2{,}560$，36 层全因果自注意力）。训练时冻结预训练动态分辨率 ViT，全参数微调语言模型全部自注意力、FFN 与归一化层，外加 <strong>1.52M</strong> 参数的双线性尺度头。
+        </div>
+        <div class="yh-mini">
+          <b>Yuheng-27B（面向高精度离线评测与数据清洗）</b>
+          基于 <code>Qwen3.8-27B</code>（$D = 5{,}120$，64 层混合架构：48 层门控线性注意力与 16 层全因果自注意力按 $3{:}1$ 交替）。冻结整个 27B 基座（含视觉编码器、MLP 及全部 48 层线性注意力），<strong>仅在 16 层全注意力的 $W_Q, W_K, W_V, W_O$ 上挂载 rank-256 LoRA</strong>（$\alpha = 64, \alpha/r = 0.25$，167.77M 参数）与 2.84M 尺度头，总可训参数仅 <strong>170.61M（约占总权重 0.65%）</strong>。
+        </div>
+      </div>
+
+      <h3>2. 可变基数双线性尺度投影头与三路可控读出</h3>
+      <p>固定分箱分类头无法适应用户动态增减关键帧数量 $K$ 或自定义非均匀刻度，而直接自回归生成百分比字符串又受困于数字 Token 离散化噪声。Yuheng 在最后一层隐状态 $H \in \mathbb{R}^{L \times D}$ 之上设计了共享权重的<strong>可变基数双线性尺度投影头（Variable-Cardinality Bilinear Scale Projection Head）</strong>。首先由独立的锚点与查询投影模块（<code>LayerNorm → Linear → GELU</code>）将 $\mathbf{h}_i$ 与 $\mathbf{h}_q$ 映射至 $d = 256$ 维对齐子空间：</p>
+      <div class="eq">
+        $$\mathbf{a}_i = \phi_{\mathrm{anc}}(\mathbf{h}_i) = \mathrm{GELU}\big(W_a\,\mathrm{LN}(\mathbf{h}_i) + \mathbf{b}_a\big) \in \mathbb{R}^{256}, \qquad \mathbf{q} = \phi_{\mathrm{qry}}(\mathbf{h}_q) = \mathrm{GELU}\big(W_q\,\mathrm{LN}(\mathbf{h}_q) + \mathbf{b}_q\big) \in \mathbb{R}^{256}.$$
+      </div>
+      <p>随后对每个活跃锚点 $i \in \{1, \dots, K\}$，将锚点向量 $\mathbf{a}_i$、查询向量 $\mathbf{q}$、两者的逐元素 Hadamard 乘积对齐项 $\mathbf{a}_i \odot \mathbf{q}$ 以及显式标量锚点位置 $p_i \in [0, 1]$ 拼接为 $3d + 1 = 769$ 维交互特征 $\mathbf{f}_i$，送入跨所有锚点共享权重的两层 MLP（$769 \to 256 \to 1$）计算匹配 Logit $z_i$，并对有效锚点做掩码 Softmax（批处理填充槽位 $i > K$ 置为 $-\infty$）：</p>
+      <div class="eq">
+        $$\mathbf{f}_i = \big[\, \mathbf{a}_i \;\big\|\; \mathbf{q} \;\big\|\; (\mathbf{a}_i \odot \mathbf{q}) \;\big\|\; p_i \,\big] \in \mathbb{R}^{769}, \qquad z_i = \mathbf{w}_2^{\top}\,\mathrm{GELU}(W_1 \mathbf{f}_i + \mathbf{b}_1) + b_2, \qquad \pi_i = \frac{\exp(z_i)}{\sum_{j=1}^{K} \exp(z_j)}.$$
+      </div>
+      <p>推理时，连续相对语义进度直接通过参考锚点刻度上的<strong>期望值</strong>一步解码：</p>
+      <div class="eq">
+        $$\hat{p}_t = \sum_{i=1}^{K} \pi_i \, p_i \in [0, 1].$$
+      </div>
+      <p>若用户提供的参考关键帧仅覆盖完整任务的某个局部子区间 $[p_{\mathrm{start}}, p_{\mathrm{end}}] \subset [0, 1]$，系统在送入模型前先将锚点仿射归一化至 $[0, 1]$，输出期望后再线性映射回 $[p_{\mathrm{start}}, p_{\mathrm{end}}]$。由于标量刻度 $p_i$ <strong>同时在三处发挥作用</strong>——多模态提示词文本、双线性交互向量 $\mathbf{f}_i$ 的第 769 维条件输入以及最终期望聚合权重——测试时改动 $(p_1, \dots, p_K)$ 会同步重塑注意力表征、匹配分布 $\boldsymbol{\pi}$ 与读出标尺，无需更新任何网络参数即可瞬时切换奖励塑形曲线。</p>
+
+      <h3>3. 语义空间跨轨采样与期望一致软分类目标</h3>
+      <p>为了在训练阶段彻底剥离“帧序号”对进度预测的干扰，Yuheng 设计了动态参考采样、跨结果查询配对与语义空间分段线性软目标三步训练协议：</p>
+      <ol>
+        <li><strong>八数据源均匀采样与平台期去重（Plateau Deduplication）</strong>：每次采样先在 8 个训练数据集间<strong>均匀抽取数据源</strong>（防止小规模高价值域被大仓库淹没），再从该任务已验证的“成功”或“次优”轨迹中抽取一条参考轨迹 $\tau^{\mathrm{ref}}$ 及初始数量 $K_0 \sim \mathcal{U}\{3, \dots, 11\}$ 的有序帧 $t_1 < \dots < t_{K_0}$（带原始语义进度标签 $\tilde{p}_{t_m}$）。候选锚点必须通过两道过滤：① <strong>单调性检验</strong>：拒绝任何 $\tilde{p}_{t_m} > \tilde{p}_{t_{m+1}}$ 的回退抽样；② <strong>平台期折叠</strong>：对相邻静止停顿 $\tilde{p}_{t_{m+1}} - \tilde{p}_{t_m} < \delta_{\mathrm{plat}}$（$\delta_{\mathrm{plat}} = 0.01$）仅均匀保留单帧代表。若存活帧数 $K < 2$ 或总跨度 $\tilde{p}_{t_K} - \tilde{p}_{t_1} \le 0$ 则丢弃（解码图像前先用 $\mathcal{O}(T^2)$ 动态规划在轨迹元数据上预筛可行性）。</li>
+        <li><strong>跨轨迹全结果查询配对与局部区间归一化</strong>：记存活参考锚点的原始语义进度跨度为 $[\tilde{a}, \tilde{b}] = [\tilde{p}_{t_1}, \tilde{p}_{t_K}]$（$\tilde{a} < \tilde{b}$）。查询轨迹 $\tau^{\mathrm{qry}}$ 并非仅取自 $\tau^{\mathrm{ref}}$，而是从同一任务训练集的<strong>全部轨迹（显式涵盖成功、次优与失败）</strong>中均匀采样，抽取原始语义进度 $\tilde{p}^{\star} \in [\tilde{a}, \tilde{b}]$ 的查询帧 $x_t$，并将锚点与查询真值同步仿射归一化至局部参考区间：
+          <div class="eq">
+            $$p_i = \frac{\tilde{p}_{t_i} - \tilde{a}}{\tilde{b} - \tilde{a}} \in [0, 1] \quad (i = 1, \dots, K), \qquad p^{\star} = \frac{\tilde{p}^{\star} - \tilde{a}}{\tilde{b} - \tilde{a}} \in [0, 1].$$
+          </div>
+          这一局部归一化既在训练中天然合成了丰富多变的非均匀锚点刻度，又教会模型同时评估局部子任务与完整回合。</li>
+        <li><strong>保持期望一致的分段线性软分类目标</strong>：在大容量 VLM 上直接对标量 $p^{\star}$ 做 $L_1/L_2$ 回归容易导致表征坍缩与校准失真。由于平台期去重严格保证了 $0 = p_1 < p_2 < \dots < p_K = 1$，对于落在相邻锚点 $p_\ell \le p^{\star} \le p_{\ell+1}$ 之间的目标进度，计算插值比例 $\alpha = (p^{\star} - p_\ell)/(p_{\ell+1} - p_\ell) \in [0, 1]$，构造仅在相邻两锚点非零的软分布目标 $\mathbf{y} \in \Delta^{K-1}$：
+          <div class="eq">
+            $$y_i = \begin{cases} 1 - \alpha, & i = \ell, \\ \alpha, & i = \ell + 1, \\ 0, & \text{其他}, \end{cases} \qquad \mathbb{E}_{i \sim \mathbf{y}}[p_i] = (1 - \alpha)\,p_\ell + \alpha\,p_{\ell+1} = p^{\star}, \qquad \mathcal{L}_{\mathrm{prog}}(\theta) = -\sum_{i=1}^{K} y_i \log \pi_i.$$
+          </div>
+          例如当归一化锚点为 $[0\%, 25\%, 70\%, 100\%]$、查询真值 $p^{\star} = 56.5\%$ 时，在 $[25\%, 70\%]$ 区间按语义距离插值得到 $\alpha = (0.565 - 0.25)/(0.70 - 0.25) = 0.70$，软标签为 $\mathbf{y} = [0,\, 0.30,\, 0.70,\, 0]$。由于 $\mathbb{E}_{i \sim \mathbf{y}}[p_i] = p^{\star}$ 与推理期望公式严格同构，最小化软交叉熵能无偏驱动预测期望 $\hat{p}_t$ 收敛至真实语义进度。</li>
+      </ol>
+
+      <!-- Interactive Visualization 1: In-Context Visual Progress Ruler & RL Shaping Simulator -->
+      <figure class="blog-figure viz" id="viz-progress-ruler">
+        <div class="viz-h">
+          <b>交互演示 1：Yuheng 上下文视觉标尺、双线性软分布读出与强化学习塑形奖励</b>
+          <span id="ruler-mode-badge">任务示例：将叉子拾入黄盒（原文 Fig. 5C &amp; Fig. 6A 机制复现）</span>
+        </div>
+        <div class="viz-ctrl">
+          <label>查询轨迹工况
+            <div class="seg" id="ruler-traj-seg">
+              <button type="button" data-v="drop" aria-pressed="true">抓起后滑脱掉落 (Fig. 5C)</button>
+              <button type="button" data-v="stall">中途卡死停滞</button>
+              <button type="button" data-v="normal">正常推进完成</button>
+            </div>
+          </label>
+          <label>当前查询帧 $t$
+            <input type="range" id="ruler-t-slider" min="1" max="32" step="1" value="27">
+            <output id="ruler-t-out">帧 27 / 32</output>
+          </label>
+          <label>锚点 $p_2$ 刻度（合爪拾起）
+            <input type="range" id="ruler-p2-slider" min="15" max="65" step="5" value="25">
+            <output id="ruler-p2-out">25%</output>
+          </label>
+          <button type="button" class="btn ghost" id="ruler-play-btn">播放轨迹</button>
+        </div>
+        <div class="viz-stage scroll">
+          <svg id="ruler-main-svg" viewBox="0 0 760 510" style="min-width:560px" aria-label="Yuheng 4帧参考视觉标尺、当前查询帧双线性匹配分布、逐帧进度曲线与单步差分塑形奖励及 GRPO 全0组破局对比"></svg>
+        </div>
+        <div class="viz-read" id="ruler-readout"></div>
+        <figcaption>拖动「当前查询帧 $t$」（或直接拖拽曲线图上的竖线）观察单次前向推理全链路：上方展示单条成功示教的 $K=4$ 参考关键帧标尺 $(k_1 \dots k_4)$ 与当前查询帧 $x_t$ 的物理状态及双线性头分类概率 $\boldsymbol{\pi}(t)$；中部对比 Yuheng 预测 $\hat{p}_t = \sum \pi_i p_i$、语义真值 $p_t^{\mathrm{GT}}$ 与无锚定 $t/T$ 基线；下方展示单步潜势塑形项 $\Delta \hat{p}_t = \gamma \hat{p}_t - \hat{p}_{t-1}$（$\gamma=0.99$）以及在硬任务 8 条全失败采样（0/8 稀疏奖励平局）下如何依托「物理裁判门控 + Yuheng 进度」恢复有效策略梯度。调节「锚点 $p_2$ 刻度」可验证无需重训的测试时标尺重塑。</figcaption>
+      </figure>
+
+      <h3>4. 双阶段语义准则标注与零泄漏数据引擎</h3>
+      <p>要监督上述语义空间软目标，训练集必须拥有忠实反映物理状态跃迁而非帧号的稠密标注。单轮直接让大模型给视频逐帧打分极易在不同轨迹间产生摇摆不定的里程碑边界。为此，作者构建了由前沿多模态推理模型驱动的<strong>两阶段准则语义标注管线（Two-Stage Rubric Semantic Annotation Pipeline）</strong>（图 3A，所调用的具体推理模型型号原文未披露）：</p>
+      <ul>
+        <li><strong>阶段 1（任务级准则冻结与参考标尺建立）</strong>：针对每个操作任务，构建并冻结结构化语义评分准则（明确规定必经操作阶段、可验证完成判据以及成功 / 次优 / 失败的边界），同时选定一组从初态严格推进至完成的统一参考关键帧。</li>
+        <li><strong>阶段 2（逐轨迹稠密语义打分与自动化质检）</strong>：在冻结的阶段 1 准则与参考关键帧锚定下，对目标轨迹的全部存储帧输出稠密语义进度 $\tilde{p}_t \in [0, 1]$ 及语义终局类别 $c(\tau) \in \{\text{success}, \text{suboptimal}, \text{failure}\}$。管线执行自动化一致性校验，<strong>严禁使用流逝时间插值、单调性强制、时序平滑或首尾强行钳位</strong>——因此悬停卡死自然呈现为水平平台，可恢复滑移呈现为短暂凹陷后回升，而不可逆掉物则陡然跌回零点附近。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2b_data_engine.jpg" alt="Yuheng 两阶段语义准则数据标注管线与 8 大数据集 16,321 条已验证训练轨迹构成">
+        <figcaption>图 3（原文 Figure 3）：两阶段语义准则清洗管线与多样化训练语料分布。（A）阶段 1 冻结任务专属语义准则与参考关键帧，阶段 2 对成功、次优与失败轨迹逐帧打分并通过一致性校验（零时间插值、零单调强制、零端点钳位）；（B）跨 8 个真机与仿真操作数据源清洗得到的 16,321 条高质量轨迹分布。</figcaption>
+      </figure>
+
+      <p><strong>零污染数据清洗</strong>：作者未采用百万级粗糙轨迹库，而是从 Robometer 处理的多源机器人池中严格剔除全部 OOD 评测基准及外部奖励模型训练集（如 RoboReward 训练划分），经质量校验后保留 <strong>16,321 条</strong>精标轨迹（图 3B）：Galaxea Open World（7,574 条，46.4%）、RH20T（4,873 条，29.9%）、LIBERO（2,260 条，13.8%）、RoboArena（745 条，4.6%）、AutoEval（400 条，2.5%）、FINO-Net（225 条，1.4%）、MetaWorld（144 条，0.9%）与 AgiBotWorld（100 条，0.6%）。每个任务确定性留出 $1\%$ 轨迹作为两个模型完全共享的验证集，确保验证轨迹在训练中既不作参考也不作查询。</p>
+
+      <details class="fold">
+        <summary>原文 Appendix Tables A.1 &amp; A.2：模型架构参数与训练采样完整超参数表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模块 / 超参数</th><th>Yuheng-4B</th><th>Yuheng-27B</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>基座 VLM 权重</td><td><code>Qwen3-VL-4B</code></td><td><code>Qwen3.8-27B</code></td></tr>
+                <tr><td>Transformer 层数与注意力结构</td><td>36 层全因果自注意力</td><td>64 层混合架构（48 线性注意力 + 16 全注意力，$3{:}1$）</td></tr>
+                <tr><td>骨干隐层维度 $D$ / 投影维度 $d$</td><td class="num">2,560 / 256</td><td class="num">5,120 / 256</td></tr>
+                <tr><td>视觉编码器状态</td><td>冻结</td><td>冻结</td></tr>
+                <tr><td>语言骨干微调方式</td><td>全参数微调（自注意力 + FFN + Norm）</td><td>基座冻结 + 16 层全注意力 $W_Q,W_K,W_V,W_O$ LoRA</td></tr>
+                <tr><td>LoRA 秩 $r$ / $\alpha$ / Dropout</td><td>不适用</td><td class="num">r = 256 / α = 64 (α/r = 0.25) / 0.05</td></tr>
+                <tr><td>双线性尺度打分器 MLP</td><td class="num">Linear(769, 256) → GELU → Linear(256, 1)</td><td class="num">Linear(769, 256) → GELU → Linear(256, 1)</td></tr>
+                <tr><td>可训练 LoRA / 尺度头参数量</td><td class="num">全 LM + 1.52M 头 (1,518,849)</td><td class="num">167.77M LoRA + 2.84M 头 = 170.61M (0.65%)</td></tr>
+                <tr><td>计算精度 / 主权重精度</td><td class="num">bfloat16 / float32</td><td class="num">bfloat16 / float32</td></tr>
+                <tr><td>优化器 / 学习率 / 权重衰减</td><td class="num">AdamW / 1.0×10⁻⁵ / 0.01</td><td class="num">AdamW / 1.0×10⁻⁵ / 0.01</td></tr>
+                <tr><td>学习率调度 / Warmup / 梯度裁剪</td><td class="num">Cosine / 10% / 1.0</td><td class="num">Cosine / 10% / 1.0</td></tr>
+                <tr><td>单卡批大小 / 数据加载线程 / 随机种子</td><td class="num">16（无梯度累积）/ 10 / 42</td><td class="num">16（无梯度累积）/ 10 / 42</td></tr>
+                <tr><td>关键帧采样 $K_0$ / 存活 $K$ / 平台阈值 $\delta_{\mathrm{plat}}$</td><td class="num">U{3..11} / K∈{2..11} / 0.01</td><td class="num">U{3..11} / K∈{2..11} / 0.01</td></tr>
+                <tr><td>总训练步数 / 保存间隔 / 发布权重步数</td><td class="num">15,000 / 每 3,000 步 / Step 3,000</td><td class="num">2,500 / 每 500 步 / Step 1,500</td></tr>
+                <tr><td>训练所用 GPU 卡数与总 GPU 小时数</td><td>原文未披露</td><td>原文未披露</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>5. 下游机器人策略精炼、监控与跨本体迁移机制</h3>
+      <p>原文第 5 节系统梳理了校准后的上下文语义进度如何嵌入机器人学习的五个核心环节：</p>
+      <ul>
+        <li><strong>在线强化学习精炼（Online RL Refinement）</strong>：在基于预训练扩散策略或 VLA 的在线 RL（如 DSRL、VLA-RL、SimpleVLA-RL）中，Yuheng 可提供基于潜势函数的稠密塑形奖励 $r_t = \gamma \hat{p}_t - \hat{p}_{t-1} + r_{\mathrm{term}}\,\mathbb{I}[\hat{p}_t \ge \tau_{\mathrm{succ}}]$。由于原地徘徊时 $\hat{p}_t$ 保持平台（单步塑形项 $\le 0$）、物理倒退时 $\hat{p}_t$ 骤降（立刻产生负惩罚），可有效抑制传统距离奖励常见的“贴近目标不接触”刷分行为；同时 <code>Yuheng-4B</code> 支持低延迟在线批量前向，而自定义刻度允许操作者把更多奖励梯度集中在精密对准阶段。（关于与物理成功验证器配对使用的安全边界，详见下文「关键洞察」与「局限与疑点」。）</li>
+        <li><strong>免训练离线价值估计与优势加权模仿（Offline RL &amp; AW-BC）</strong>：在 $\pi^*_{0.6}$ RECAP、IQL 或 AW-BC 中，Yuheng 无需针对每个新任务单独拟合价值网络，仅凭单条示教即可充当免训练状态价值评估器，用局部进度增量加权筛选推进帧、压制犹豫与回退片段。</li>
+        <li><strong>数据采集标准化与大规模语料过滤</strong>：参考关键帧与刻度既是遥操作员统一阶段动作的显式规范，也能在训练前自动筛除含反复物理回退或虚假未完结的噪声轨迹。</li>
+        <li><strong>运行时异常监控与自主停机</strong>：依托无未来帧依赖的逐帧在线评分，持续平台期可暴露抓空或机构卡死，相对历史峰值的断崖下跌可即刻捕获掉物或倾倒并触发纠偏与安全停机。</li>
+        <li><strong>单样本语义关键帧跨本体迁移</strong>：在单条源示教（甚至人手视频）上标注一次里程碑刻度，即可跨不同执行速度与机械臂构型的无标注轨迹检索最近邻目标进度帧，实现零人工重标的自动阶段切分。</li>
+      </ul>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>1. Yuheng Bench 构建与全量 OOD 主实验对比</h3>
+      <p>针对既有评测仅在成功轨迹上考察秩相关的盲区，作者构建了零数据泄漏的分布外基准 <strong>Yuheng Bench</strong>，涵盖 <strong>90 个未见操作任务、1,101 条轨迹与 31,088 帧</strong>经两阶段准则标注并由人工逐一复核修正的真值帧。基准特意维持了<strong>偏重失败与非完美执行的结果分布</strong>：仅 442 条（<strong>40.1%</strong>）属于成功档（$p^{\mathrm{GT}}_T \ge 2/3$），其余 659 条（<strong>59.9%</strong>）为非成功轨迹，含 110 条次优轨迹（$1/3 \le p^{\mathrm{GT}}_T < 2/3$）与 549 条失败轨迹（$p^{\mathrm{GT}}_T < 1/3$），并划分为三个互补诊断子集：① <strong>Real World OOD</strong>（40 个真机未见任务，跨 Franka、xArm、WidowX/Trossen、Koch 与 SO-101 五种平台，502 条 32 帧完整轨迹）；② <strong>Truncated Prefixes</strong>（同 40 个任务从成功回合中途截断的 259 条 16 帧不完整前缀，专测模型是否一到视频结尾就盲猜 100%）；③ <strong>RoboFAC</strong>（50 个细粒度操作失败分析任务，340 条 32 帧轨迹）。</p>
+      <p>评测固定抽取 <strong>58,272 对帧</strong>（每条轨迹 32 对共 35,232 对轨内配对；每任务组 256 对共 23,040 对跨轨配对，细分为 $\mathrm{S{\leftrightarrow}S}$、$\mathrm{N{\leftrightarrow}N}$、$\mathrm{S{\leftrightarrow}N}$，且每对以 50% 概率翻转前后顺序）。定义容差 $\epsilon = 0.10$ 的三值序关系 $\mathrm{rel}(u, v; 0.1) \in \{-1, 0, +1\}$（当 $|u - v| \le 0.1$ 时判为近似相等 $0$），同步汇报五项指标：<strong>轨内一致率（Within $\uparrow$）</strong>、<strong>跨轨一致率（Cross $\uparrow$）</strong>、三档<strong>终点一致率（Terminal $\uparrow$）</strong>、零容差<strong>逐帧绝对误差（Progress MAE $\downarrow$，单位 pp）</strong>以及前三项一致率的算术均分 <strong>Average（$\uparrow$）</strong>。在上下文公平性上，<code>GPT-6-Astra</code>（开启 high/max 推理强度）接收与 Yuheng 完全相同的交错参考关键帧与刻度提示词；原生支持首尾视觉上下文的 <code>GRM</code> 与 <code>GRM 2.0 Preview</code> 接收同一参考轨迹的首帧与末帧；其余纯文本条件训练的开源奖励模型均按各自官方发布权重与原生协议评测。</p>
+
+      <!-- Proportional SVG Chart 1: Main Benchmark Table 1 -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 4（重绘自原文 Table 1）：Yuheng Bench 全量 OOD 评测主榜单（90 未见任务 · 1,101 条轨迹 · 31,088 帧）</b>
+          <span>左：综合一致率 Average (%) ↑（越高越准） · 右：逐帧绝对误差 MAE (pp) ↓（越短越准）</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 448" style="min-width:560px" aria-label="Yuheng Bench 15个校准模型配置与 RynnValue 的综合一致率及逐帧绝对误差等比例条形图">
+            <!-- Header & Legend -->
+            <rect x="16" y="12" width="10" height="8" rx="2" fill="var(--c1)"/>
+            <text x="31" y="20" style="font-size:11px;fill:var(--c1);font-weight:600">Yuheng (Ours · 1.63 万条语义轨迹)</text>
+            <rect x="242" y="12" width="10" height="8" rx="2" fill="var(--c4)"/>
+            <text x="257" y="20" style="font-size:11px;fill:var(--c4)">闭源前沿模型 (&gt;10T 推理)</text>
+            <rect x="418" y="12" width="10" height="8" rx="2" fill="var(--c3)"/>
+            <text x="433" y="20" style="font-size:11px;fill:var(--muted)">开源专用奖励 / 进度 / 价值基线</text>
+
+            <text x="195" y="42" class="t" style="font-size:12px">综合一致率 Average (%) ↑ [0–85%]</text>
+            <text x="530" y="42" class="t" style="font-size:12px">逐帧误差 Progress MAE (pp) ↓ [0–35 pp]</text>
+
+            <!-- Grid lines Left: x0=195, max 85% -> width 272px (3.2 px/%) -->
+            <line x1="195" y1="50" x2="195" y2="424" stroke="var(--line-2)"/>
+            <line x1="275" y1="50" x2="275" y2="424" stroke="var(--line)" stroke-dasharray="2 3"/>
+            <line x1="355" y1="50" x2="355" y2="424" stroke="var(--line)" stroke-dasharray="2 3"/>
+            <line x1="435" y1="50" x2="435" y2="424" stroke="var(--line)" stroke-dasharray="2 3"/>
+            <text x="195" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">0%</text>
+            <text x="275" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">25%</text>
+            <text x="355" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">50%</text>
+            <text x="435" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">75%</text>
+
+            <!-- Grid lines Right: x0=530, max 35 pp -> width 182px (5.2 px/pp) -->
+            <line x1="530" y1="50" x2="530" y2="424" stroke="var(--line-2)"/>
+            <line x1="582" y1="50" x2="582" y2="424" stroke="var(--line)" stroke-dasharray="2 3"/>
+            <line x1="634" y1="50" x2="634" y2="424" stroke="var(--line)" stroke-dasharray="2 3"/>
+            <line x1="686" y1="50" x2="686" y2="424" stroke="var(--line)" stroke-dasharray="2 3"/>
+            <text x="530" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">0</text>
+            <text x="582" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">10</text>
+            <text x="634" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">20</text>
+            <text x="686" y="438" text-anchor="middle" class="m" style="font-size:9.5px;fill:var(--muted)">30 pp</text>
+
+            <!-- 15 Representative Rows from Table 1 (y start 64, step 24px) -->
+            <!-- 1. Yuheng-27B: Avg 75.7 (242.2px), MAE 9.8 (51.0px) -->
+            <rect x="8" y="53" width="744" height="21" rx="3" fill="var(--c1s)" opacity="0.65"/>
+            <text x="188" y="68" text-anchor="end" class="t" style="font-size:11.5px;fill:var(--c1)">Yuheng-27B (LoRA 0.65%)</text>
+            <rect x="195" y="57" width="242.2" height="13" rx="2" fill="var(--c1)"/>
+            <text x="442" y="68" class="m t" style="font-size:11px;fill:var(--c1)">75.7%</text>
+            <rect x="530" y="57" width="51.0" height="13" rx="2" fill="var(--c1)"/>
+            <text x="586" y="68" class="m t" style="font-size:11px;fill:var(--c1)">9.8 pp</text>
+
+            <!-- 2. GPT-6-Astra: Avg 75.5 (241.6px), MAE 12.0 (62.4px) -->
+            <text x="188" y="92" text-anchor="end" class="t" style="font-size:11.3px;fill:var(--c4)">GPT-6-Astra (high/max)</text>
+            <rect x="195" y="81" width="241.6" height="12" rx="2" fill="var(--c4)"/>
+            <text x="442" y="92" class="m" style="font-size:10.8px;fill:var(--c4)">75.5%</text>
+            <rect x="530" y="81" width="62.4" height="12" rx="2" fill="var(--c4)"/>
+            <text x="597" y="92" class="m" style="font-size:10.8px;fill:var(--c4)">12.0</text>
+
+            <!-- 3. Yuheng-4B: Avg 73.3 (234.6px), MAE 11.3 (58.8px) -->
+            <rect x="8" y="101" width="744" height="21" rx="3" fill="var(--c1s)" opacity="0.5"/>
+            <text x="188" y="116" text-anchor="end" class="t" style="font-size:11.5px;fill:var(--c1)">Yuheng-4B (Qwen3-VL-4B)</text>
+            <rect x="195" y="105" width="234.6" height="13" rx="2" fill="var(--c1)"/>
+            <text x="435" y="116" class="m t" style="font-size:11px;fill:var(--c1)">73.3%</text>
+            <rect x="530" y="105" width="58.8" height="13" rx="2" fill="var(--c1)"/>
+            <text x="594" y="116" class="m t" style="font-size:11px;fill:var(--c1)">11.3 pp</text>
+
+            <!-- 4. GRM 2.0 Preview 8B: Avg 64.9 (207.7px), MAE 21.9 (113.9px) -->
+            <text x="188" y="140" text-anchor="end" style="font-size:11.2px">GRM 2.0 Preview 8B</text>
+            <rect x="195" y="129" width="207.7" height="11.5" rx="2" fill="var(--c3)"/>
+            <text x="408" y="140" class="m" style="font-size:10.5px">64.9%</text>
+            <rect x="530" y="129" width="113.9" height="11.5" rx="2" fill="var(--c2)" opacity="0.78"/>
+            <text x="649" y="140" class="m" style="font-size:10.5px">21.9</text>
+
+            <!-- 5. Flora Rewarder 27B: Avg 64.1 (205.1px), MAE 19.1 (99.3px) -->
+            <text x="188" y="164" text-anchor="end" style="font-size:11.2px">Flora Rewarder 27B</text>
+            <rect x="195" y="153" width="205.1" height="11.5" rx="2" fill="var(--c3)"/>
+            <text x="405" y="164" class="m" style="font-size:10.5px">64.1%</text>
+            <rect x="530" y="153" width="99.3" height="11.5" rx="2" fill="var(--c2)" opacity="0.78"/>
+            <text x="634" y="164" class="m" style="font-size:10.5px">19.1</text>
+
+            <!-- 6. Robometer-4B (Global 8f): Avg 63.5 (203.2px), MAE 22.9 (119.1px) -->
+            <text x="188" y="188" text-anchor="end" style="font-size:11.2px">Robometer-4B (Global 8f)</text>
+            <rect x="195" y="177" width="203.2" height="11.5" rx="2" fill="var(--c3)"/>
+            <text x="403" y="188" class="m" style="font-size:10.5px">63.5%</text>
+            <rect x="530" y="177" width="119.1" height="11.5" rx="2" fill="var(--c2)" opacity="0.78"/>
+            <text x="654" y="188" class="m" style="font-size:10.5px">22.9</text>
+
+            <!-- 7. GRM 2.0 Preview 4B: Avg 63.2 (202.2px), MAE 21.2 (110.2px) -->
+            <text x="188" y="212" text-anchor="end" style="font-size:11.2px">GRM 2.0 Preview 4B</text>
+            <rect x="195" y="201" width="202.2" height="11.5" rx="2" fill="var(--c3)" opacity="0.85"/>
+            <text x="402" y="212" class="m" style="font-size:10.5px">63.2%</text>
+            <rect x="530" y="201" width="110.2" height="11.5" rx="2" fill="var(--c2)" opacity="0.72"/>
+            <text x="645" y="212" class="m" style="font-size:10.5px">21.2</text>
+
+            <!-- 8. RoboReward 8B: Avg 61.3 (196.2px), MAE 18.5 (96.2px) -->
+            <text x="188" y="236" text-anchor="end" style="font-size:11.2px">RoboReward 8B</text>
+            <rect x="195" y="225" width="196.2" height="11.5" rx="2" fill="var(--c3)" opacity="0.85"/>
+            <text x="396" y="236" class="m" style="font-size:10.5px">61.3%</text>
+            <rect x="530" y="225" width="96.2" height="11.5" rx="2" fill="var(--c2)" opacity="0.72"/>
+            <text x="631" y="236" class="m" style="font-size:10.5px">18.5</text>
+
+            <!-- 9. RoboReward 4B: Avg 60.3 (193.0px), MAE 20.6 (107.1px) -->
+            <text x="188" y="260" text-anchor="end" style="font-size:11.2px">RoboReward 4B</text>
+            <rect x="195" y="249" width="193.0" height="11.5" rx="2" fill="var(--c3)" opacity="0.8"/>
+            <text x="393" y="260" class="m" style="font-size:10.5px">60.3%</text>
+            <rect x="530" y="249" width="107.1" height="11.5" rx="2" fill="var(--c2)" opacity="0.7"/>
+            <text x="642" y="260" class="m" style="font-size:10.5px">20.6</text>
+
+            <!-- 10. Robometer-4B (Incr prefix): Avg 59.5 (190.4px), MAE 29.3 (152.4px) -->
+            <text x="188" y="284" text-anchor="end" style="font-size:11.2px">Robometer-4B (Incr. prefix)</text>
+            <rect x="195" y="273" width="190.4" height="11.5" rx="2" fill="var(--c3)" opacity="0.75"/>
+            <text x="390" y="284" class="m" style="font-size:10.5px">59.5%</text>
+            <rect x="530" y="273" width="152.4" height="11.5" rx="2" fill="var(--c6)" opacity="0.75"/>
+            <text x="687" y="284" class="m" style="font-size:10.5px">29.3</text>
+
+            <!-- 11. NimCritic: Avg 51.7 (165.4px), MAE 31.3 (162.8px) -->
+            <text x="188" y="308" text-anchor="end" style="font-size:11.2px">NimCritic</text>
+            <rect x="195" y="297" width="165.4" height="11.5" rx="2" fill="var(--muted)" opacity="0.7"/>
+            <text x="365" y="308" class="m" style="font-size:10.5px">51.7%</text>
+            <rect x="530" y="297" width="162.8" height="11.5" rx="2" fill="var(--c6)" opacity="0.8"/>
+            <text x="697" y="308" class="m" style="font-size:10.5px">31.3</text>
+
+            <!-- 12. DenseReward (Single frame): Avg 47.6 (152.3px), MAE 27.9 (145.1px) -->
+            <text x="188" y="332" text-anchor="end" style="font-size:11.2px">DenseReward (Single frame)</text>
+            <rect x="195" y="321" width="152.3" height="11.5" rx="2" fill="var(--muted)" opacity="0.65"/>
+            <text x="352" y="332" class="m" style="font-size:10.5px">47.6%</text>
+            <rect x="530" y="321" width="145.1" height="11.5" rx="2" fill="var(--c6)" opacity="0.7"/>
+            <text x="680" y="332" class="m" style="font-size:10.5px">27.9</text>
+
+            <!-- 13. DenseReward (3f thinking): Avg 47.4 (151.7px), MAE 27.4 (142.5px) -->
+            <text x="188" y="356" text-anchor="end" style="font-size:11.2px">DenseReward (3f thinking)</text>
+            <rect x="195" y="345" width="151.7" height="11.5" rx="2" fill="var(--muted)" opacity="0.6"/>
+            <text x="351" y="356" class="m" style="font-size:10.5px">47.4%</text>
+            <rect x="530" y="345" width="142.5" height="11.5" rx="2" fill="var(--c6)" opacity="0.68"/>
+            <text x="677" y="356" class="m" style="font-size:10.5px">27.4</text>
+
+            <!-- 14. GRM 8B: Avg 46.7 (149.4px), MAE 24.1 (125.3px) -->
+            <text x="188" y="380" text-anchor="end" style="font-size:11.2px">GRM 8B (3B: 45.4%)</text>
+            <rect x="195" y="369" width="149.4" height="11.5" rx="2" fill="var(--muted)" opacity="0.58"/>
+            <text x="349" y="380" class="m" style="font-size:10.5px">46.7%</text>
+            <rect x="530" y="369" width="125.3" height="11.5" rx="2" fill="var(--c2)" opacity="0.68"/>
+            <text x="660" y="380" class="m" style="font-size:10.5px">24.1</text>
+
+            <!-- 15. RynnValue* 8B: Avg 40.7 (130.2px), MAE N/A -->
+            <text x="188" y="404" text-anchor="end" style="font-size:11.2px">RynnValue* 8B (4B: 33.9%)</text>
+            <rect x="195" y="393" width="130.2" height="11.5" rx="2" fill="var(--muted)" opacity="0.48"/>
+            <text x="330" y="404" class="m" style="font-size:10.5px">40.7%*</text>
+            <text x="534" y="404" class="m" style="font-size:10.2px;fill:var(--muted)">—（预测剩余秒数，无归一化 MAE）</text>
+          </svg>
+        </div>
+        <figcaption>严格重绘自原文 Table 1（完整 17 组配置见下方折叠表）。<code>Yuheng-27B</code> 在 Table 1 全部 12 个数值列中斩获 10 项第一（75.7% Average、9.8 pp MAE），将最强开源基线 <code>GRM 2.0 Preview 8B</code>（64.9%，21.9 pp MAE）的逐帧误差削减 55%；<code>Yuheng-4B</code> 在完全相同的 <code>Qwen3-VL-4B</code> 骨干上以 1/65 的轨迹量领先 <code>Robometer-4B</code> 达 +9.8 pp（全局插值）与 +13.8 pp（因果前缀）。</figcaption>
+      </figure>
+
+      <p>拆解 Table 1 的同骨干受控对比可以清晰剥离出方法本身的增益：第一，<code>Yuheng-4B</code> 与 <code>Robometer-4B</code> 共享完全相同的 <code>Qwen3-VL-4B</code> 骨干，但 <code>Robometer-4B</code> 在 1,059,370 条轨迹上依赖 $t/T$ 与偏好监督，在非成功轨迹上的误差高达 26.2–32.8 pp，而仅用 16,321 条轨迹的 <code>Yuheng-4B</code> 将非成功轨迹 MAE 压至 <strong>11.4 pp</strong>（成功与非成功 MAE 仅差 0.3 pp）；第二，在 27B 混合 Qwen 规模上，仅调整 0.65% 参数的 <code>Yuheng-27B</code> 比全模型训练的 <code>Flora Rewarder 27B</code>（<code>Qwen3.5-27B</code>）综合高出 <strong>+11.6 pp</strong>，终点分层一致率更是拉出 <strong>+22.0 pp</strong> 的鸿沟（78.7% vs. 56.7%）；第三，即便给 $>10\text{T}$ 闭源模型 <code>GPT-6-Astra</code> 提供完全一致的参考关键帧提示词并开启最高推理预算，单次前向无解码的 <code>Yuheng-27B</code> 不仅在综合均分（75.7% vs. 75.5%）与整体 MAE（9.8 vs. 12.0 pp）上胜出，连轻量级 <code>Yuheng-4B</code> 也在非成功轨迹的轨内一致率（69.3% vs. 66.7%）、跨轨 $\mathrm{N{\leftrightarrow}N}$ 一致率（66.9% vs. 66.0%）与非成功帧 MAE（11.4 vs. 14.1 pp）上全面反超 <code>GPT-6-Astra</code>。</p>
+
+      <details class="fold">
+        <summary>原文 Table 1 &amp; Appendix Table C.1：Yuheng Bench 全量 17 组模型总表与三诊断子集完整数据</summary>
+        <div>
+          <p><strong>1. Yuheng Bench 全量 OOD 主实验完整结果（原文 Table 1，90 未见任务，1,101 条轨迹，31,088 帧，58,272 对比较）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型与配置</th>
+                  <th class="num">Avg ↑</th>
+                  <th class="num">Win All</th>
+                  <th class="num">Win Succ</th>
+                  <th class="num">Win Unsucc</th>
+                  <th class="num">Cross All</th>
+                  <th class="num">S↔S</th>
+                  <th class="num">N↔N</th>
+                  <th class="num">S↔N</th>
+                  <th class="num">Term. ↑</th>
+                  <th class="num">MAE All ↓</th>
+                  <th class="num">MAE Succ</th>
+                  <th class="num">MAE Unsucc</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>GPT-6-Astra (Reasoning high/max)</td><td class="num">75.5</td><td class="num">72.7</td><td class="num"><strong>81.5</strong></td><td class="num">66.7</td><td class="num">72.9</td><td class="num">77.8</td><td class="num">66.0</td><td class="num">75.9</td><td class="num"><strong>80.9</strong></td><td class="num">12.0</td><td class="num">9.4</td><td class="num">14.1</td></tr>
+                <tr><td>GRM 2.0 Preview (8B)</td><td class="num">64.9</td><td class="num">64.8</td><td class="num">69.6</td><td class="num">61.5</td><td class="num">56.8</td><td class="num">66.1</td><td class="num">50.7</td><td class="num">58.3</td><td class="num">73.1</td><td class="num">21.9</td><td class="num">17.8</td><td class="num">25.2</td></tr>
+                <tr><td>GRM 2.0 Preview (4B)</td><td class="num">63.2</td><td class="num">63.1</td><td class="num">68.3</td><td class="num">59.6</td><td class="num">56.9</td><td class="num">65.8</td><td class="num">50.4</td><td class="num">58.7</td><td class="num">69.5</td><td class="num">21.2</td><td class="num">16.9</td><td class="num">24.6</td></tr>
+                <tr><td>Flora Rewarder (27B)</td><td class="num">64.1</td><td class="num">68.0</td><td class="num">79.1</td><td class="num">60.5</td><td class="num">67.5</td><td class="num">78.7</td><td class="num">58.7</td><td class="num">70.1</td><td class="num">56.7</td><td class="num">19.1</td><td class="num">14.5</td><td class="num">22.7</td></tr>
+                <tr><td>Robometer-4B (Global 8f interp.)</td><td class="num">63.5</td><td class="num">70.0</td><td class="num">80.1</td><td class="num">63.2</td><td class="num">66.0</td><td class="num">76.1</td><td class="num">58.2</td><td class="num">68.2</td><td class="num">54.6</td><td class="num">22.9</td><td class="num">18.9</td><td class="num">26.2</td></tr>
+                <tr><td>Robometer-4B (Incremental prefix)</td><td class="num">59.5</td><td class="num">64.7</td><td class="num">71.8</td><td class="num">59.9</td><td class="num">60.4</td><td class="num">63.5</td><td class="num">56.1</td><td class="num">62.2</td><td class="num">53.5</td><td class="num">29.3</td><td class="num">24.9</td><td class="num">32.8</td></tr>
+                <tr><td>RoboReward (8B)</td><td class="num">61.3</td><td class="num">64.6</td><td class="num">72.9</td><td class="num">59.0</td><td class="num">62.0</td><td class="num">70.8</td><td class="num">56.2</td><td class="num">63.3</td><td class="num">57.3</td><td class="num">18.5</td><td class="num">15.5</td><td class="num">20.9</td></tr>
+                <tr><td>RoboReward (4B)</td><td class="num">60.3</td><td class="num">64.2</td><td class="num">73.5</td><td class="num">58.0</td><td class="num">60.5</td><td class="num">67.7</td><td class="num">53.8</td><td class="num">62.8</td><td class="num">56.0</td><td class="num">20.6</td><td class="num">16.6</td><td class="num">23.8</td></tr>
+                <tr><td>NimCritic (Default)</td><td class="num">51.7</td><td class="num">61.4</td><td class="num">70.6</td><td class="num">55.2</td><td class="num">51.3</td><td class="num">59.0</td><td class="num">44.9</td><td class="num">53.2</td><td class="num">42.4</td><td class="num">31.3</td><td class="num">24.4</td><td class="num">36.8</td></tr>
+                <tr><td>DenseReward (Single frame)</td><td class="num">47.6</td><td class="num">50.0</td><td class="num">50.5</td><td class="num">49.7</td><td class="num">48.2</td><td class="num">46.8</td><td class="num">48.0</td><td class="num">48.7</td><td class="num">44.5</td><td class="num">27.9</td><td class="num">27.7</td><td class="num">28.0</td></tr>
+                <tr><td>DenseReward (3 frame thinking)</td><td class="num">47.4</td><td class="num">51.5</td><td class="num">52.7</td><td class="num">50.7</td><td class="num">50.6</td><td class="num">52.6</td><td class="num">47.9</td><td class="num">51.9</td><td class="num">40.1</td><td class="num">27.4</td><td class="num">25.6</td><td class="num">28.8</td></tr>
+                <tr><td>GRM (8B)</td><td class="num">46.7</td><td class="num">49.8</td><td class="num">39.7</td><td class="num">56.5</td><td class="num">39.8</td><td class="num">35.4</td><td class="num">47.7</td><td class="num">36.0</td><td class="num">50.5</td><td class="num">24.1</td><td class="num">32.7</td><td class="num">17.3</td></tr>
+                <tr><td>GRM (3B)</td><td class="num">45.4</td><td class="num">49.0</td><td class="num">39.0</td><td class="num">55.7</td><td class="num">36.5</td><td class="num">31.3</td><td class="num">46.0</td><td class="num">31.9</td><td class="num">50.7</td><td class="num">25.0</td><td class="num">33.5</td><td class="num">18.2</td></tr>
+                <tr><td>RynnValue* (8B)</td><td class="num">40.7</td><td class="num">36.9</td><td class="num">53.6</td><td class="num">25.7</td><td class="num">44.5</td><td class="num">49.6</td><td class="num">34.8</td><td class="num">49.2</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+                <tr><td>RynnValue* (4B)</td><td class="num">33.9</td><td class="num">30.0</td><td class="num">43.0</td><td class="num">21.3</td><td class="num">37.9</td><td class="num">41.5</td><td class="num">29.4</td><td class="num">42.2</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+                <tr><td><strong>Yuheng-4B (Ours, Qwen3-VL-4B)</strong></td><td class="num">73.3</td><td class="num">73.1</td><td class="num">78.7</td><td class="num">69.3</td><td class="num">72.8</td><td class="num">77.9</td><td class="num">66.9</td><td class="num">75.1</td><td class="num">74.1</td><td class="num">11.3</td><td class="num">11.1</td><td class="num">11.4</td></tr>
+                <tr><td><strong>Yuheng-27B (Ours, Qwen3.8-27B LoRA)</strong></td><td class="num"><strong>75.7</strong></td><td class="num"><strong>74.0</strong></td><td class="num">80.9</td><td class="num"><strong>69.4</strong></td><td class="num"><strong>74.2</strong></td><td class="num"><strong>79.0</strong></td><td class="num"><strong>67.3</strong></td><td class="num"><strong>77.3</strong></td><td class="num">78.7</td><td class="num"><strong>9.8</strong></td><td class="num"><strong>9.3</strong></td><td class="num"><strong>10.2</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>2. 三大诊断子集分解明细（原文 Appendix Table C.1：Real World OOD / Truncated Prefixes / RoboFAC）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th class="num">RW Avg</th>
+                  <th class="num">RW Term</th>
+                  <th class="num">RW MAE</th>
+                  <th class="num">Trunc Avg</th>
+                  <th class="num">Trunc Term</th>
+                  <th class="num">Trunc MAE</th>
+                  <th class="num">FAC Avg</th>
+                  <th class="num">FAC Term</th>
+                  <th class="num">FAC MAE</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Yuheng-27B (Ours)</strong></td><td class="num"><u>74.4</u></td><td class="num">74.7</td><td class="num"><strong>10.6</strong></td><td class="num"><strong>74.7</strong></td><td class="num"><strong>81.1</strong></td><td class="num"><strong>7.4</strong></td><td class="num"><strong>77.5</strong></td><td class="num"><strong>82.9</strong></td><td class="num"><strong>9.6</strong></td></tr>
+                <tr><td>GPT-6-Astra (Proprietary)</td><td class="num"><strong>75.0</strong></td><td class="num"><strong>81.3</strong></td><td class="num">13.4</td><td class="num"><u>74.0</u></td><td class="num"><u>78.8</u></td><td class="num">8.9</td><td class="num"><u>76.3</u></td><td class="num"><u>82.1</u></td><td class="num"><u>11.2</u></td></tr>
+                <tr><td><strong>Yuheng-4B (Ours)</strong></td><td class="num">73.4</td><td class="num">71.3</td><td class="num"><u>12.0</u></td><td class="num">72.5</td><td class="num">72.2</td><td class="num"><u>8.0</u></td><td class="num">74.3</td><td class="num">79.7</td><td class="num">11.4</td></tr>
+                <tr><td>GRM 2.0 Preview 8B</td><td class="num">64.8</td><td class="num"><u>76.1</u></td><td class="num">21.7</td><td class="num">64.1</td><td class="num">68.7</td><td class="num">19.2</td><td class="num">64.6</td><td class="num">72.1</td><td class="num">23.2</td></tr>
+                <tr><td>Flora Rewarder 27B</td><td class="num">67.7</td><td class="num">65.1</td><td class="num">19.8</td><td class="num">57.9</td><td class="num">40.5</td><td class="num">13.1</td><td class="num">63.2</td><td class="num">56.5</td><td class="num">20.4</td></tr>
+                <tr><td>Robometer-4B (Global 8f)</td><td class="num">66.3</td><td class="num">61.4</td><td class="num">20.9</td><td class="num">58.0</td><td class="num">37.1</td><td class="num">19.5</td><td class="num">63.6</td><td class="num">57.9</td><td class="num">27.3</td></tr>
+                <tr><td>GRM 2.0 Preview 4B</td><td class="num">60.9</td><td class="num">67.9</td><td class="num">21.7</td><td class="num">62.5</td><td class="num">66.4</td><td class="num">18.0</td><td class="num">65.6</td><td class="num">74.1</td><td class="num">21.6</td></tr>
+                <tr><td>RoboReward 8B</td><td class="num">63.5</td><td class="num">58.2</td><td class="num">18.4</td><td class="num">66.6</td><td class="num">63.3</td><td class="num">9.6</td><td class="num">56.2</td><td class="num">51.5</td><td class="num">22.1</td></tr>
+                <tr><td>RoboReward 4B</td><td class="num">64.4</td><td class="num">61.4</td><td class="num">20.7</td><td class="num">61.5</td><td class="num">52.1</td><td class="num">11.3</td><td class="num">55.2</td><td class="num">51.2</td><td class="num">24.0</td></tr>
+                <tr><td>Robometer-4B (Incr. prefix)</td><td class="num">64.0</td><td class="num">61.0</td><td class="num">25.8</td><td class="num">55.4</td><td class="num">33.6</td><td class="num">22.4</td><td class="num">57.9</td><td class="num">57.6</td><td class="num">37.1</td></tr>
+                <tr><td>NimCritic</td><td class="num">59.6</td><td class="num">56.2</td><td class="num">26.9</td><td class="num">45.5</td><td class="num">17.4</td><td class="num">22.5</td><td class="num">46.4</td><td class="num">41.2</td><td class="num">41.3</td></tr>
+                <tr><td>DenseReward (Single / 3f)</td><td class="num">47.7 / 48.3</td><td class="num">44.4 / 41.8</td><td class="num">29.2 / 28.4</td><td class="num">50.6 / 50.4</td><td class="num">47.1 / 47.1</td><td class="num">23.1 / 22.8</td><td class="num">46.3 / 44.3</td><td class="num">42.6 / 32.4</td><td class="num">27.8 / 27.6</td></tr>
+                <tr><td>GRM (8B / 3B)</td><td class="num">41.1 / 40.2</td><td class="num">39.4 / 41.4</td><td class="num">25.5 / 27.6</td><td class="num">58.9 / 58.9</td><td class="num">65.3 / 66.8</td><td class="num">13.2 / 13.6</td><td class="num">48.1 / 45.0</td><td class="num">55.6 / 52.1</td><td class="num">26.1 / 25.5</td></tr>
+                <tr><td>RynnValue* (8B / 4B)</td><td class="num">43.6 / 37.6</td><td class="num">—</td><td class="num">—</td><td class="num">27.9 / 20.9</td><td class="num">—</td><td class="num">—</td><td class="num">42.8 / 35.3</td><td class="num">—</td><td class="num">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>2. 失败防盲诊断、受控机制消融与逐帧轨迹剖析</h3>
+      <p>为什么无锚定奖励模型在过去只测成功轨迹时看似表现良好，一进入结果均衡的真实评测就大幅退化？切换下方交互视图可以逐层检视原文的四组定量证据：</p>
+
+      <!-- Interactive Visualization 2: Diagnostic Subsets, Failure Drop, Ablations & Checkpoint Sweep -->
+      <figure class="blog-figure viz" id="viz-bench-diag">
+        <div class="viz-h">
+          <b>交互图表 2：失败防盲诊断、三大子集拆解、核心监督消融与训练稳定性</b>
+          <span id="diag-subtitle">数据严格取自原文 Table 1、Table 2、Appendix Table C.1 与 Table C.2</span>
+        </div>
+        <div class="viz-ctrl">
+          <label>切换定量切片
+            <div class="seg" id="diag-view-seg">
+              <button type="button" data-v="failgap" aria-pressed="true">成功 vs 失败落差 (Table 1)</button>
+              <button type="button" data-v="subsets">截断前缀 &amp; RoboFAC (Table C.1)</button>
+              <button type="button" data-v="ablation">t/T vs 语义 &amp; 冻结消融 (Table 2)</button>
+              <button type="button" data-v="ckpt">训练 Checkpoint 曲线 (Table C.2)</button>
+            </div>
+          </label>
+        </div>
+        <div class="viz-stage scroll">
+          <svg id="diag-svg" viewBox="0 0 760 310" style="min-width:540px" aria-label="Yuheng Bench 深度诊断与消融等比例可视化"></svg>
+        </div>
+        <div class="viz-read" id="diag-readout"></div>
+        <figcaption id="diag-caption">在纯成功轨迹上，<code>Robometer-4B</code>（80.1%）与 <code>Flora Rewarder 27B</code>（79.1%）的轨内排序几乎追平 <code>Yuheng-27B</code>（80.9%），因为无意外发生时帧号单调递增天然关联进度；一旦转入非成功轨迹与终局分层判定，两者暴跌 17–25 个百分点，暴露出严重的乐观偏置。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 2 &amp; Appendix Table C.2：核心机制消融实验与全周期 Checkpoint 评测原始数据表</summary>
+        <div>
+          <p><strong>1. 受控机制消融实验（原文 Table 2，全量 1,101 条轨迹 Yuheng Bench，58,272 对比较）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>消融组与模型变体</th>
+                  <th>骨干参数调整</th>
+                  <th>监督信号</th>
+                  <th class="num">Within ↑</th>
+                  <th class="num">Cross ↑</th>
+                  <th class="num">Term. ↑</th>
+                  <th class="num">Avg ↑</th>
+                  <th class="num">MAE (pp) ↓</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Yuheng w/o Semantic Labels (4B)</td><td>Full LM + Head</td><td>同轨迹时间插值 ($t/T$)</td><td class="num">65.6</td><td class="num">62.2</td><td class="num">60.3</td><td class="num">62.7</td><td class="num">21.9</td></tr>
+                <tr><td>Frozen Backbone Probe (4B, Step 9k)</td><td>冻结 VLM（仅训头）</td><td>跨轨迹校准语义软标签</td><td class="num">63.4</td><td class="num">58.9</td><td class="num">46.3</td><td class="num">56.2</td><td class="num">24.9</td></tr>
+                <tr><td><strong>Yuheng-4B (完整版, Step 3k)</strong></td><td><strong>Full LM + Head</strong></td><td><strong>跨轨迹校准语义软标签</strong></td><td class="num"><strong>73.1</strong></td><td class="num"><strong>72.8</strong></td><td class="num"><strong>74.1</strong></td><td class="num"><strong>73.3</strong></td><td class="num"><strong>11.3</strong></td></tr>
+                <tr><td>Yuheng w/o Semantic Labels (27B, Step 1k)</td><td>16 层全注意力 LoRA + Head</td><td>同轨迹时间插值 ($t/T$)</td><td class="num">64.5</td><td class="num">60.5</td><td class="num">50.6</td><td class="num">58.5</td><td class="num">24.6</td></tr>
+                <tr><td>Frozen Backbone Probe (27B)</td><td>冻结 VLM（仅训头）</td><td>跨轨迹校准语义软标签</td><td class="num">64.4</td><td class="num">63.0</td><td class="num">43.9</td><td class="num">57.1</td><td class="num">22.1</td></tr>
+                <tr><td><strong>Yuheng-27B (完整版, Step 1.5k)</strong></td><td><strong>16 层全注意力 LoRA + Head</strong></td><td><strong>跨轨迹校准语义软标签</strong></td><td class="num"><strong>74.0</strong></td><td class="num"><strong>74.2</strong></td><td class="num"><strong>78.7</strong></td><td class="num"><strong>75.7</strong></td><td class="num"><strong>9.8</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>2. 全训练周期保存点扫描（原文 Appendix Table C.2，验证发布权重无测试集挑点偏置）</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th class="num">训练步数</th>
+                  <th class="num">Avg ↑</th>
+                  <th class="num">Win All / Succ / Unsucc</th>
+                  <th class="num">Cross All / S↔N</th>
+                  <th class="num">Term. ↑</th>
+                  <th class="num">MAE All / Succ / Unsucc ↓</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Yuheng-27B</td><td class="num">500</td><td class="num">75.0</td><td class="num">72.6 / 79.8 / 67.8</td><td class="num">73.2 / 76.6</td><td class="num">79.1</td><td class="num">10.9 / 10.3 / 11.4</td></tr>
+                <tr><td>Yuheng-27B</td><td class="num">1,000</td><td class="num">74.8</td><td class="num">72.3 / 80.2 / 67.0</td><td class="num">73.5 / 76.6</td><td class="num">78.5</td><td class="num">11.0 / 9.8 / 11.9</td></tr>
+                <tr><td><strong>Yuheng-27B (发布权重)</strong></td><td class="num"><strong>1,500</strong></td><td class="num"><strong>75.7</strong></td><td class="num"><strong>74.0</strong> / 80.9 / <strong>69.4</strong></td><td class="num"><strong>74.2</strong> / <strong>77.3</strong></td><td class="num">78.7</td><td class="num"><strong>9.8</strong> / 9.3 / <strong>10.2</strong></td></tr>
+                <tr><td>Yuheng-27B</td><td class="num">2,000</td><td class="num">75.4</td><td class="num">73.1 / 80.7 / 68.1</td><td class="num">73.6 / 76.8</td><td class="num"><strong>79.5</strong></td><td class="num">10.2 / <strong>9.2</strong> / 11.0</td></tr>
+                <tr><td>Yuheng-27B</td><td class="num">2,500</td><td class="num">75.6</td><td class="num">73.7 / <strong>81.1</strong> / 68.8</td><td class="num">73.9 / 77.2</td><td class="num">79.3</td><td class="num"><strong>9.8</strong> / <strong>9.2</strong> / 10.4</td></tr>
+                <tr><td><strong>Yuheng-4B (发布权重)</strong></td><td class="num"><strong>3,000</strong></td><td class="num">73.3</td><td class="num">73.1 / 78.7 / 69.3</td><td class="num">72.8 / 75.1</td><td class="num">74.1</td><td class="num">11.3 / 11.1 / 11.4</td></tr>
+                <tr><td>Yuheng-4B</td><td class="num">6,000</td><td class="num">72.5</td><td class="num">71.7 / 78.6 / 67.1</td><td class="num">72.2 / 74.6</td><td class="num">73.7</td><td class="num">12.0 / 11.0 / 12.7</td></tr>
+                <tr><td>Yuheng-4B</td><td class="num">9,000</td><td class="num">73.6</td><td class="num">72.6 / 78.5 / 68.6</td><td class="num">73.2 / 75.2</td><td class="num">74.9</td><td class="num">11.4 / 10.7 / 12.0</td></tr>
+                <tr><td>Yuheng-4B</td><td class="num">12,000</td><td class="num">72.3</td><td class="num">71.4 / 76.8 / 67.8</td><td class="num">72.4 / 74.1</td><td class="num">73.1</td><td class="num">12.0 / 11.7 / 12.3</td></tr>
+                <tr><td>Yuheng-4B</td><td class="num">15,000</td><td class="num">71.8</td><td class="num">71.1 / 76.3 / 67.6</td><td class="num">72.3 / 74.1</td><td class="num">71.9</td><td class="num">12.0 / 11.8 / 12.1</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <figure class="blog-figure">
+        <img src="fig/fig4_qualitative_comparison.jpg" alt="Yuheng-27B 与四类专用奖励基线在成功、末端扰动次优与抓起滑脱失败三条未见轨迹上的逐帧原始预测曲线对比">
+        <figcaption>图 5（原文 Figure 5）：未见轨迹上的无平滑逐帧进度预测对比。（A）成功将橙杯从左移到右：<code>Yuheng-27B</code> 紧贴物理位移从 0% 升至 97%，而 <code>GRM 2.0 8B</code> 在第 10 帧即过早饱和至 100%，丧失后半段放置的奖励梯度；（B）同任务末端碰歪杯子的次优轨迹（真值第 26 帧达 86% 后回落至 60%）：<code>Yuheng-27B</code> 准确捕获峰值（93%）与终局回落（66%），而 <code>Flora Rewarder</code>、<code>RoboReward 8B</code> 与 <code>Robometer-4B</code> 全程钉死在 93%–100%；（C）将叉子收入黄盒时第 26 帧提起（70%）、第 27 帧失手掉在盒外（0%）：<code>Yuheng-27B</code> 在两帧内从 68% 断崖式跌回 3%，而 <code>Robometer-4B</code> 反而继续涨到 71%。</figcaption>
+      </figure>
+
+      <h3>3. 可控自定义进度刻度、跨轨迹语义对齐与单人手视频跨本体迁移</h3>
+      <p>显式以上下文参考关键帧做锚定，还直接解锁了无锚定奖励模型无法实现的三大通用度量能力：</p>
+      <ul>
+        <li><strong>零参数更新的可控进度刻度（图 6A）</strong>：在未见任务 <em>Close the drawer</em> 上固定相同的 3 张参考关键帧（第 1、18、32 帧）与全部查询图像，仅将提示词中第 2 张关键帧的刻度数值从 <code>[0%, 20%, 100%]</code> 改为 <code>[0%, 60%, 100%]</code>，<code>Yuheng-27B</code> 在第 18 帧的无平滑输出立即从 <strong>20.3% 切换至 59.9%</strong>（第 1 帧稳定在 0.1%–0.2%，第 32 帧稳定在 99.8%–99.9%），前后所有中间帧也随之平滑重标定。这证实模型将提示词中的锚点数值真正当作度量标尺，而非死记每个任务的单一曲线。</li>
+        <li><strong>变速度轨迹间的共享语义对齐（图 6B）</strong>：以 <em>Stack the three paper cups in order from left to right</em> 的轨迹 <code>T1</code> 为参考标尺，<code>Yuheng-27B</code> 将另外三条执行快慢迥异的未见人类轨迹 <code>T2</code>–<code>T4</code> 映射到同一语义坐标系。直接在各条预测曲线上检索最接近 <strong>60%</strong> 进度阈值的离散帧（分别为第 23、24、20、27 帧，32 帧采样下预测分介于 49%–62%），四条轨迹精准命中了完全一致的物理阶段——手握中叠纸杯悬停在最右侧纸杯正上方。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig5_capabilities_scale_align.jpg" alt="Yuheng 测试时可控进度刻度重塑与跨变速度轨迹的 60% 语义里程碑自动对齐检索">
+        <figcaption>图 6（原文 Figure 6）：可控自定义进度刻度与跨轨迹语义对齐。（A）关抽屉任务固定参考图像不变，仅将提示词中 Keyframe 2 锚点从 20% 改为 60%，第 18 帧预测即从 20.3% 转向 59.9% 并重塑全轨迹斜率；（B）以 <code>T1</code> 为标尺对齐三条变速度叠杯轨迹 <code>T2</code>–<code>T4</code>，按 60% 目标进度检索出的离散帧（帧 23、24、20、27）精确对应同一物理子阶段。</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>从单条人手视频零样本跨本体迁移至夹爪与五指灵巧手（图 7）</strong>：为新机器人构型从头录制成功机械臂示教往往成本高昂，而随手拍一段人手演示只需数秒。在 <em>Place the cucumber in the blue crate</em> 任务中，仅抽取<strong>单条人手视频的 4 张关键帧</strong>（刻度 <code>[0%, 33%, 66%, 100%]</code>）作为唯一上下文标尺，<code>Yuheng-27B</code> 在零微调、无平滑、无首尾钳位的条件下，跨越巨大外观与视角差异直接为 <strong>YAM 平行夹爪机械臂</strong>（从 1.6% 平稳升至放入篮内的 <strong>97.6%</strong>）和 <strong>Wuji 五指灵巧手</strong>（成功回合升至 <strong>90.1%</strong>）输出校准进度；而在另一条 Wuji 灵巧手抓取黄瓜后失手掉回桌面的失败尝试中，曲线在第 14 帧抓起时达到峰值 <strong>42.3%</strong>，滑脱后立即暴跌至终局 <strong>1.1%</strong>。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig6_cross_embodiment_oneshot.jpg" alt="仅用单条人手视频的 4 张关键帧作为上下文标尺，零样本迁移至 YAM 平行夹爪机械臂与 Wuji 五指灵巧手的成功及滑脱失败轨迹">
+        <figcaption>图 7（原文 Figure 7）：单条人手视频驱动的跨本体零样本迁移。顶部：人手放置黄瓜的 4 帧参考标尺（$[0\%, 33\%, 66\%, 100\%]$）；中部与底部：<code>Yuheng-27B</code> 直接为 YAM 平行夹爪成功轨迹（1.6% → 97.6%）、Wuji 五指灵巧手成功轨迹（→ 90.1%）及灵巧手中途滑脱失败轨迹（第 14 帧峰值 42.3% → 掉落后 1.1%）输出与物理物体状态严格同步的逐帧评分。</figcaption>
+      </figure>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>反直觉的尺度反转定律：用 $t/T$ 时间监督时，模型越大反而学得越坏</strong>：对比 Table 2 的受控消融可以看到极具启发性的分叉——在完全相同的上下文架构与微调配置下，若退回同轨迹流逝时间插值（<em>Yuheng w/o Semantic Labels</em>），将基座从 4B 扩大到 27B 不仅没有增益，反而使综合一致率从 <strong>62.7% 倒退至 58.5%</strong>（终点一致率从 60.3% 跌至 <strong>50.6%</strong>，MAE 恶化至 24.6 pp）；只有换成跨轨迹校准语义软标签后，4B $\to$ 27B 才展现出正向规模扩展（73.3% $\to$ 75.7%，终点一致率 74.1% $\to$ 78.7%）。原因在于容量越大的 VLM 越擅长从光影微变、背景位移或手臂展开幅度中死记“视频播到了第几秒”的伪捷径；不切断监督信号与时钟时间的绑定，单纯扩大模型与数据规模只会加剧乐观幻觉。</li>
+        <li><strong>把“绝对回归”改写为“相对标尺比对”，是 1.6 万条数据击败 106 万条数据的根源</strong>：无锚定奖励模型被迫在网络权重里记住世间万千任务各自的中间里程碑比例；Yuheng 把特定任务的阶段定义外置给推理时的 $K$ 帧参考标尺，使网络只需学习跨任务的通用技能——<strong>在参考图像序列中做视觉状态插值定位</strong>。这既解释了为何 16,321 条精标轨迹就能大幅超越 106 万条弱时间轨迹，也让测试时零重训重塑奖励曲线成为可能。</li>
+        <li><strong>冻结 VLM 探针崩塌 18.6 个点，揭示通用视觉表征与细粒度跨图状态对齐之间存在关键断层</strong>：即便拥有完全相同的语义软标签与双线性尺度头，冻结 VLM 仅训练投影头（Table 2B）在 4B 与 27B 上分别只拿到 56.2% 与 57.1%（终点一致率仅 46.3% 与 43.9%）。预训练 VLM 的原始顶层隐状态偏向全局图文语义摘要，而非跨 $K+1$ 张同场景图像的细微接触几何比对；在 <code>Qwen3.8-27B</code> 的 64 层混合架构中，仅对 16 层全因果自注意力的 QKVO 开放 rank-256 LoRA（保留全部 48 层线性注意力与 MLP 冻结以锁住世界常识），仅训 500 步就跃升至 75.0%，精准打通了跨图状态对应回路。</li>
+        <li><span class="interp">解读</span><strong>在强化学习（如 GRPO / VLA-RL）中的最佳安全落位：用稠密进度打破“全 0 退化组”，同时坚持物理或终局验证器门控</strong>：在高难操作任务的在线 GRPO 训练中，策略初期常出现整组 8 条采样全未彻底成功（0/8 平局），二值奖励下方差为零、整批交互作废。Yuheng 的非单调校准进度能立刻在失败组内区分出“抓起并贴近孔口（64%）”、“半途卡死（36%）”与“掉物/未动（2%–3%）”。但同样要看到，即便是 <code>Yuheng-27B</code>，三档终点一致率也为 <strong>78.7%</strong>（<code>Yuheng-4B</code> 为 <strong>74.1%</strong>）——在有精确物理判分器的仿真环境或高精度装配中，绝不应直接丢弃 0/1 终局裁判改由纯视觉进度拍板，而应采用<strong>裁判门控复合奖励</strong> $R = R_{\mathrm{verif}} + \lambda \hat{p}_T$（取 $\lambda \in [0.1, 0.2] < 1$，确保任何未过检轨迹严格低于真实成功）或有界潜势塑形 $\gamma \hat{p}_t - \hat{p}_{t-1}$，兼顾全 0 组破局与零刷分风险。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>原文自述局限（Section 6 Conclusion）</strong>：</p>
+      <ul>
+        <li><strong>查询侧单帧独立评估缺乏短时运动窗口</strong>：当前每次前向仅在查询侧输入单张静态图像 $x_t$，未拼接查询侧历史帧或光流窗口。当静态画面在相反运动方向上高度相似时（如周期性搅拌、摇晃、拧螺丝圈数累计，或对称的开门 vs. 关门瞬间），单帧观测难以消解运动方向歧义。</li>
+        <li><strong>单路第三人称 RGB 在重度遮挡与紧公差接触下存在感知盲区</strong>：虽然单视角 RGB 有利于跨异构本体（人手 $\to$ 机械臂）零样本迁移，但在机械臂末端严重遮挡接触面的毫米级装配任务中，缺乏腕部相机、深度、触觉或关节力矩等多模态互补信号。</li>
+        <li><strong>尚未完成真实闭环强化学习与大规模自治车队的端到端实证</strong>：原文第 5 节给出了五大下游范式的机制设计，而将 Yuheng 真正接入在线闭环 RL 策略训练、标准化遥操作采集系统及超大规模视频清洗管线的实机闭环实验被明确列为后续工作。</li>
+      </ul>
+
+      <p><strong>独立审视与技术疑点</strong>：</p>
+      <ul>
+        <li><span class="interp">解读</span><strong>在线 RL 主动寻优下的视觉对抗刷分（Visual Reward Hacking）未经压力测试</strong>：Yuheng Bench（含 RoboFAC）检验的是策略自然执行产生的卡顿与掉物，而非强化学习策略针对固定奖励模型主动搜索“高分假姿态”的对抗过程。在单目静态 RGB 输入下，策略若学会把夹爪移动到沿相机视线恰好挡住插孔缝隙的位置悬停，单视角视觉比对可能误判为已完成插入。因此在无物理引擎裁判的真机 RL 中接入前，建议配置双视角交叉取小值（$\min(\hat{p}^{\mathrm{front}}_t, \hat{p}^{\mathrm{wrist}}_t)$）或高阈值接触校验。</li>
+        <li><span class="interp">解读</span><strong>固定参考前缀重复编码的在线推理开销与 KV Cache 优化空间</strong>：由提示词结构（Appendix Box B.1）可见，同一回合全部 $T$ 步查询共享完全一致的指令与 $K$ 张参考关键帧前缀，且处于因果掩码最前端。若每次查询帧 $x_t$ 都从头重算整段 $K+1$ 图序列（且官方开源推理库默认关闭缓存以直接抽取全序列末端隐状态），32 步回合将重复编码多达 $32K$ 张参考图。对纯全注意力的 <code>Yuheng-4B</code> 而言，预先缓存 `END REFERENCE KEYFRAMES` 之前的 KV Cache 与锚点投影 $\mathbf{a}_1 \dots \mathbf{a}_K$ 即可将每步在线开销降至<strong>单张查询图</strong>前向；对含 48 层门控线性注意力的 <code>Yuheng-27B</code> 则需同步快照线性注意力的循环状态张量。此外，原文未披露单帧实测挂钟延迟、训练所用 GPU 型号与总卡时，亦未披露两阶段标注引擎调用的具体前沿多模态推理模型名称。</li>
+        <li><span class="interp">解读</span><strong>单参考路径假设在多模态解法任务上的局限</strong>：Yuheng 依赖单条参考示教定义里程碑序列 $(k_1, \dots, k_K)$。对于存在多种等价执行顺序或对称抓取路径的组合任务（例如桌上有 A、B 两物需先后收入盒中，参考示教按 A$\to$B 执行，而查询策略按 B$\to$A 执行），查询轨迹在完成 B 但未动 A 时的物理状态与参考标尺中间帧 $k_2$（完成 A 未动 B）会出现视觉错位，可能需要扩展为多参考分支集合匹配才能完备覆盖多模态策略分布。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <ul>
+            <li><strong>In-Context Reference Scale Anchoring（上下文参考标尺锚定）</strong>：将单条成功示教抽取的 $K$ 帧有序关键帧 $(k_1, \dots, k_K)$ 与单调进度锚点 $(p_1, \dots, p_K)$ 作为多模态上下文输入，把开放任务进度估计转化为相对于显式视觉里程碑的状态定位机制。</li>
+            <li><strong>Variable-Cardinality Bilinear Scale Head（可变基数双线性尺度投影头）</strong>：在 VLM 顶层隐状态上提取各参考锚点与查询帧的投影向量 $(\mathbf{a}_i, \mathbf{q})$，拼接双线性逐元素乘积 $\mathbf{a}_i \odot \mathbf{q}$ 与标量刻度 $p_i$ 后用共享 MLP 打分，借由期望值 $\hat{p}_t = \sum_{i=1}^{K} \pi_i p_i$ 适配任意关键帧数量 $K$ 与自定义刻度的读出头。</li>
+            <li><strong>Plateau Deduplication（平台期去重）</strong>：动态采样参考关键帧时，将相邻原始语义进度差小于 $\delta_{\mathrm{plat}} = 0.01$ 的静止停顿帧折叠为单帧代表，以保证参考标尺严格单调递增（$p_1 < p_2 < \dots < p_K$）的预处理步骤。</li>
+            <li><strong>Expectation-Consistent Soft Target（期望一致分段线性软目标）</strong>：在归一化语义进度空间内对包围真实进度 $p^{\star}$ 的相邻两锚点 $(p_\ell, p_{\ell+1})$ 按线性距离分配分类概率质量 $(1-\alpha, \alpha)$，严格满足 $\mathbb{E}_{i \sim \mathbf{y}}[p_i] = p^{\star}$ 的软交叉熵监督目标。</li>
+            <li><strong>Ternary Ordering Agreement（带容差三值序一致率）</strong>：Yuheng Bench 采用的成对比较指标，容差 $\epsilon = 0.10$ 内判为近似相等（$0$），超出容差判为严格大于（$+1$）或小于（$-1$），分别在同轨迹内（Within）与同任务跨轨迹间（Cross）检验预测序关系与语义真值的一致比例。</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  // =========================================================================
+  // Interactive Viz 1: Yuheng In-Context Visual Progress Ruler & RL Shaping
+  // Grounded in Eq. (3)-(6), Fig. 5C (Collect fork to yellow box) & Fig. 6A
+  // =========================================================================
+  const rulerSvg = document.getElementById('ruler-main-svg');
+  const rulerRead = document.getElementById('ruler-readout');
+  const tSlider = document.getElementById('ruler-t-slider');
+  const tOut = document.getElementById('ruler-t-out');
+  const p2Slider = document.getElementById('ruler-p2-slider');
+  const p2Out = document.getElementById('ruler-p2-out');
+  const playBtn = document.getElementById('ruler-play-btn');
+
+  let curTrajMode = 'drop'; // 'drop' | 'stall' | 'normal'
+  let curT = 27;            // 1..32
+  let curP2 = 25;           // 15..65 (%)
+  let playTimer = null;
+
+  // Derive monotonic K=4 scale [0, p2, p3, 100] (%)
+  function getAnchors(p2) {
+    const p3 = Math.min(92, Math.max(p2 + 18, Math.round(48 + 0.56 * p2)));
+    return [0, p2, p3, 100];
+  }
+
+  // Physical stage coordinate s(t) in [0, 3] across 32 frames:
+  // s=0: initial poised (k1), s=1: fork grasped on left (k2, t=11),
+  // s=2: fork lifted & poised above yellow box (k3, t=24), s=3: placed inside box (k4, t=32)
+  function getStageCoord(mode, t) {
+    const smooth = (u) => {
+      const c = V4U.clamp(u, 0, 1);
+      return c * c * (3 - 2 * c);
+    };
+    if (mode === 'normal') {
+      if (t <= 11) return 0.02 + 0.98 * smooth((t - 1) / 10);
+      if (t <= 24) return 1.00 + 1.00 * smooth((t - 11) / 13);
+      return 2.00 + 0.97 * smooth((t - 24) / 8);
+    }
+    if (mode === 'stall') {
+      if (t <= 11) return 0.02 + 0.98 * smooth((t - 1) / 10);
+      if (t <= 16) return 1.00 + 0.34 * smooth((t - 11) / 5);
+      // Kinematic jam / hesitation plateau around s = 1.34
+      return 1.34 + 0.025 * Math.sin((t - 16) * 1.1);
+    }
+    // 'drop': lifts to s=2.03 at t=25 (~68%), slips at t=26, lies dropped outside box t=27..32 (~3%)
+    if (t <= 11) return 0.02 + 0.98 * smooth((t - 1) / 10);
+    if (t <= 25) return 1.00 + 1.03 * smooth((t - 11) / 14);
+    if (t === 26) return 0.68;
+    return 0.09 + 0.015 * Math.max(0, 30 - t);
+  }
+
+  // Simulate Bilinear Scale Head Softmax pi_i(t) and Expected Value Eq. (6)
+  function evalYuhengAt(mode, t, anchors) {
+    const s = getStageCoord(mode, t);
+    // Sharpened bilinear anchor-query compatibility logits around stage s
+    const tau = 0.24;
+    const logits = [0, 1, 2, 3].map((idx) => {
+      const dist2 = (s - idx) * (s - idx);
+      return -dist2 / tau;
+    });
+    const maxZ = Math.max(...logits);
+    const exps = logits.map((z) => Math.exp(z - maxZ));
+    const sumExp = exps.reduce((a, b) => a + b, 0);
+    const pi = exps.map((e) => e / sumExp);
+    const pHat = pi.reduce((acc, w, i) => acc + w * anchors[i], 0);
+
+    // Semantic GT piecewise linear in anchor space
+    const ell = Math.min(2, Math.max(0, Math.floor(s)));
+    const alpha = V4U.clamp(s - ell, 0, 1);
+    const pGT = (1 - alpha) * anchors[ell] + alpha * anchors[ell + 1];
+
+    // Unanchored t/T baseline (ignores custom anchor p2 and misses stalls/drops; Fig. 5C Robometer ~71% on drop)
+    let pBase;
+    if (mode === 'normal') {
+      pBase = Math.min(99, 3 + 96 * Math.pow((t - 1) / 23, 0.86));
+    } else if (mode === 'stall') {
+      pBase = Math.min(91, 3 + 88 * Math.pow((t - 1) / 31, 0.88));
+    } else {
+      // 'drop': rises with elapsed time/arm motion, dipping only trivially and climbing to ~71% at frame 32
+      pBase = 2 + 69 * Math.pow((t - 1) / 31, 0.88);
+    }
+
+    return { s, pi, pHat, pGT, pBase };
+  }
+
+  // Draw miniature physical manipulation thumbnail (gripper + fork + yellow target box)
+  function drawSceneThumb(parent, x, y, w, h, stateSpec, borderCol, bgCol) {
+    const g = el('g');
+    g.appendChild(el('rect', { x, y, width: w, height: h, rx: 4, fill: bgCol || 'var(--bg)', stroke: borderCol, 'stroke-width': '1.3' }));
+    // Tabletop
+    const ty = y + h - 13;
+    g.appendChild(el('line', { x1: x + 6, y1: ty, x2: x + w - 6, y2: ty, stroke: 'var(--line-2)', 'stroke-width': '1.2' }));
+    // Yellow target box on right side
+    const bx = x + w * 0.60, bw = w * 0.27, bh = 15;
+    g.appendChild(el('path', {
+      d: `M ${bx} ${ty - bh} L ${bx} ${ty} L ${bx + bw} ${ty} L ${bx + bw} ${ty - bh}`,
+      fill: 'var(--c5s)', stroke: 'var(--c5)', 'stroke-width': '1.8'
+    }));
+
+    // Gripper & Fork coordinates from stateSpec: { gx, gy, closed, fx, fy, dropped, jammed }
+    const gx = x + w * stateSpec.gx;
+    const gy = y + h * stateSpec.gy;
+    // Arm wrist stem
+    g.appendChild(el('line', { x1: gx, y1: y + 3, x2: gx, y2: gy - 5, stroke: 'var(--ink-2)', 'stroke-width': '2.2' }));
+    const jaw = stateSpec.closed ? 3.5 : 7.2;
+    g.appendChild(el('path', {
+      d: `M ${gx - jaw} ${gy - 5} L ${gx + jaw} ${gy - 5} M ${gx - jaw} ${gy - 5} L ${gx - jaw} ${gy + 4} M ${gx + jaw} ${gy - 5} L ${gx + jaw} ${gy + 4}`,
+      fill: 'none', stroke: 'var(--ink)', 'stroke-width': '1.7', 'stroke-linecap': 'round'
+    }));
+
+    // Fork object
+    const fx = x + w * stateSpec.fx;
+    const fy = y + h * stateSpec.fy;
+    const fCol = stateSpec.dropped ? 'var(--bad)' : 'var(--c1)';
+    g.appendChild(el('line', { x1: fx - 6, y1: fy, x2: fx + 6, y2: fy, stroke: fCol, 'stroke-width': '2.2', 'stroke-linecap': 'round' }));
+    g.appendChild(el('line', { x1: fx + 6, y1: fy - 2, x2: fx + 9, y2: fy - 2, stroke: fCol, 'stroke-width': '1.2' }));
+    g.appendChild(el('line', { x1: fx + 6, y1: fy + 2, x2: fx + 9, y2: fy + 2, stroke: fCol, 'stroke-width': '1.2' }));
+
+    if (stateSpec.dropped) {
+      g.appendChild(el('path', {
+        d: `M ${fx} ${gy + 8} L ${fx} ${fy - 5}`,
+        stroke: 'var(--bad)', 'stroke-width': '1.1', 'stroke-dasharray': '2 2'
+      }));
+    }
+    if (stateSpec.jammed) {
+      g.appendChild(el('text', { x: gx + 10, y: gy + 2, class: 'm', style: 'font-size:9px;fill:var(--c2);font-weight:600' }, 'STALL'));
+    }
+    parent.appendChild(g);
+  }
+
+  function stateSpecForQuery(mode, t, s) {
+    if (mode === 'drop' && t >= 26) {
+      const fallFrac = t === 26 ? 0.62 : 0.80;
+      return {
+        gx: 0.64 + (t - 26) * 0.02,
+        gy: 0.34,
+        closed: false,
+        fx: 0.48, // fell outside yellow box (box starts at 0.60)
+        fy: fallFrac,
+        dropped: true,
+        jammed: false
+      };
+    }
+    if (s <= 1.0) {
+      const u = V4U.clamp(s, 0, 1);
+      return {
+        gx: 0.25 + 0.03 * u,
+        gy: 0.28 + 0.44 * u,
+        closed: u > 0.82,
+        fx: 0.28,
+        fy: 0.79,
+        dropped: false,
+        jammed: false
+      };
+    }
+    if (s <= 2.0) {
+      const u = V4U.clamp(s - 1.0, 0, 1);
+      const gx = 0.28 + 0.44 * u;
+      const gy = 0.72 - 0.38 * Math.sin(u * Math.PI * 0.72) - 0.22 * u;
+      return {
+        gx,
+        gy,
+        closed: true,
+        fx: gx,
+        fy: gy + 0.05,
+        dropped: false,
+        jammed: mode === 'stall' && t >= 16
+      };
+    }
+    const u = V4U.clamp(s - 2.0, 0, 1);
+    const gx = 0.72;
+    const gy = 0.34 + 0.38 * u;
+    return {
+      gx,
+      gy: u > 0.85 ? 0.45 : gy,
+      closed: u < 0.82,
+      fx: 0.73,
+      fy: u > 0.82 ? 0.78 : gy + 0.05,
+      dropped: false,
+      jammed: false
+    };
+  }
+
+  const CX = { x: 48, y: 156, w: 688, h: 136 };
+  const DX = { x: 48, y: 340, w: 688, h: 62 };
+
+  function renderRulerViz() {
+    const anchors = getAnchors(curP2);
+    tOut.textContent = `帧 ${curT} / 32`;
+    p2Out.textContent = `${curP2}%`;
+
+    const series = [];
+    for (let f = 1; f <= 32; f++) {
+      series.push(evalYuhengAt(curTrajMode, f, anchors));
+    }
+    const cur = series[curT - 1];
+    const gamma = 0.99;
+    const deltas = series.map((d, idx) => (idx === 0 ? 0 : gamma * d.pHat - series[idx - 1].pHat));
+
+    rulerSvg.innerHTML = '';
+
+    // ---- Row 1 (y: 8..108): K=4 Reference Visual Ruler vs Current Query Frame + Bilinear Softmax ----
+    rulerSvg.appendChild(el('text', { x: 14, y: 20, class: 't', style: 'font-size:12px' },
+      `1. 上下文参考示教标尺 (K=4, 单条成功演示)  →  双线性尺度头匹配分布 π(t) 与期望读出`));
+
+    const refSpecs = [
+      { label: 'k₁ · 初态悬停', gx: 0.25, gy: 0.28, closed: false, fx: 0.28, fy: 0.79 },
+      { label: 'k₂ · 合爪拾叉', gx: 0.28, gy: 0.72, closed: true, fx: 0.28, fy: 0.78 },
+      { label: 'k₃ · 移至盒上', gx: 0.72, gy: 0.34, closed: true, fx: 0.72, fy: 0.39 },
+      { label: 'k₄ · 落盒松爪', gx: 0.72, gy: 0.42, closed: false, fx: 0.73, fy: 0.78 }
+    ];
+
+    refSpecs.forEach((sp, i) => {
+      const rx = 14 + i * 112;
+      const ry = 30;
+      const rw = 102, rh = 58;
+      const weight = cur.pi[i];
+      const active = weight > 0.12;
+      drawSceneThumb(rulerSvg, rx, ry, rw, rh, sp, active ? 'var(--c5)' : 'var(--line-2)', active ? 'var(--surface)' : 'var(--bg)');
+      rulerSvg.appendChild(el('text', {
+        x: rx + 5, y: ry + 12, class: 'm',
+        style: `font-size:9.5px;font-weight:600;fill:${active ? 'var(--c5)' : 'var(--muted)'}`
+      }, `p${i + 1}=${anchors[i]}%`));
+      rulerSvg.appendChild(el('text', {
+        x: rx + rw / 2, y: ry + rh + 13, 'text-anchor': 'middle',
+        style: 'font-size:10px;fill:var(--ink-2)'
+      }, sp.label));
+      // Softmax probability bar pi_i right under label
+      const barW = rw - 16;
+      rulerSvg.appendChild(el('rect', { x: rx + 8, y: ry + rh + 18, width: barW, height: 6, rx: 2, fill: 'var(--surface-2)' }));
+      rulerSvg.appendChild(el('rect', { x: rx + 8, y: ry + rh + 18, width: Math.max(1.5, barW * weight), height: 6, rx: 2, fill: 'var(--c1)' }));
+      rulerSvg.appendChild(el('text', {
+        x: rx + rw / 2, y: ry + rh + 34, 'text-anchor': 'middle', class: 'm',
+        style: `font-size:9.5px;font-weight:${active ? '600' : '400'};fill:${active ? 'var(--c1)' : 'var(--muted)'}`
+      }, `π${i + 1} = ${(weight * 100).toFixed(1)}%`));
+    });
+
+    // Query Frame x_t panel on the right (x: 472..746)
+    const qSpec = stateSpecForQuery(curTrajMode, curT, cur.s);
+    const qBoxCol = qSpec.dropped ? 'var(--bad)' : (qSpec.jammed ? 'var(--c2)' : 'var(--c1)');
+    drawSceneThumb(rulerSvg, 474, 30, 118, 58, qSpec, qBoxCol, 'var(--bg)');
+    rulerSvg.appendChild(el('text', { x: 480, y: 42, class: 'm t', style: `font-size:9.5px;fill:${qBoxCol}` }, `Query x_${curT}`));
+    rulerSvg.appendChild(el('text', { x: 533, y: 101, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--ink)' },
+      qSpec.dropped ? '叉子滑脱掉在盒外' : (qSpec.jammed ? '中途受阻原地停滞' : '当前在线查询帧')));
+
+    // Bilinear Readout Summary Card (x: 602..746)
+    rulerSvg.appendChild(el('rect', { x: 602, y: 30, width: 144, height: 90, rx: 5, fill: 'var(--bg)', stroke: qBoxCol, 'stroke-width': '1.3' }));
+    rulerSvg.appendChild(el('text', { x: 612, y: 46, style: 'font-size:10px;fill:var(--muted)' }, '期望进度 p̂ₜ = Σ πᵢ pᵢ'));
+    rulerSvg.appendChild(el('text', { x: 612, y: 71, class: 'm t', style: `font-size:20px;fill:${qBoxCol}` }, `${cur.pHat.toFixed(1)}%`));
+    rulerSvg.appendChild(el('text', { x: 612, y: 89, class: 'm', style: 'font-size:10px;fill:var(--ink-2)' }, `语义真值: ${cur.pGT.toFixed(1)}%`));
+    rulerSvg.appendChild(el('text', { x: 612, y: 106, class: 'm', style: 'font-size:10px;fill:var(--c6)' }, `t/T 基线: ${cur.pBase.toFixed(1)}%`));
+
+    // ---- Row 2 (y: 138..312): 32-Frame Progress Trajectory Chart ----
+    const mapF = (f) => CX.x + ((f - 1) / 31) * CX.w;
+    const mapP = (p) => CX.y + CX.h - (V4U.clamp(p, 0, 100) / 100) * CX.h;
+
+    rulerSvg.appendChild(el('text', { x: 14, y: 145, class: 't', style: 'font-size:12px' },
+      '2. 逐帧在线进度曲线对比（无未来帧前瞻 · 无平滑 · 无端点钳位，可直接在图上拖拽帧号）'));
+
+    rulerSvg.appendChild(el('rect', { x: CX.x, y: CX.y, width: CX.w, height: CX.h, rx: 4, fill: 'var(--bg)', stroke: 'var(--line-2)' }));
+
+    [0, 25, 50, 75, 100].forEach((pv) => {
+      const py = mapP(pv);
+      rulerSvg.appendChild(el('line', { x1: CX.x, y1: py, x2: CX.x + CX.w, y2: py, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      rulerSvg.appendChild(el('text', { x: CX.x - 7, y: py + 3.5, 'text-anchor': 'end', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${pv}%`));
+    });
+
+    // Horizontal reference dashed tick for custom anchor p2 at frame 11
+    const yP2 = mapP(curP2);
+    rulerSvg.appendChild(el('line', { x1: CX.x, y1: yP2, x2: mapF(11), y2: yP2, stroke: 'var(--c5)', 'stroke-dasharray': '3 3', opacity: '0.8' }));
+    rulerSvg.appendChild(el('circle', { cx: mapF(11), cy: yP2, r: 3.2, fill: 'var(--c5)' }));
+    rulerSvg.appendChild(el('text', { x: mapF(11) + 5, y: yP2 + 11, class: 'm', style: 'font-size:9.5px;fill:var(--c5);font-weight:600' }, `k₂锚点(${curP2}%)`));
+
+    // Event marker (drop at f26 or stall at f16)
+    if (curTrajMode === 'drop') {
+      const xDrop = mapF(26);
+      rulerSvg.appendChild(el('line', { x1: xDrop, y1: CX.y, x2: xDrop, y2: CX.y + CX.h, stroke: 'var(--bad)', 'stroke-dasharray': '3 3' }));
+      rulerSvg.appendChild(el('text', { x: xDrop - 5, y: CX.y + 13, 'text-anchor': 'end', style: 'font-size:9.8px;fill:var(--bad);font-weight:600' }, 'f26 叉子滑脱掉落'));
+    } else if (curTrajMode === 'stall') {
+      const xStall = mapF(16);
+      rulerSvg.appendChild(el('line', { x1: xStall, y1: CX.y, x2: xStall, y2: CX.y + CX.h, stroke: 'var(--c2)', 'stroke-dasharray': '3 3' }));
+      rulerSvg.appendChild(el('text', { x: xStall + 5, y: CX.y + 13, style: 'font-size:9.8px;fill:var(--c2);font-weight:600' }, 'f16 机构受阻停滞'));
+    }
+
+    // Curves: Unanchored t/T baseline (--c6 dashed), Semantic GT (--muted dotted), Yuheng (--c1 solid)
+    const polyPts = (fn) => series.map((d, idx) => `${mapF(idx + 1).toFixed(1)},${mapP(fn(d)).toFixed(1)}`).join(' ');
+    rulerSvg.appendChild(el('polyline', { points: polyPts((d) => d.pBase), fill: 'none', stroke: 'var(--c6)', 'stroke-width': '1.9', 'stroke-dasharray': '5 3' }));
+    rulerSvg.appendChild(el('polyline', { points: polyPts((d) => d.pGT), fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': '1.4', 'stroke-dasharray': '2 2', opacity: '0.75' }));
+    rulerSvg.appendChild(el('polyline', { points: polyPts((d) => d.pHat), fill: 'none', stroke: 'var(--c1)', 'stroke-width': '2.8', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+
+    // Legend inside chart top-left
+    const leg = [
+      { col: 'var(--c1)', dash: '', txt: 'Yuheng p̂(t)' },
+      { col: 'var(--ink-2)', dash: '2 2', txt: '语义真值 GT' },
+      { col: 'var(--c6)', dash: '5 3', txt: '无锚定 t/T 奖励基线' }
+    ];
+    leg.forEach((lg, i) => {
+      const lx = CX.x + 12 + i * 138;
+      const ly = CX.y + 15;
+      rulerSvg.appendChild(el('line', { x1: lx, y1: ly - 3, x2: lx + 16, y2: ly - 3, stroke: lg.col, 'stroke-width': '2.2', 'stroke-dasharray': lg.dash }));
+      rulerSvg.appendChild(el('text', { x: lx + 20, y: ly, style: `font-size:10px;fill:${lg.col};font-weight:${i === 0 ? '600' : '400'}` }, lg.txt));
+    });
+
+    // Scrubber vertical line at curT
+    const sx = mapF(curT);
+    rulerSvg.appendChild(el('line', { x1: sx, y1: CX.y, x2: sx, y2: CX.y + CX.h, stroke: 'var(--ink)', 'stroke-width': '1.2' }));
+    rulerSvg.appendChild(el('circle', { cx: sx, cy: mapP(cur.pBase), r: 3.6, fill: 'var(--c6)' }));
+    rulerSvg.appendChild(el('circle', { cx: sx, cy: mapP(cur.pHat), r: 5.0, fill: 'var(--c1)', stroke: 'var(--bg)', 'stroke-width': '1.5' }));
+
+    // Frame axis labels
+    [1, 5, 11, 16, 20, 26, 32].forEach((f) => {
+      rulerSvg.appendChild(el('text', { x: mapF(f), y: CX.y + CX.h + 13, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `f${f}`));
+    });
+
+    // ---- Row 3 Left (y: 322..412): Step-Differential Potential Shaping Reward Delta p ----
+    const zeroY = DX.y + 24; // Asymmetric so sharp negative drop (-45 pp) fits cleanly
+    rulerSvg.appendChild(el('text', { x: 14, y: 330, class: 't', style: 'font-size:11.8px' },
+      '3. 单步潜势塑形奖励项 Δp̂ₜ = γ p̂ₜ − p̂ₜ₋₁ (pp) —— 推进为正、停滞归零、掉物即刻严惩'));
+    rulerSvg.appendChild(el('rect', { x: DX.x, y: DX.y, width: DX.w, height: DX.h, rx: 4, fill: 'var(--bg)', stroke: 'var(--line-2)' }));
+    rulerSvg.appendChild(el('line', { x1: DX.x, y1: zeroY, x2: DX.x + DX.w, y2: zeroY, stroke: 'var(--line-2)' }));
+    rulerSvg.appendChild(el('text', { x: DX.x - 7, y: zeroY + 3, 'text-anchor': 'end', class: 'm', style: 'font-size:9px;fill:var(--muted)' }, '0'));
+
+    const barStep = DX.w / 32;
+    deltas.forEach((dv, idx) => {
+      const f = idx + 1;
+      const bx = mapF(f) - barStep * 0.34;
+      const bw = Math.max(4, barStep * 0.68);
+      const isCur = f === curT;
+      if (dv >= 0) {
+        const bh = Math.min(20, dv * 1.45);
+        rulerSvg.appendChild(el('rect', {
+          x: bx, y: zeroY - bh, width: bw, height: Math.max(1, bh), rx: 1,
+          fill: 'var(--c1)', opacity: isCur ? '1' : '0.62'
+        }));
+      } else {
+        const bh = Math.min(34, Math.abs(dv) * 0.78);
+        rulerSvg.appendChild(el('rect', {
+          x: bx, y: zeroY, width: bw, height: Math.max(1.5, bh), rx: 1,
+          fill: 'var(--bad)', opacity: isCur ? '1' : '0.75'
+        }));
+      }
+    });
+    rulerSvg.appendChild(el('line', { x1: sx, y1: DX.y, x2: sx, y2: DX.y + DX.h, stroke: 'var(--ink)', 'stroke-width': '1', 'stroke-dasharray': '2 2' }));
+
+    // ---- Row 4 (y: 422..504): Breaking 0/8 Sparse RL Failure Ties (Verifier-Gated GRPO Group) ----
+    rulerSvg.appendChild(el('text', { x: 14, y: 432, class: 't', style: 'font-size:11.8px' },
+      '4. 在线 RL (GRPO G=8) 全失败退化组破局：二值奖励 R_sim 全 0 零梯度 vs 裁判门控 Yuheng 塑形 (R = R_sim + 0.2·p̂_T)'));
+
+    const rollouts = [
+      { name: 'r₁ 未触碰', p: 2.0 },
+      { name: 'r₂ 抓空徘徊', p: 8.5 },
+      { name: 'r₃ 掉物(f27)', p: curTrajMode === 'drop' ? series[31].pHat : 3.1, hi: curTrajMode === 'drop' },
+      { name: 'r₄ 拾起未抬', p: curP2 * 0.96 },
+      { name: 'r₅ 半途停滞', p: curTrajMode === 'stall' ? series[31].pHat : (curP2 + 12), hi: curTrajMode === 'stall' },
+      { name: 'r₆ 移近盒边', p: anchors[2] * 0.78 },
+      { name: 'r₇ 悬于盒口', p: anchors[2] * 0.95 },
+      { name: 'r₈ 盒内擦边', p: Math.min(82, anchors[2] + 11) }
+    ];
+    const rewards = rollouts.map((r) => 0.20 * (r.p / 100));
+    const meanR = rewards.reduce((a, b) => a + b, 0) / rewards.length;
+    const stdR = Math.sqrt(rewards.reduce((a, b) => a + (b - meanR) * (b - meanR), 0) / rewards.length) || 1e-6;
+    const advs = rewards.map((r) => (r - meanR) / stdR);
+
+    rollouts.forEach((r, i) => {
+      const gx = 14 + i * 92;
+      const gy = 442;
+      const gw = 86, gh = 58;
+      const adv = advs[i];
+      const aCol = adv >= 0.15 ? 'var(--c1)' : (adv <= -0.15 ? 'var(--bad)' : 'var(--muted)');
+      rulerSvg.appendChild(el('rect', {
+        x: gx, y: gy, width: gw, height: gh, rx: 4,
+        fill: r.hi ? 'var(--surface-2)' : 'var(--bg)',
+        stroke: r.hi ? aCol : 'var(--line-2)',
+        'stroke-width': r.hi ? '1.6' : '1'
+      }));
+      rulerSvg.appendChild(el('text', { x: gx + 6, y: gy + 14, style: 'font-size:9.8px;fill:var(--ink);font-weight:500' }, r.name));
+      rulerSvg.appendChild(el('text', { x: gx + 6, y: gy + 28, class: 'm', style: 'font-size:9px;fill:var(--muted)' }, `0/1: A=0.00`));
+      rulerSvg.appendChild(el('text', { x: gx + 6, y: gy + 42, class: 'm', style: 'font-size:9.5px;fill:var(--ink-2)' }, `p̂=${r.p.toFixed(0)}%`));
+      rulerSvg.appendChild(el('text', { x: gx + 6, y: gy + 54, class: 'm t', style: `font-size:9.8px;fill:${aCol}` },
+        `A=${(adv >= 0 ? '+' : '') + adv.toFixed(2)}`));
+    });
+
+    // Transparent hit area for scrubbing chart
+    rulerSvg.appendChild(el('rect', {
+      x: CX.x - 8, y: CX.y, width: CX.w + 16, height: (DX.y + DX.h) - CX.y,
+      fill: 'transparent', class: 'yh-scrubber-track'
+    }));
+
+    const curDelta = deltas[curT - 1];
+    const deltaSign = curDelta >= 0 ? '+' : '';
+    rulerRead.innerHTML =
+      `<span>当前帧：<b>t = ${curT} / 32</b></span>` +
+      `<span>参考标尺：<b>[0%, ${anchors[1]}%, ${anchors[2]}%, 100%]</b></span>` +
+      `<span>Yuheng 预测 p̂ₜ：<b>${cur.pHat.toFixed(1)}%</b>（真值 ${cur.pGT.toFixed(1)}%）</span>` +
+      `<span>t/T 基线：<b>${cur.pBase.toFixed(1)}%</b>（偏差 ${(cur.pBase - cur.pGT >= 0 ? '+' : '') + (cur.pBase - cur.pGT).toFixed(1)} pp）</span>` +
+      `<span>单步塑形项 Δp̂ₜ：<b>${deltaSign}${curDelta.toFixed(1)} pp</b></span>`;
+  }
+
+  // Bind pointer scrubbing ONCE on rulerSvg
+  V4U.drag(rulerSvg, (mx, my) => {
+    if (my < CX.y - 10 || my > DX.y + DX.h + 10) return;
+    stopPlay();
+    const frac = V4U.clamp((mx - CX.x) / CX.w, 0, 1);
+    const nextT = Math.max(1, Math.min(32, Math.round(1 + frac * 31)));
+    if (nextT !== curT) {
+      curT = nextT;
+      tSlider.value = String(curT);
+      renderRulerViz();
+    }
+  });
+
+  function stopPlay() {
+    if (playTimer) {
+      clearInterval(playTimer);
+      playTimer = null;
+      playBtn.textContent = '播放轨迹';
+    }
+  }
+
+  V4U.seg(document.getElementById('ruler-traj-seg'), (v) => {
+    stopPlay();
+    curTrajMode = v;
+    curT = v === 'drop' ? 27 : (v === 'stall' ? 24 : 18);
+    tSlider.value = String(curT);
+    renderRulerViz();
+  });
+
+  tSlider.addEventListener('input', () => {
+    stopPlay();
+    curT = Number(tSlider.value);
+    renderRulerViz();
+  });
+
+  p2Slider.addEventListener('input', () => {
+    curP2 = Number(p2Slider.value);
+    renderRulerViz();
+  });
+
+  playBtn.addEventListener('click', () => {
+    if (playTimer) {
+      stopPlay();
+      return;
+    }
+    if (curT >= 32) curT = 1;
+    playBtn.textContent = '暂停';
+    playTimer = setInterval(() => {
+      curT += 1;
+      tSlider.value = String(curT);
+      renderRulerViz();
+      if (curT >= 32) stopPlay();
+    }, 180);
+  });
+
+  // =========================================================================
+  // Interactive Viz 2: Yuheng Bench Diagnostics, Ablations & Checkpoint Sweep
+  // Exact verbatim numbers from Table 1, Table 2, Appendix Table C.1 & C.2
+  // =========================================================================
+  const diagSvg = document.getElementById('diag-svg');
+  const diagRead = document.getElementById('diag-readout');
+  const diagCap = document.getElementById('diag-caption');
+
+  let curDiagView = 'failgap';
+
+  const FAILGAP_DATA = [
+    { name: 'Yuheng-27B (Ours)', succ: 80.9, unsucc: 69.4, term: 78.7, maeU: 10.2, ours: true },
+    { name: 'Yuheng-4B (Ours)', succ: 78.7, unsucc: 69.3, term: 74.1, maeU: 11.4, ours: true },
+    { name: 'GPT-6-Astra (>10T)', succ: 81.5, unsucc: 66.7, term: 80.9, maeU: 14.1, prop: true },
+    { name: 'GRM 2.0 Preview 8B', succ: 69.6, unsucc: 61.5, term: 73.1, maeU: 25.2 },
+    { name: 'Robometer-4B (Global)', succ: 80.1, unsucc: 63.2, term: 54.6, maeU: 26.2 },
+    { name: 'Flora Rewarder 27B', succ: 79.1, unsucc: 60.5, term: 56.7, maeU: 22.7 },
+    { name: 'RoboReward 8B', succ: 72.9, unsucc: 59.0, term: 57.3, maeU: 20.9 }
+  ];
+
+  const SUBSET_DATA = [
+    { name: 'Yuheng-27B (Ours)', rw: 74.7, trunc: 81.1, fac: 82.9, truncMae: 7.4, ours: true },
+    { name: 'GPT-6-Astra (>10T)', rw: 81.3, trunc: 78.8, fac: 82.1, truncMae: 8.9, prop: true },
+    { name: 'Yuheng-4B (Ours)', rw: 71.3, trunc: 72.2, fac: 79.7, truncMae: 8.0, ours: true },
+    { name: 'GRM 2.0 Preview 8B', rw: 76.1, trunc: 68.7, fac: 72.1, truncMae: 19.2 },
+    { name: 'RoboReward 8B', rw: 58.2, trunc: 63.3, fac: 51.5, truncMae: 9.6 },
+    { name: 'Flora Rewarder 27B', rw: 65.1, trunc: 40.5, fac: 56.5, truncMae: 13.1 },
+    { name: 'Robometer-4B (Global)', rw: 61.4, trunc: 37.1, fac: 57.9, truncMae: 19.5 },
+    { name: 'NimCritic', rw: 56.2, trunc: 17.4, fac: 41.2, truncMae: 22.5 }
+  ];
+
+  const ABLATION_DATA = [
+    { group: '4B (Qwen3-VL-4B)', name: '冻结骨干探针 (仅训双线性头)', avg: 56.2, term: 46.3, mae: 24.9, col: '--muted' },
+    { group: '4B (Qwen3-VL-4B)', name: '去掉语义软标签 (同轨 t/T 监督)', avg: 62.7, term: 60.3, mae: 21.9, col: '--c2' },
+    { group: '4B (Qwen3-VL-4B)', name: '完整 Yuheng-4B (全 LM + 语义软标签)', avg: 73.3, term: 74.1, mae: 11.3, col: '--c1', hi: true },
+    { group: '27B (Qwen3.8-27B)', name: '冻结骨干探针 (仅训双线性头)', avg: 57.1, term: 43.9, mae: 22.1, col: '--muted' },
+    { group: '27B (Qwen3.8-27B)', name: '去掉语义软标签 (同轨 t/T 监督 · 尺度反转!)', avg: 58.5, term: 50.6, mae: 24.6, col: '--c6' },
+    { group: '27B (Qwen3.8-27B)', name: '完整 Yuheng-27B (16层全注意力 LoRA + 语义)', avg: 75.7, term: 78.7, mae: 9.8, col: '--c1', hi: true }
+  ];
+
+  function renderDiagViz() {
+    diagSvg.innerHTML = '';
+
+    if (curDiagView === 'failgap') {
+      // View 1: Success vs Unsuccessful Within Agreement + Terminal Agreement (Table 1)
+      const X0 = 186, W = 500; // 35%..90% -> 55% span
+      const mapX = (v) => X0 + ((v - 35) / 55) * W;
+
+      diagSvg.appendChild(el('text', { x: 14, y: 20, class: 't', style: 'font-size:12.2px' },
+        '成功轨排序 vs 非成功轨排序 & 终点分层一致率 (%) —— 暴露无锚定奖励模型的「乐观崩塌」'));
+      // Legend
+      diagSvg.appendChild(el('circle', { cx: 20, cy: 36, r: 4, fill: 'var(--c3)' }));
+      diagSvg.appendChild(el('text', { x: 29, y: 40, style: 'font-size:10.5px;fill:var(--muted)' }, 'Within (成功轨)'));
+      diagSvg.appendChild(el('circle', { cx: 142, cy: 36, r: 4.5, fill: 'var(--c1)' }));
+      diagSvg.appendChild(el('text', { x: 152, y: 40, style: 'font-size:10.5px;fill:var(--c1);font-weight:600' }, 'Within (失败/次优轨)'));
+      diagSvg.appendChild(el('rect', { x: 292, y: 32, width: 8, height: 8, rx: 1.5, fill: 'var(--c6)' }));
+      diagSvg.appendChild(el('text', { x: 305, y: 40, style: 'font-size:10.5px;fill:var(--c6);font-weight:600' }, '三档终点一致率 Terminal (%)'));
+
+      [40, 50, 60, 70, 80, 90].forEach((xv) => {
+        const sx = mapX(xv);
+        diagSvg.appendChild(el('line', { x1: sx, y1: 52, x2: sx, y2: 282, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+        diagSvg.appendChild(el('text', { x: sx, y: 298, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${xv}%`));
+      });
+
+      FAILGAP_DATA.forEach((d, idx) => {
+        const ry = 72 + idx * 32;
+        if (d.ours) {
+          diagSvg.appendChild(el('rect', { x: 8, y: ry - 13, width: 744, height: 24, rx: 3, fill: 'var(--c1s)', opacity: '0.45' }));
+        }
+        diagSvg.appendChild(el('text', {
+          x: X0 - 10, y: ry + 4, 'text-anchor': 'end',
+          style: `font-size:11.3px;font-weight:${d.ours || d.prop ? '600' : '400'};fill:${d.ours ? 'var(--c1)' : (d.prop ? 'var(--c4)' : 'var(--ink-2)')}`
+        }, d.name));
+
+        const xS = mapX(d.succ), xU = mapX(d.unsucc), xT = mapX(d.term);
+        // Connecting line between Within Succ and Within Unsucc
+        diagSvg.appendChild(el('line', { x1: xU, y1: ry, x2: xS, y2: ry, stroke: 'var(--line-2)', 'stroke-width': '2.4' }));
+        // Terminal square marker
+        diagSvg.appendChild(el('rect', { x: xT - 4.2, y: ry - 4.2, width: 8.4, height: 8.4, rx: 1.5, fill: 'var(--c6)' }));
+        // Succ circle
+        diagSvg.appendChild(el('circle', { cx: xS, cy: ry, r: 4.2, fill: 'var(--c3)' }));
+        // Unsucc circle
+        diagSvg.appendChild(el('circle', { cx: xU, cy: ry, r: 5.0, fill: d.ours ? 'var(--c1)' : 'var(--ink-2)' }));
+
+        diagSvg.appendChild(el('text', {
+          x: 700, y: ry + 4, class: 'm', style: 'font-size:10px;fill:var(--muted)'
+        }, `Term ${d.term}%`));
+      });
+
+      diagRead.innerHTML =
+        `<span>Robometer-4B 落差：<b>成功轨 80.1% → 终点判定 54.6% (−25.5 pp)</b></span>` +
+        `<span>Flora 27B 落差：<b>79.1% → 56.7% (−22.4 pp)</b></span>` +
+        `<span>Yuheng-27B：<b>非成功轨 69.4%（全场最高）· 终点判定 78.7%</b></span>`;
+      diagCap.textContent = '数据取自原文 Table 1。在纯成功轨迹上，Robometer-4B（80.1%）与 Flora Rewarder 27B（79.1%）几乎追平 Yuheng-27B（80.9%）；一旦面对 59.9% 为失败/次优的真实分布，无锚定基线的终点一致率骤降至 54.6%–57.3%，而 Yuheng-27B 与 Yuheng-4B 均在非成功轨排序上超越 GPT-6-Astra（69.4%/69.3% vs. 66.7%）。';
+      return;
+    }
+
+    if (curDiagView === 'subsets') {
+      // View 2: Three Diagnostic Subsets Terminal Agreement (Appendix Table C.1)
+      const X0 = 186, W = 510; // 0..90%
+      const mapW = (v) => (v / 90) * W;
+
+      diagSvg.appendChild(el('text', { x: 14, y: 20, class: 't', style: 'font-size:12.2px' },
+        '三大诊断子集终点分层一致率 Terminal (%) ↑ —— 专测「视频播完就盲猜 100%」'));
+      const legs = [
+        { col: 'var(--c1)', txt: 'Truncated Prefixes（16帧中途截断前缀）' },
+        { col: 'var(--c5)', txt: 'RoboFAC（50任务细粒度失败模式）' },
+        { col: 'var(--c3)', txt: 'Real World OOD（502条真机全长轨）' }
+      ];
+      legs.forEach((lg, i) => {
+        const lx = 14 + i * 242;
+        diagSvg.appendChild(el('rect', { x: lx, y: 30, width: 9, height: 8, rx: 1.5, fill: lg.col }));
+        diagSvg.appendChild(el('text', { x: lx + 14, y: 38, style: `font-size:10.4px;fill:${i === 0 ? 'var(--c1)' : 'var(--muted)'};font-weight:${i === 0 ? '600' : '400'}` }, lg.txt));
+      });
+
+      [0, 20, 40, 60, 80].forEach((xv) => {
+        const sx = X0 + mapW(xv);
+        diagSvg.appendChild(el('line', { x1: sx, y1: 48, x2: sx, y2: 286, stroke: xv === 0 ? 'var(--line-2)' : 'var(--line)', 'stroke-dasharray': xv === 0 ? '' : '2 3' }));
+        diagSvg.appendChild(el('text', { x: sx, y: 300, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${xv}%`));
+      });
+
+      SUBSET_DATA.forEach((d, idx) => {
+        const ry = 55 + idx * 29;
+        diagSvg.appendChild(el('text', {
+          x: X0 - 10, y: ry + 14, 'text-anchor': 'end',
+          style: `font-size:11px;font-weight:${d.ours ? '600' : '400'};fill:${d.ours ? 'var(--c1)' : (d.prop ? 'var(--c4)' : 'var(--ink-2)')}`
+        }, d.name));
+
+        // 3 stacked thin bars per model: Truncated (prominent), RoboFAC, RealWorld
+        diagSvg.appendChild(el('rect', { x: X0, y: ry, width: mapW(d.trunc), height: 7.5, rx: 1.5, fill: 'var(--c1)' }));
+        diagSvg.appendChild(el('text', { x: X0 + mapW(d.trunc) + 5, y: ry + 7.5, class: 'm t', style: 'font-size:9.5px;fill:var(--c1)' }, `${d.trunc}% (MAE ${d.truncMae})`));
+        diagSvg.appendChild(el('rect', { x: X0, y: ry + 9, width: mapW(d.fac), height: 5.5, rx: 1.2, fill: 'var(--c5)', opacity: '0.85' }));
+        diagSvg.appendChild(el('rect', { x: X0, y: ry + 16, width: mapW(d.rw), height: 5.5, rx: 1.2, fill: 'var(--c3)', opacity: '0.75' }));
+      });
+
+      diagRead.innerHTML =
+        `<span>截断前缀终点校准：<b>Yuheng-27B 81.1% (MAE 7.4 pp) &gt; GPT-6-Astra 78.8%</b></span>` +
+        `<span>传统基线崩塌：<b>Flora 40.5% · Robometer 37.1% · NimCritic 17.4%</b></span>` +
+        `<span>RoboFAC 综合均分：<b>Yuheng-27B 77.5%（全场第一）</b></span>`;
+      diagCap.textContent = '数据取自原文 Appendix Table C.1。Truncated Prefixes 将成功轨迹在第 16 帧腰斩：传统视频片段奖励模型因默认「片段最后一帧 = 回合完结」，在截断前缀上终点判定崩塌至 17.4%–40.5%；Yuheng 逐帧与参考关键帧做物理对齐，保持 81.1% 终点一致率与 7.4 pp 极低误差。';
+      return;
+    }
+
+    if (curDiagView === 'ablation') {
+      // View 3: Controlled Mechanistic Ablations (Table 2)
+      const X0 = 285, W1 = 230, X2 = 555, W2 = 150;
+      diagSvg.appendChild(el('text', { x: 14, y: 20, class: 't', style: 'font-size:12.2px' },
+        '受控机制消融（1,101 条轨迹全量评测）：同轨迹 t/T 时间监督 vs 跨轨语义软标签，冻结骨干 vs 注意力适配'));
+      diagSvg.appendChild(el('text', { x: X0, y: 42, class: 't', style: 'font-size:11px' }, '综合一致率 Average (%) ↑ [0–85%]'));
+      diagSvg.appendChild(el('text', { x: X2, y: 42, class: 't', style: 'font-size:11px' }, '逐帧误差 MAE (pp) ↓'));
+
+      diagSvg.appendChild(el('line', { x1: X0, y1: 50, x2: X0, y2: 278, stroke: 'var(--line-2)' }));
+      diagSvg.appendChild(el('line', { x1: X2, y1: 50, x2: X2, y2: 278, stroke: 'var(--line-2)' }));
+
+      ABLATION_DATA.forEach((d, idx) => {
+        const gapOffset = idx >= 3 ? 16 : 0;
+        const ry = 60 + idx * 33 + gapOffset;
+        if (idx === 3) {
+          diagSvg.appendChild(el('line', { x1: 14, y1: ry - 13, x2: 746, y2: ry - 13, stroke: 'var(--line)' }));
+        }
+        if (d.hi) {
+          diagSvg.appendChild(el('rect', { x: 8, y: ry - 5, width: 744, height: 26, rx: 3, fill: 'var(--c1s)', opacity: '0.5' }));
+        }
+        diagSvg.appendChild(el('text', {
+          x: X0 - 10, y: ry + 12, 'text-anchor': 'end',
+          style: `font-size:10.8px;font-weight:${d.hi ? '600' : '400'};fill:${d.hi ? 'var(--c1)' : (d.col === '--c6' ? 'var(--c6)' : 'var(--ink-2)')}`
+        }, d.name));
+
+        const bwAvg = (d.avg / 85) * W1;
+        const bwMae = (d.mae / 28) * W2;
+        diagSvg.appendChild(el('rect', { x: X0, y: ry + 1, width: bwAvg, height: 14, rx: 2, fill: `var(${d.col})` }));
+        diagSvg.appendChild(el('text', {
+          x: X0 + bwAvg + 6, y: ry + 12, class: 'm',
+          style: `font-size:10.5px;font-weight:${d.hi ? '600' : '400'};fill:var(${d.col})`
+        }, `${d.avg.toFixed(1)}% (Term ${d.term}%)`));
+
+        diagSvg.appendChild(el('rect', { x: X2, y: ry + 1, width: bwMae, height: 14, rx: 2, fill: `var(${d.col})`, opacity: '0.85' }));
+        diagSvg.appendChild(el('text', { x: X2 + bwMae + 6, y: ry + 12, class: 'm', style: 'font-size:10.5px' }, `${d.mae.toFixed(1)} pp`));
+      });
+
+      diagRead.innerHTML =
+        `<span>尺度反转：<b>t/T 监督下 27B (58.5%) 反比 4B (62.7%) 低 4.2 pp</b></span>` +
+        `<span>语义软标签增益：<b>4B +10.6 pp / 27B +17.2 pp（MAE 削减 48%–60%）</b></span>` +
+        `<span>注意力微调增益：<b>比冻结骨干探针提升 +17.1 pp (4B) 与 +18.6 pp (27B)</b></span>`;
+      diagCap.textContent = '数据取自原文 Table 2。即便保留完全一致的上下文参考关键帧架构与 LoRA 微调，只要监督退回同轨迹 t/T 时间插值，27B 大模型（58.5%）反而比 4B（62.7%）过拟合时间捷径更严重；而冻结 VLM 仅训练双线性头则会损失 17.1–18.6 个百分点。';
+      return;
+    }
+
+    // View 4: Training Checkpoint Sweep Stability (Appendix Table C.2)
+    const PX = { x: 64, y: 52, w: 640, h: 206 };
+    const mapPct = (pct) => PX.x + ((pct - 20) / 80) * PX.w; // 20%..100% of schedule
+    const mapScore = (sc) => PX.y + PX.h - ((sc - 62) / 16) * PX.h; // 62%..78%
+
+    diagSvg.appendChild(el('text', { x: 14, y: 20, class: 't', style: 'font-size:12.2px' },
+      '全训练周期保存点曲线（Appendix Table C.2）：27B 仅 500 步即达 75.0%，全程稳超最强开源基线'));
+
+    [64, 68, 72, 76].forEach((yv) => {
+      const sy = mapScore(yv);
+      diagSvg.appendChild(el('line', { x1: PX.x, y1: sy, x2: PX.x + PX.w, y2: sy, stroke: 'var(--line)', 'stroke-dasharray': '2 3' }));
+      diagSvg.appendChild(el('text', { x: PX.x - 8, y: sy + 3.5, 'text-anchor': 'end', class: 'm', style: 'font-size:9.8px;fill:var(--muted)' }, `${yv}%`));
+    });
+
+    // Baseline horizontal reference line: GRM 2.0 Preview 8B (64.9%)
+    const yBase = mapScore(64.9);
+    diagSvg.appendChild(el('line', { x1: PX.x, y1: yBase, x2: PX.x + PX.w, y2: yBase, stroke: 'var(--c2)', 'stroke-width': '1.4', 'stroke-dasharray': '5 4' }));
+    diagSvg.appendChild(el('text', { x: PX.x + 10, y: yBase - 6, style: 'font-size:10.5px;fill:var(--c2);font-weight:500' }, '最强开源基线 GRM 2.0 Preview 8B (64.9%)'));
+
+    // GPT-6-Astra reference line (75.5%)
+    const yGpt = mapScore(75.5);
+    diagSvg.appendChild(el('line', { x1: PX.x, y1: yGpt, x2: PX.x + PX.w, y2: yGpt, stroke: 'var(--c4)', 'stroke-width': '1.2', 'stroke-dasharray': '3 3' }));
+    diagSvg.appendChild(el('text', { x: PX.x + PX.w - 6, y: yGpt - 6, 'text-anchor': 'end', style: 'font-size:10px;fill:var(--c4)' }, 'GPT-6-Astra (75.5%)'));
+
+    const s27 = [
+      { p: 20, step: '0.5k', v: 75.0 },
+      { p: 40, step: '1.0k', v: 74.8 },
+      { p: 60, step: '1.5k★', v: 75.7, rel: true },
+      { p: 80, step: '2.0k', v: 75.4 },
+      { p: 100, step: '2.5k', v: 75.6 }
+    ];
+    const s4 = [
+      { p: 20, step: '3k★', v: 73.3, rel: true },
+      { p: 40, step: '6k', v: 72.5 },
+      { p: 60, step: '9k', v: 73.6 },
+      { p: 80, step: '12k', v: 72.3 },
+      { p: 100, step: '15k', v: 71.8 }
+    ];
+
+    diagSvg.appendChild(el('polyline', {
+      points: s27.map((d) => `${mapPct(d.p).toFixed(1)},${mapScore(d.v).toFixed(1)}`).join(' '),
+      fill: 'none', stroke: 'var(--c1)', 'stroke-width': '2.6'
+    }));
+    diagSvg.appendChild(el('polyline', {
+      points: s4.map((d) => `${mapPct(d.p).toFixed(1)},${mapScore(d.v).toFixed(1)}`).join(' '),
+      fill: 'none', stroke: 'var(--c3)', 'stroke-width': '2.2'
+    }));
+
+    s27.forEach((d, i) => {
+      const cx = mapPct(d.p), cy = mapScore(d.v);
+      diagSvg.appendChild(el('circle', { cx, cy, r: d.rel ? 5.5 : 3.8, fill: 'var(--c1)', stroke: 'var(--bg)', 'stroke-width': '1.4' }));
+      diagSvg.appendChild(el('text', { x: cx, y: cy - 9, 'text-anchor': 'middle', class: 'm t', style: 'font-size:10px;fill:var(--c1)' }, `${d.v.toFixed(1)}%`));
+      diagSvg.appendChild(el('text', {
+        x: cx, y: PX.y + PX.h + 18, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.5px;fill:var(--muted)'
+      }, `27B:${d.step} / 4B:${s4[i].step}`));
+    });
+    s4.forEach((d) => {
+      const cx = mapPct(d.p), cy = mapScore(d.v);
+      diagSvg.appendChild(el('circle', { cx, cy, r: d.rel ? 5.2 : 3.6, fill: 'var(--c3)', stroke: 'var(--bg)', 'stroke-width': '1.4' }));
+      diagSvg.appendChild(el('text', { x: cx, y: cy + 16, 'text-anchor': 'middle', class: 'm', style: 'font-size:10px;fill:var(--c3);font-weight:600' }, `${d.v.toFixed(1)}%`));
+    });
+
+    diagSvg.appendChild(el('text', { x: PX.x + PX.w / 2, y: 298, 'text-anchor': 'middle', style: 'font-size:10.2px;fill:var(--muted)' },
+      '归一化训练进程（★ 标记主文采用的固定发布权重：Yuheng-27B Step 1,500 · Yuheng-4B Step 3,000）'));
+
+    diagRead.innerHTML =
+      `<span>Yuheng-27B (0.5k–2.5k 步)：<b>全程稳定在 74.8%–75.7% (MAE 9.8–11.0 pp)</b></span>` +
+      `<span>Yuheng-4B (3k–15k 步)：<b>全程稳定在 71.8%–73.6% (MAE 11.3–12.0 pp)</b></span>` +
+      `<span>相对最强开源基线优势：<b>任意保存点均领先 +6.9 至 +10.8 pp</b></span>`;
+    diagCap.textContent = '数据取自原文 Appendix Table C.2。两款模型的全部 10 个保存点均远超既有开源 SOTA（64.9%），证明性能源自上下文语义对齐机制本身而非在测试集上挑选特定 Checkpoint。';
+  }
+
+  V4U.seg(document.getElementById('diag-view-seg'), (v) => {
+    curDiagView = v;
+    renderDiagViz();
+  });
+
+  V4U.onTheme(() => {
+    renderRulerViz();
+    renderDiagViz();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../fast-rua/"><span>较新</span>Fast-RUA</a><a class="nx" href="../roma/"><span>较早</span>RoMA</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

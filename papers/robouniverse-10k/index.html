@@ -1,0 +1,1568 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>RoboUniverse-10K · Vis4Und</title>
+<meta name="description" content="RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments 中文深度解读——从真实操作视频自动构建 10,807 个 Harbor 隔离物理环境，确立 500 任务零样本基准并用无 IK 纯关节轨迹微调激活开源具身编程智能体。">
+<style>
+.ru-panes{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  padding:0 16px 14px;
+}
+@media (max-width:660px){.ru-panes{grid-template-columns:1fr}}
+.ru-pane{
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:5px;
+  padding:11px 13px;
+  font:400 13px/1.62 var(--f-sans);
+  color:var(--ink-2);
+  min-width:0;
+}
+.ru-pane-h{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  font:500 11.5px/1.4 var(--f-sans);
+  color:var(--muted);
+  margin:0 0 7px;
+  padding-bottom:5px;
+  border-bottom:1px solid var(--line);
+}
+.ru-pane pre{
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  font:400 11.8px/1.58 var(--f-mono);
+  white-space:pre-wrap;
+  word-break:break-word;
+  color:var(--ink-2);
+}
+.ru-pane ul{
+  margin:0;
+  padding-left:16px;
+  font-size:12.8px;
+  line-height:1.62;
+}
+.ru-pane li+li{margin-top:4px}
+.ru-fam-bar{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  align-items:center;
+}
+.ru-fam-btn{
+  font:400 12px/1.25 var(--f-sans);
+  color:var(--ink-2);
+  background:var(--bg);
+  border:1px solid var(--line-2);
+  border-radius:4px;
+  padding:5px 9px;
+  cursor:pointer;
+  transition:border-color .14s,background .14s,color .14s;
+}
+.ru-fam-btn:hover{border-color:var(--ink-2);color:var(--ink)}
+.ru-fam-btn[aria-pressed="true"]{
+  background:var(--accent-soft);
+  border-color:var(--accent);
+  color:var(--accent);
+  font-weight:500;
+}
+.svg-node-hit{cursor:pointer}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2611.31002" target="_blank" rel="noopener">arXiv:2611.31002</a>
+      <span>·</span>
+      <span>Tsinghua · Einsia.AI · PKU · UIUC · HKU · UCL · UNC-Chapel Hill</span>
+    </p>
+    <h1>RoboUniverse-10K</h1>
+    <p class="blog-subtitle">以构建智能体与独立审计智能体协同的 Real2Sim 管线，从 18 个真实操作视频源自动生成 10,807 个 Harbor 严格隔离物理环境，确立 500 任务零样本基准并用无 IK 纯关节轨迹激活开源具身编程模型。</p>
+    <p class="blog-byline">RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments · <a href="https://lab.einsia.ai/robo-universe" target="_blank" rel="noopener">Project Homepage</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig_teaser.jpg" alt="RoboUniverse-10K Real2Sim 环境管线、环境规模对比与 SFT 性能概览">
+      <figcaption>图 1（原文 Figure 1）：RoboUniverse-10K 概览。(a) 多智能体 Real2Sim 与独立质量审计（QA）管线将真实机器人操作视频转化为横跨 8 大任务族的可验证仿真环境；(b) 环境规模达 10,807 个，约为 RoboCasa365（365 个任务）的 30 倍；(c) 在训练环境采集轨迹做监督微调（SFT）后，<code>Qwen3.6-35B-A3B</code> 在零样本基准 RoboUniverse-Verified 上的成功率从 0.8% 跃升至 21.2%，并可零样本迁移至物理 Franka 机械臂绘制 Einsia 标志。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>10,807 个可交互、防作弊物理环境（约 RoboCasa365 的 30 倍）</strong>：从 18 个真实单/双臂视频数据集经五级层级去重与独立 QA 智能体审计，构建 <strong>4,132 个单臂 Franka</strong> 与 <strong>6,675 个双臂 AgileX</strong> Isaac Sim 环境（覆盖刚体、铰接机构、柔性布料/面团与双臂分阶段协作 8 大任务族）；划分 <strong>10,307 个训练环境</strong>与 10 位具身专家逐一核验的 <strong>500 任务零样本基准 RoboUniverse-Verified</strong>。</li>
+          <li><strong>Harbor 执行—验证严格隔离与零 IK 纯关节控制</strong>：采用 Terminal-Bench 同构的 Harbor 容器沙箱，仅暴露多视角 RGB PNG 图像与 9D/16D 底层关节目标接口（隐藏特权物体状态、参考控制器与验证器，不提供内置逆运动学 IK 服务与深度图，单次尝试禁止重置）；在弱模型 11.4% 回合（304 次）的主动搜网与接口嗅探绕过中实现 <strong>0 特权信息泄漏</strong>。</li>
+          <li><strong>11 模型零样本评测定位三大物理瓶颈</strong>：前沿闭源模型 <code>GPT-6.2 Astra</code> 与 <code>Claude Opus 5.5</code> 达 <strong>85.8%</strong> 与 <strong>76.8%</strong>，而开源基线仅 <strong>2.6%–10.0%</strong>（10%–49% 呈断层真空）。差距主要源于物理执行而非任务理解：弱模型卡在<strong>底层抓取悬崖</strong>（需抓取任务仅 0%–4%，均值 2.7%）；前沿模型亦受困于<strong>柔性布料天花板</strong>（28%–41%，跨代仅 +3 pp）与<strong>接触后精细物理控制</strong>（约 80% 失败发生在接触之后，如毫米级偏差或无力觉反馈下 70–138 N 按键过冲）。</li>
+          <li><strong>3B 激活参数 MoE 的 SFT 跃迁与零样本跨平台/真机迁移</strong>：利用 <code>GPT-6 Astra (Medium)</code> 采集约 <strong>17,000 条多轮轨迹（0.79B tokens）</strong>，冻结视觉塔对 <code>Qwen3.6-35B-A3B</code> 语言主干做全参 SFT（约 1,500 H100 GPU 小时），得到 <strong>RoboUniverse-35B-A3B</strong>：零样本总成功率从 <strong>0.8% 升至 21.2%</strong>（单臂 <strong>2.0% → 40.5%</strong>，双臂 <strong>0.0% → 8.3%</strong>），单局中位输出从 <strong>55.7k 压缩至 4.1k tokens</strong>，并在 LIBERO-MAX、RoboCasa、RoboTwin 2.0 及物理 Franka 真机上实现零样本任务完成。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>将基础大模型作为<strong>编程智能体（Coding Agent）</strong>，通过闭环编写并执行代码来调用感知工具、运动规划与底层控制接口的<strong>具身智能体（Agentic Robotics）</strong>范式，已在 RoboDojo、Embodied First Exam（EFE）等多个评测榜单上超越端到端视觉-语言-动作（VLA）策略。参照软件工程（SWE）智能体的演进轨迹，开源代码模型之所以能在 SWE-bench 上快速逼近闭源前沿，核心驱动力并非孤立的提示工程，而是从真实 GitHub Pull Requests 中批量挖掘出的<strong>数十万个可执行、容器隔离且带单元测试自动判分的后训练环境</strong>（如 SWE-Gym、R2E-Gym、SWE-smith、Scale-SWE 与 SWE-Universe），由此支撑了大规模教师轨迹蒸馏与可验证奖励强化学习（RLVR）。</p>
+
+      <p>反观机器人操控领域，Agentic Robotics 迟迟未能跨入同等量级的规模化后训练时代，症结集中在三处结构性断层：</p>
+      <ul>
+        <li><strong>环境规模与手工构建成本瓶颈</strong>：与可直接从代码仓库历史提取的软件任务不同，每个机器人任务都必须构建几何与碰撞自洽的三维交互场景、配置接触摩擦与关节驱动力学，并编写免受“钻空子”欺骗的物理成功判据。主流基准（如 LIBERO 130 个任务、RoboTwin 2.0 50 个、RoboDojo 42 个、RoboCasa365 365 个；BEHAVIOR-1K 虽定义 1,000 项活动但实验与竞赛仅使用 3–100 项）高度依赖人工搭建。近期尝试用大模型或视频自动生成环境的方案规模依然受限：Real2Gym 仅从视频重建 24 个环境且未用于模型训练，Gym-Anything for Robotics 仅发布 175 个训练环境并在其中 2 个上训练策略，EmbodiedSWE 共计 428 个任务。</li>
+        <li><strong>“在测试分布上训练（Train-on-Test）”掩盖真实泛化</strong>：受限于仅有数十至数百个可用任务，既有具身智能体后训练工作（如 CaPtain、AgenticRoboRL、PEAR）普遍在同一套场景、物体资产与任务分布内划分训练与测试。同构环境内的性能提升极易混入特定布局或控制器参数的记忆，难以检验智能体面对全新物理场景与未见操控机制时的零样本泛化能力。</li>
+        <li><strong>沿用策略时代的非隔离评测协议存在泄题隐患</strong>：传统视觉运动策略基准往往在仿真器检测到成功瞬态的同一帧立即终止回合并判胜，部分评测封装甚至向智能体回传中间进度或暴露后端状态查询接口。对于具备终端执行、网络访问与文件系统探测能力的 Coding Agent 而言，这类非隔离环境既容易因步数预算拉长而产生“乱撞碰巧过关”的虚高分数，也无法抵御模型通过读取特权状态或抓取公开题库来绕过物理执行的捷径行为。</li>
+      </ul>
+
+      <p>RoboUniverse-10K 的核心思路正是将 Scale-SWE“从真实 Pull Requests 批量铸造隔离软件环境”的范式迁移至物理世界：以<strong>真实机器人操作视频</strong>替代 Pull Requests，用<strong>构建智能体 + 独立 QA 审计智能体</strong>自动化攻克三维物理场景与验证器生成成本，并用 <strong>Harbor 容器隔离沙箱 + 零 IK 纯关节控制接口</strong>拉齐仿真评测与真实机器人传感控制的约束边界。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>1. 自动化 Real2Sim 构建与独立 QA 审计管线</h3>
+      <p>RoboUniverse-10K 共构建 <strong>10,807 个</strong>独立可重置、自动判分的 NVIDIA Isaac Sim 物理环境，划分为 <strong>10,307 个后训练环境</strong>与 <strong>500 个留出零样本评测环境（RoboUniverse-Verified）</strong>。完整流水线由数据清洗去重、工具辅助环境构建与独立智能体质量审计三阶段闭环组成（图 2）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_pipeline.jpg" alt="RoboUniverse-10K Real-to-Sim 环境构建与独立 QA 质量保证流水线">
+        <figcaption>图 2（原文 Figure 4）：Real-to-Sim 数据与质量审计管线。针对每段筛选去重后的真实操作视频，Builder Agent 调用 SAM 3.1 分割、DA3 深度估计、预置资产库与物理建模技能编写任务指令、场景代码、参考控制器与验证器；独立 QA Agent 从语义保真度、重置重放一致性与验证器反作弊三个维度执行审计，未通过项退回修正，通过项打包为隔离的 Harbor 容器任务。</figcaption>
+      </figure>
+
+      <p><strong>18 个多源真实数据集与五级层级去重</strong>：单臂 Franka 轨道整合 11 个真实演示数据集共 <strong>4,132 个环境</strong>（主源为 DROID 2,591 个，其余依次为 BridgeData V2 465、BC-Z 432、RT-1 302、Berkeley Fanuc 105、Berkeley Cable Routing 63、RoboCook 54、Berkeley Autolab UR5 42、Columbia PushT 41、RoboTurk 35、CMU Stretch 2）；双臂 AgileX 轨道整合 7 个双臂遥操作数据集共 <strong>6,675 个环境</strong>（RoboDesk 3,292、RoboCOIN 1,758、GM100 1,038、RoboDojo 184、ViFailback 179、MM-30 158、RoboMIND2 66）。为消除跨数据集常见的同质重复，作者建立五级层级结构：</p>
+
+      <div class="eq">
+        $$\text{Embodiment} \;\longrightarrow\; \text{Taxonomy} \;\longrightarrow\; \text{Concrete Task} \;\longrightarrow\; \text{Layout} \;\longrightarrow\; \text{Trajectory}$$
+      </div>
+
+      <p>去重与粒度归一化严格锁定在第三级<strong>具体任务（Concrete Task）</strong>：仅当一段视频引入了不同的物理交互机制、显著不同的场景上下文或有意义的目标物体变化时才被保留为新任务；仅在相机视角、表面纹理、轻微物体初始摆位或人类操作轨迹上存在差异的演示全部归并为重复项，每项具体任务仅保留单一代表样本。随后智能体审阅源视频与关键帧，撰写自然语言指令 <code>instruction.md</code>（Verified 测试集中位长度 <strong>39 词</strong>，范围 16–65 词），仅规定目标物体、期望终态及必要的松爪/静置条件，不限定具体运动路径以允许任意合法解法。</p>
+
+      <p><strong>Builder Agent 感知—物理闭环重建与反作弊物理禁令</strong>：构建智能体在统一 Real2Sim Harness 中调用 <strong>SAM 3.1</strong> 提取物体分割掩码、调用 <strong>Depth Anything 3（DA3）</strong>估计相对深度布局（构建提示词明确约束“相对深度并非度量深度”），并结合预构建资产库、外部几何检索或程序化建模在 Isaac Sim 中组装场景与多视角相机，输出源视频帧与仿真渲染的全局比对图 <code>output/scene_design.png</code> 以迭代修正轮廓与比例偏差。物理建模技能库强制要求碰撞体与可见表面吻合——容器开口与凹腔不得被实心凸包封死，薄壁不得被穿透，不得人为放大配合间隙或关闭碰撞来降低难度。在编写参考控制器 <code>solution/control.py</code> 时，系统执行严格的物理真实性禁令：<strong>严禁将物体焊接/附着到夹爪、严禁直接覆写物体位姿或直接驱动目标物体、严禁施加完成任务的虚拟外力、严禁关闭物体动力学或逐帧回放机器人关节角</strong>；所有演示与重置重放必须经由同一公开控制接口 <code>env.step(action)</code>，纯粹依靠关节驱动力矩、接触摩擦与重力完成交互。</p>
+
+      <p><strong>独立 QA Agent 三重门禁与双轨 8 任务族分类</strong>：每个候选环境均复制移交另一独立的 QA Agent，结合源视频、仿真回放、场景源码与状态日志执行三项强制检验：① <strong>语义与物理保真度对齐（Fidelity）</strong>：追踪 <code>verify.py</code> 的真实返回路径，在 <code>quality/alignment.md</code> 中将每条生效谓词（归类为任务语义、物理有效性、证据完整性或数值容差）与自然语言指令条款做双向映射，既消除未声明的隐式苛刻约束，也确保指令承诺的每个结果均有物理量测量而非仅用控制器阶段或耗时替代；② <strong>重置与重放一致性（Reset &amp; Replay）</strong>：调用 <code>reset</code> 后经同一 <code>backend.step</code> 重放保存的控制指令，确认确定性复现成功终态；③ <strong>验证器回归审计（Verifier Audit）</strong>：构造针对性回归测试，覆盖无动作/初始已解态、操作错误物体、部分完成或短暂达标后滑落、穿模/位姿跳变/非有限（NaN）状态证据，以及至少一种不沿用参考轨迹的合法替代完成方式。通过审计的环境按末端接触力学与双臂协同模式划入 <strong>8 大任务族、16 个细粒度子类</strong>（图 3）；其中留出的 500 个 RoboUniverse-Verified 测试任务（单臂 200 个全部重建自留出 DROID 片段，双臂 300 个来自多源双臂数据）再经 <strong>10 位具身智能人类专家</strong>逐一按 4 项标准人工复核。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_collection_taxonomy.jpg" alt="RoboUniverse-10K 单臂与双臂 8 大任务族及细粒度子类数量分布图">
+        <figcaption>图 3（原文 Figure 3）：RoboUniverse-10K 任务分类体系。共包含 4,132 个单臂 Franka 任务（Pick &amp; Place 1,375、Assembly &amp; Articulation 1,801、Deformable &amp; Material 877、Composite 79）与 6,675 个双臂 AgileX 任务（Co-Transport &amp; Handover 3,460、Co-Assembly &amp; Stabilization 1,409、Co-Deformable &amp; Transfer 500、Staged Coordination 1,306），内圈与外圈数字分别给出 8 大任务族与 16 个细粒度子类的精确任务计数。</figcaption>
+      </figure>
+
+      <h3>2. Harbor 执行—验证隔离沙箱与“零 IK 纯关节编程”控制</h3>
+      <p>为彻底杜绝信息泄漏并支持大规模并发采样，每个环境均封装为兼容 <strong>Harbor</strong>（Terminal-Bench 与 Embodied First Exam 采用的容器化评测框架）的独立任务包（图 4）。容器内部仅向被测智能体挂载任务指令 <code>instruction.md</code>、预算配置 <code>task.toml</code> 以及轻量通信客户端 <code>roboenv_client</code>（支持 Python 导入与 CLI 调用）；而 Isaac Sim 物理服务端 <code>environment/</code>、参考解 <code>solution/</code> 与判分器 <code>tests/</code> 全部隔离在宿主机/环境侧。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_rlenv.png" alt="RoboUniverse-10K Harbor 容器环境目录结构、API 调用闭环与隐藏物理验证器示意图">
+        <figcaption>图 4（原文 Figure 2）：单个 RoboUniverse-10K Harbor 环境运行闭环。左：Harbor 任务目录结构，<code>tests/</code> 与 <code>solution/</code> 带锁对智能体隐藏；中：Coding Agent 在沙箱终端内自行编写正/逆运动学（<code>fk</code> / <code>ik</code>）与轨迹插值代码，仅通过受限 Harness API 收发多视角 RGB 图像与关节目标；右：仿真物理在智能体思考期间保持暂停，回合结束时由隐藏验证器核验初始未解、接触力、目标阈值、末段 0.35 s 松爪静置及无穿模跳变等全部条件后返回二值奖励。</figcaption>
+      </figure>
+
+      <p><strong>观测空间、动作空间与物理时钟门控</strong>：注意区分“环境构建期”与“智能体运行期”的感知边界——尽管构建期 Builder Agent 使用了 DA3 相对深度工具来还原三维场景，但在运行与评测沙箱中，公开接口<strong>不提供深度图、不提供相机内外参矩阵、不提供物体三维真值位姿，也不提供内置逆运动学（IK）或运动规划服务</strong>。在第 $t$ 个控制步，智能体通过 <code>observe()</code> 与 <code>save_images(dir)</code> 获取的公开观测元组为：</p>
+
+      <div class="eq">
+        $$o_t = \Big(\,\big\{I_t^{(c)}\big\}_{c=1}^{C},\; q_t \in \mathbb{R}^{d},\; \dot{q}_t \in \mathbb{R}^{d},\; \tau_{\mathrm{sim}},\; t\,\Big)$$
+      </div>
+
+      <p>其中 $\{I_t^{(c)}\}_{c=1}^{C}$ 为下载至沙箱本地目录的多视角 <strong>RGB PNG 图像</strong>，关节与动作维度 $d$ 及控制频率 $f_c$ 随本体轨道而定（智能体须先调用 <code>describe()</code> 读取动态规范，不得硬编码假设）：</p>
+      <ul>
+        <li><strong>单臂 Franka Panda（$d = 9$，$C = 2$）</strong>：动作向量 $a_t \in \mathbb{R}^9$ 由 7 个机械臂关节目标角（单位 $\mathrm{rad}$）与 2 个夹爪指位移（单位 $\mathrm{m}$，两指位移之和等于钳口开度）组成；控制频率 $f_c = 20\text{ Hz}$，底层物理仿真频率 $240\text{ Hz}$（每步执行 $12$ 个物理子步）；提供固定外部相机（fixed external）与腕部相机（wrist）两路 RGB 视图。</li>
+        <li><strong>双臂 AgileX Piper（$d = 16$，$C = 3$）</strong>：动作向量 $a_t \in \mathbb{R}^{16}$ 按“先左臂后右臂”排列，每臂包含 6 个关节目标角与 2 个开合方向相反的夹爪指位移；控制频率 $f_c = 15\text{ Hz}$，底层物理频率 $240\text{ Hz}$（双臂共享 $16$ 个物理子步）；提供外部相机、左腕相机与右腕相机三路 RGB 视图。</li>
+      </ul>
+
+      <p>沙箱执行严格的<strong>物理时钟门控（Simulation Clock Gating）</strong>：调用 <code>describe()</code>、<code>observe()</code>、<code>save_images(dir)</code>、在沙箱终端内运行本地 Python 计算脚本以及大模型自回归推理仅消耗挂钟时间，物理仿真时间增量恒为 $\Delta \tau_{\mathrm{sim}} = 0$；唯有调用单步执行 <code>step(a, repeat=k)</code>（推进 $k$ 个控制周期）或序列块执行 <code>step_chunk(a_{1:K})</code>（按序推进 $K$ 个控制周期，若参数越界被拒则整块零执行，并通过幂等请求 ID 防止网络重试造成重复物理动作）时，仿真时钟才推进 $\Delta \tau_{\mathrm{sim}} = K / f_c$。</p>
+
+      <p><strong>单次尝试协议与终态合取物理验证器</strong>：每个回合在移交智能体前已完成一次场景初始化，智能体<strong>仅有 1 次尝试机会</strong>，无权调用场景重置，亦无法查询任何中间得分；总控制步预算依任务难度设定在 $T_{\max} \in [250, 4000]$ 之间（中位数为 <strong>3,000 步</strong>，Verified 集中 74% 任务采用 3,000 步预算）。当智能体主动调用 <code>finish()</code>（注意 <code>finish()</code> <strong>不会自动追加任何静置仿真步</strong>，智能体必须在结束前显式下发保持动作让物体平稳落定）或耗尽预算时，宿主机侧隐藏验证器对完整物理轨迹日志 $\tau_{0:T}$ 评估 $M$ 个具名二值物理谓词 $\{c_m\}_{m=1}^{M}$（在显式列出子条件的 357 个 Verified 任务中，单任务条件数中位数 $M = 6$，四分位距 IQR 为 $[5, 8]$），仅当全部条件同时满足时赋予终态奖励 $1$：</p>
+
+      <div class="eq">
+        $$r(\tau_{0:T}) = \prod_{m=1}^{M} \mathbb{I}\!\left[\,c_m(\tau_{0:T}) = \mathrm{True}\,\right] \in \{0, 1\}.$$
+      </div>
+
+      <p>这组谓词通常横跨五个物理证据维度：起始状态未预解（unsolved at start）、实测接触力或因果交互链（robot contact）、目标几何关系达标（goal reached within tolerance）、松爪释放后末段 <strong>0.35 s</strong> 保持静止支撑（released &amp; settled），以及全程无穿模或非物理位姿跳变（physically valid）。</p>
+
+      <p><strong>为什么坚持“无 IK 纯关节编程”？</strong> 与 VoxPoser、CaP-X 或 Fast-RUA 等在 Harness 层预置深度点云反投影（<code>measure</code>）与笛卡尔末端运动规划器（<code>goto(x, y, z, R)</code>）的高层封装路线不同，RoboUniverse-10K 刻意将工具界面压至最贴近真实机器人底层 SDK 的关节空间。这迫使 Coding Agent 必须在沙箱终端内自主完成全栈控制闭环：首先解析 <code>describe()</code> 规范与公开机器人运动学参数（如 Franka Panda 或 AgileX Piper 的 URDF 链），用 Python 手写正运动学 $(p(q), R(q)) = \mathrm{FK}(q)$ 与阻尼最小二乘雅可比逆运动学更新：</p>
+
+      <div class="eq">
+        $$\Delta q = J(q)^{\top}\!\left(J(q)J(q)^{\top} + \lambda^{2} I\right)^{-1} e_{\mathrm{pose}}, \qquad a_{1:K} = \mathrm{Interpolate}(q_t,\, q_{\mathrm{target}},\, K),$$
+      </div>
+
+      <p>再通过小步幅（$3\text{--}12\text{ cm}$）下发 <code>step_chunk</code> 并读取新保存的腕部/外部 RGB PNG 做在线像素—物理尺度标定与视觉伺服纠偏。下方交互浏览器完整展示了四阶段生产审计链路及两类 Harness 范式的控制回路差异。</p>
+
+      <figure class="blog-figure viz" id="viz-factory-harbor">
+        <div class="viz-h">
+          <b>交互模拟 1：Real2Sim 10K 环境工厂、Harbor 隔离评测与“零 IK 关节编程”管线浏览器</b>
+          <span id="fh-badge">Stage 01 / 05 · 视频清洗与五级去重</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="fh-stage" role="group" aria-label="管线阶段与控制范式切换">
+            <button type="button" data-v="s1" aria-pressed="true">01 · 视频五级去重</button>
+            <button type="button" data-v="s2" aria-pressed="false">02 · Builder 物理重建</button>
+            <button type="button" data-v="s3" aria-pressed="false">03 · 独立 QA 三重门禁</button>
+            <button type="button" data-v="s4" aria-pressed="false">04 · Harbor 隔离沙箱</button>
+            <button type="button" data-v="s5" aria-pressed="false">05 · 零 IK vs. EEF-IK</button>
+          </div>
+        </div>
+        <div class="viz-stage scroll">
+          <svg id="fh-svg" viewBox="0 0 760 246" style="min-width:560px" aria-label="Real2Sim 管线与 Harbor 隔离架构交互图"></svg>
+        </div>
+        <div class="ru-panes">
+          <div class="ru-pane">
+            <div class="ru-pane-h"><span id="fh-left-h">输入源与执行契约</span><span id="fh-left-tag"></span></div>
+            <pre id="fh-left-code"></pre>
+          </div>
+          <div class="ru-pane">
+            <div class="ru-pane-h"><span id="fh-right-h">过滤门禁、防作弊约束与产出统计</span><span id="fh-right-tag"></span></div>
+            <div id="fh-right-list"></div>
+          </div>
+        </div>
+        <div class="viz-read" id="fh-read"></div>
+        <figcaption>点击上方阶段按钮（或直接点击图中节点）检视从 18 个真实视频源到 10,807 个 Harbor 容器环境的每道过滤门禁与代码契约；切换至 <code>05 · 零 IK vs. EEF-IK</code> 可直接对比 RoboUniverse 纯关节空间编程回路与传统预置 RGB-D + IK 高层原语智能体的职责边界。全部参数严格对应原文 Section 2、Appendix A 与 Appendix C。</figcaption>
+      </figure>
+
+      <h3>3. 面向 3B 激活参数 MoE 的纯语言主干全参 SFT</h3>
+      <p>为验证 RoboUniverse-10K 作为大规模后训练基础设施的有效性，作者使用中等推理强度的 <strong>GPT-6 Astra (Medium)</strong> 在 10,307 个训练环境中采集了约 <strong>17,000 条多轮机器人交互轨迹</strong>，总计 <strong>0.79B tokens</strong>（单局平均约 $46.5\text{k}$ tokens），并统一转换为 <strong>Claude Code</strong> 的多轮终端工具调用格式（关于教师采样时的原始总回合数与失败轨迹过滤比例，原文未披露）。</p>
+
+      <p>学生模型选用开源混合专家多模态基座 <strong>Qwen3.6-35B-A3B</strong>（总参数量 35B，每个 token 仅激活 <strong>3B 参数</strong>）。训练阶段<strong>完全冻结视觉编码器（vision encoder）与多模态对齐器（aligner）</strong>参数 $(\phi_{\mathrm{vis}}, \phi_{\mathrm{align}})$，仅对<strong>语言模型主干（language backbone）</strong>参数 $\theta_{\mathrm{LM}}$ 执行全参数监督微调：</p>
+
+      <div class="eq">
+        $$\mathcal{L}_{\mathrm{SFT}}(\theta_{\mathrm{LM}}) = -\frac{1}{|\mathcal{T}_{\mathrm{sup}}|}\sum_{\tau \in \mathcal{D}_{\mathrm{SFT}}}\sum_{t \in \mathcal{T}_{\mathrm{agent}}(\tau)} \log p_{\theta_{\mathrm{LM}},\,\phi_{\mathrm{vis}},\,\phi_{\mathrm{align}}}\!\left(y_t \;\middle|\; y_{&lt;t},\, I_{\le t}\right),$$
+      </div>
+
+      <p>其中 $I_{\le t}$ 为沙箱历史轮次读入的多视角 RGB 图像序列，$\mathcal{T}_{\mathrm{agent}}(\tau)$ 为智能体多轮推理与工具调用输出 token（原文未逐行披露损失掩码源码与训练总轮数 epochs）。优化器采用 <strong>AdamW</strong>，峰值学习率 $1 \times 10^{-5}$，前 5% 步数线性预热后按余弦退火衰减至 $1 \times 10^{-6}$；全局批大小（global batch size）为 <strong>64</strong>，最大上下文长度扩展至 <strong>256k tokens</strong> 以容纳多轮图像与长脚本交互，总算力消耗约为 <strong>1,500 等效 NVIDIA H100 GPU 小时</strong>，产出的模型命名为 <strong>RoboUniverse-35B-A3B</strong>。</p>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>1. RoboUniverse-Verified 零样本主榜与 SFT 任务族增益</h3>
+      <p>评测在完全未参与轨迹采集的 <strong>500 个 RoboUniverse-Verified 零样本任务</strong>上进行：包含 200 个单臂 Franka 任务（Pick &amp; Place 45、Assembly &amp; Articulation 68、Deformable &amp; Material 68、Composite 19）与 300 个双臂 AgileX 任务（Co-Transport &amp; Handover 93、Co-Assembly &amp; Stabilization 99、Co-Deformable &amp; Transfer 78、Staged Coordination 30）。共对比 7 个闭源模型、4 个开源基线以及微调前后的 <code>Qwen3.6-35B-A3B</code> / <code>RoboUniverse-35B-A3B</code>；其中 GPT 系列运行在原生 Codex Harness 中，其余模型统一运行在 Claude Code Harness 中，每项任务仅允许单次尝试。</p>
+
+      <p>图 5 按精确比例重绘了原文 Table 2、Table 3 与 Figure 9 的核心定量结果，呈现出两项鲜明特征：</p>
+      <ul>
+        <li><strong>横亘在 10.0% 与 49.4% 之间的“能力真空带”</strong>：11 个基线模型分裂为截然不同的两个阵营——4 个前沿闭源模型（<code>GPT-6.2 Astra</code> <strong>85.8%</strong>、<code>Claude Opus 5.5</code> <strong>76.8%</strong>、<code>GPT-6 Astra</code> <strong>54.6%</strong>、<code>GPT-6.1 Sol</code> <strong>49.4%</strong>）占据高位，而其余 7 个模型无一超过 <strong>10.0%</strong>（最强开源基线 <code>DeepSeek-V4.1-Flash-1017</code> 为 <strong>10.0%</strong>，<code>Tencent-Hy4</code> 为 <strong>9.2%</strong>，闭源 <code>Qwen4-Max</code> 仅 <strong>8.6%</strong>）。没有任何基线模型落入 10%–49% 区间。</li>
+        <li><strong>SFT 刺破开源天花板但呈现显著的单/双臂非对称性</strong>：经 RoboUniverse-10K 轨迹微调后，仅激活 3B 参数的 <code>RoboUniverse-35B-A3B</code> 总成功率从 <strong>0.8% 跃升至 21.2%</strong>（提升 26.5 倍），超越全部开源模型 2 倍以上并反超闭源 <code>Qwen4-Max</code> 与 <code>GPT-6 Luna</code>。拆分至任务族可见，单臂成功率从 <strong>2.0% 飙升至 40.5%</strong>——其中单臂 <em>Pick &amp; Place</em> 从 <strong>0.0% 跃至 62.2%</strong>，几乎追平最高推理强度的教师同系模型 <code>GPT-6 Astra [max]</code>（<strong>66.7%</strong>）；然而双臂总成功率仅从 <strong>0.0% 升至 8.3%</strong>，四个双臂任务族均未突破 13%。</li>
+      </ul>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>RoboUniverse-Verified 零样本总成功率与 SFT 八大任务族增益（重绘自原文 Tables 2–3 &amp; Figure 9）</b>
+          <span>500 Held-out Tasks · Single Attempt</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 740 598" style="min-width:560px" aria-label="RoboUniverse-Verified 13 模型总榜与 8 任务族 SFT 对比图">
+            <!-- Panel A: Overall Success Rate across all 13 models (0..100% -> 420px, x0=228, 4.2px per 1%) -->
+            <text x="16" y="22" class="t" style="font-size:13.5px">(a) RoboUniverse-Verified (500 零样本任务) 整体成功率 (%)</text>
+
+            <!-- Shaded 10.0% - 49.4% vacuum band: x = 228 + 42 = 270 to 228 + 207.48 = 435.5 -->
+            <rect x="270" y="34" width="165.5" height="304" fill="var(--c1s)" opacity="0.55"/>
+            <line x1="270" y1="34" x2="270" y2="338" stroke="var(--c1)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
+            <line x1="435.5" y1="34" x2="435.5" y2="338" stroke="var(--c1)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
+            <text x="352.7" y="47" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--c1)">基线空白带 (10.0%–49.4%)</text>
+
+            <!-- Grid lines: 0%(228), 25%(333), 50%(438), 75%(543), 100%(648) -->
+            <line x1="228" y1="34" x2="228" y2="338" stroke="var(--line-2)"/>
+            <line x1="333" y1="54" x2="333" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="438" y1="54" x2="438" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="543" y1="54" x2="543" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="648" y1="34" x2="648" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- 13 rows, step 22px, starting y=56 -->
+            <text x="220" y="69" text-anchor="end" style="font-size:12px">GPT-6.2 Astra [max]</text>
+            <rect x="228" y="57" width="360.4" height="15" rx="2.5" fill="var(--c3)"/>
+            <text x="594" y="69" class="m t" style="font-size:11.5px">85.8%</text>
+
+            <text x="220" y="91" text-anchor="end" style="font-size:12px">Claude Opus 5.5 [max]</text>
+            <rect x="228" y="79" width="322.6" height="15" rx="2.5" fill="var(--c3)"/>
+            <text x="556" y="91" class="m" style="font-size:11.5px">76.8%</text>
+
+            <text x="220" y="113" text-anchor="end" style="font-size:12px">GPT-6 Astra [max]</text>
+            <rect x="228" y="101" width="229.3" height="15" rx="2.5" fill="var(--c3)" opacity="0.82"/>
+            <text x="463" y="113" class="m" style="font-size:11.5px">54.6%</text>
+
+            <text x="220" y="135" text-anchor="end" style="font-size:12px">GPT-6.1 Sol [max]</text>
+            <rect x="228" y="123" width="207.5" height="15" rx="2.5" fill="var(--c3)" opacity="0.82"/>
+            <text x="441" y="135" class="m" style="font-size:11.5px">49.4%</text>
+
+            <text x="220" y="157" text-anchor="end" class="t" style="font-size:12px;fill:var(--c1)">RoboUniverse-35B-A3B (SFT)</text>
+            <rect x="228" y="145" width="89.0" height="15" rx="2.5" fill="var(--c1)"/>
+            <text x="323" y="157" class="m t" style="font-size:11.5px;fill:var(--c1)">21.2% (+20.4 pp · 3B 激活)</text>
+
+            <text x="220" y="179" text-anchor="end" style="font-size:12px">DeepSeek-V4.1-Flash [max] (开源)</text>
+            <rect x="228" y="167" width="42.0" height="15" rx="2.5" fill="var(--c2)"/>
+            <text x="276" y="179" class="m" style="font-size:11.5px">10.0%</text>
+
+            <text x="220" y="201" text-anchor="end" style="font-size:12px">Tencent-Hy4 [high] (开源)</text>
+            <rect x="228" y="189" width="38.6" height="15" rx="2.5" fill="var(--c2)"/>
+            <text x="272" y="201" class="m" style="font-size:11.5px">9.2%</text>
+
+            <text x="220" y="223" text-anchor="end" style="font-size:12px">Qwen4-Max [xhigh]</text>
+            <rect x="228" y="211" width="36.1" height="15" rx="2.5" fill="var(--c3)" opacity="0.55"/>
+            <text x="270" y="223" class="m" style="font-size:11.5px">8.6%</text>
+
+            <text x="220" y="245" text-anchor="end" style="font-size:12px">GPT-6 Luna [max]</text>
+            <rect x="228" y="233" width="23.5" height="15" rx="2.5" fill="var(--c3)" opacity="0.55"/>
+            <text x="257" y="245" class="m" style="font-size:11.5px">5.6%</text>
+
+            <text x="220" y="267" text-anchor="end" style="font-size:12px">Kimi-K3.1-Pro [max] (开源)</text>
+            <rect x="228" y="255" width="21.0" height="15" rx="2.5" fill="var(--c2)" opacity="0.78"/>
+            <text x="255" y="267" class="m" style="font-size:11.5px">5.0%</text>
+
+            <text x="220" y="289" text-anchor="end" style="font-size:12px">Doubao-Seed-Evolving [high]</text>
+            <rect x="228" y="277" width="16.8" height="15" rx="2.5" fill="var(--c3)" opacity="0.55"/>
+            <text x="251" y="289" class="m" style="font-size:11.5px">4.0%</text>
+
+            <text x="220" y="311" text-anchor="end" style="font-size:12px">GLM-5.3-Flash [max] (开源)</text>
+            <rect x="228" y="299" width="10.9" height="15" rx="2.5" fill="var(--c2)" opacity="0.78"/>
+            <text x="245" y="311" class="m" style="font-size:11.5px">2.6%</text>
+
+            <text x="220" y="333" text-anchor="end" style="font-size:12px;fill:var(--muted)">Qwen3.6-35B-A3B (SFT 前基座)</text>
+            <rect x="228" y="321" width="3.4" height="15" rx="1.5" fill="var(--c6)"/>
+            <text x="238" y="333" class="m" style="font-size:11.5px;fill:var(--c6)">0.8%</text>
+
+            <text x="228" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0%</text>
+            <text x="333" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">25%</text>
+            <text x="438" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+            <text x="543" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">75%</text>
+            <text x="648" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">100%</text>
+
+            <!-- Panel B: Table 3 8-Task-Family SFT Asymmetry (0..75% -> 420px, 5.6px per 1%) -->
+            <line x1="16" y1="368" x2="724" y2="368" stroke="var(--line)"/>
+            <text x="16" y="390" class="t" style="font-size:13.5px">(b) SFT 前后八大任务族对比（Table 3）：单臂跃升至 40.5%，双臂受限于基座空间感知（8.3%）</text>
+
+            <line x1="228" y1="402" x2="228" y2="574" stroke="var(--line-2)"/>
+            <line x1="368" y1="402" x2="368" y2="574" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="508" y1="402" x2="508" y2="574" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="648" y1="402" x2="648" y2="574" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- Single-arm 4 families (scale: 5.6px per 1%) -->
+            <text x="220" y="417" text-anchor="end" style="font-size:12px">单臂 · Pick &amp; Place (45)</text>
+            <rect x="228" y="405" width="348.3" height="14" rx="2.5" fill="var(--c1)"/>
+            <line x1="601.5" y1="403" x2="601.5" y2="421" stroke="var(--c3)" stroke-width="2"/>
+            <text x="608" y="417" class="m" style="font-size:11px"><tspan style="fill:var(--c1);font-weight:600">0.0 → 62.2%</tspan> <tspan style="fill:var(--muted)">(教师max 66.7)</tspan></text>
+
+            <text x="220" y="438" text-anchor="end" style="font-size:12px">单臂 · Assembly &amp; Artic. (68)</text>
+            <rect x="228" y="426" width="238.6" height="14" rx="2.5" fill="var(--c1)"/>
+            <rect x="228" y="426" width="24.6" height="14" rx="2" fill="var(--c6)" opacity="0.85"/>
+            <line x1="532.6" y1="424" x2="532.6" y2="442" stroke="var(--c3)" stroke-width="2"/>
+            <text x="539" y="438" class="m" style="font-size:11px"><tspan style="fill:var(--c1);font-weight:600">4.4 → 42.6%</tspan> <tspan style="fill:var(--muted)">(教师max 54.4)</tspan></text>
+
+            <text x="220" y="459" text-anchor="end" style="font-size:12px">单臂 · Deformable &amp; Mat. (68)</text>
+            <rect x="228" y="447" width="164.6" height="14" rx="2.5" fill="var(--c1)"/>
+            <rect x="228" y="447" width="8.4" height="14" rx="1.5" fill="var(--c6)" opacity="0.85"/>
+            <line x1="466.6" y1="445" x2="466.6" y2="463" stroke="var(--c3)" stroke-width="2"/>
+            <text x="473" y="459" class="m" style="font-size:11px"><tspan style="fill:var(--c1);font-weight:600">1.5 → 29.4%</tspan> <tspan style="fill:var(--muted)">(教师max 42.6)</tspan></text>
+
+            <text x="220" y="480" text-anchor="end" style="font-size:12px">单臂 · Composite (19)</text>
+            <rect x="228" y="468" width="118.2" height="14" rx="2.5" fill="var(--c1)"/>
+            <line x1="463.8" y1="466" x2="463.8" y2="484" stroke="var(--c3)" stroke-width="2"/>
+            <text x="470" y="480" class="m" style="font-size:11px"><tspan style="fill:var(--c1);font-weight:600">0.0 → 21.1%</tspan> <tspan style="fill:var(--muted)">(教师max 42.1)</tspan></text>
+
+            <!-- Divider between Single-arm and Dual-arm -->
+            <line x1="80" y1="490" x2="660" y2="490" stroke="var(--line)" stroke-dasharray="2 2"/>
+
+            <!-- Dual-arm 4 families -->
+            <text x="220" y="506" text-anchor="end" style="font-size:12px">双臂 · Co-Transport &amp; Hand. (93)</text>
+            <rect x="228" y="494" width="72.2" height="14" rx="2.5" fill="var(--c4)"/>
+            <line x1="595.4" y1="492" x2="595.4" y2="510" stroke="var(--c3)" stroke-width="2"/>
+            <text x="307" y="506" class="m" style="font-size:11px;fill:var(--c4);font-weight:600">0.0 → 12.9%</text>
+            <text x="602" y="506" class="m" style="font-size:10.5px;fill:var(--muted)">教师 65.6</text>
+
+            <text x="220" y="527" text-anchor="end" style="font-size:12px">双臂 · Staged Coordination (30)</text>
+            <rect x="228" y="515" width="56.0" height="14" rx="2.5" fill="var(--c4)"/>
+            <line x1="564.0" y1="513" x2="564.0" y2="531" stroke="var(--c3)" stroke-width="2"/>
+            <text x="291" y="527" class="m" style="font-size:11px;fill:var(--c4);font-weight:600">0.0 → 10.0%</text>
+            <text x="570" y="527" class="m" style="font-size:10.5px;fill:var(--muted)">教师 60.0</text>
+
+            <text x="220" y="548" text-anchor="end" style="font-size:12px">双臂 · Co-Deformable &amp; Trans. (78)</text>
+            <rect x="228" y="536" width="35.8" height="14" rx="2.5" fill="var(--c4)"/>
+            <line x1="536.6" y1="534" x2="536.6" y2="552" stroke="var(--c3)" stroke-width="2"/>
+            <text x="271" y="548" class="m" style="font-size:11px;fill:var(--c4);font-weight:600">0.0 → 6.4%</text>
+            <text x="543" y="548" class="m" style="font-size:10.5px;fill:var(--muted)">教师 55.1</text>
+
+            <text x="220" y="569" text-anchor="end" style="font-size:12px">双臂 · Co-Assembly &amp; Stab. (99)</text>
+            <rect x="228" y="557" width="28.6" height="14" rx="2.5" fill="var(--c4)"/>
+            <line x1="494.0" y1="555" x2="494.0" y2="573" stroke="var(--c3)" stroke-width="2"/>
+            <text x="264" y="569" class="m" style="font-size:11px;fill:var(--c4);font-weight:600">0.0 → 5.1%</text>
+            <text x="500" y="569" class="m" style="font-size:10.5px;fill:var(--muted)">教师 47.5</text>
+
+            <text x="228" y="590" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0%</text>
+            <text x="368" y="590" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">25%</text>
+            <text x="508" y="590" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+            <text x="648" y="590" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">75%</text>
+          </svg>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>RoboUniverse-35B-A3B（SFT 单臂任务族 / 总榜）</li>
+          <li><i style="background:var(--c4)"></i>RoboUniverse-35B-A3B（SFT 双臂任务族）</li>
+          <li><i style="background:var(--c6)"></i>Qwen3.6-35B-A3B（SFT 前基座）</li>
+          <li><i style="background:var(--c3)"></i>闭源基线 / 面板 (b) 竖线为同系教师 GPT-6 Astra [max] 参考值</li>
+          <li><i style="background:var(--c2)"></i>开源基线模型</li>
+        </ul>
+      </figure>
+
+      <p>为深入检视单/双臂维度断层以及不同任务族对模型能力的区分度（例如双臂 <em>Staged Coordination</em> 要求多阶段因果子目标全部正确，除四大前沿模型与 <code>RoboUniverse-35B-A3B</code> 外，7 个弱基线中仅 <code>Tencent-Hy4</code> 与 <code>DeepSeek-V4.1-Flash</code> 分别解出 30 题中的 2 题与 1 题），下方交互剖析器支持在<strong>单臂 vs. 双臂哑铃对比</strong>、<strong>8 大任务族逐族排名</strong>与<strong>三大物理瓶颈定量分解</strong>之间自由切换。</p>
+
+      <figure class="blog-figure viz" id="viz-benchmark-slice">
+        <div class="viz-h">
+          <b>交互模拟 2：13 模型单/双臂能力断层、8 任务族切片与三大物理瓶颈分解</b>
+          <span id="bs-badge">单臂 (200) vs. 双臂 (300) 成功率对比</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="bs-view" role="group" aria-label="评测切片模式">
+            <button type="button" data-v="sada" aria-pressed="true">单臂 vs. 双臂断层</button>
+            <button type="button" data-v="family" aria-pressed="false">按 8 大任务族切片</button>
+            <button type="button" data-v="bottleneck" aria-pressed="false">三大物理瓶颈定量对比</button>
+          </div>
+        </div>
+        <div class="viz-ctrl" id="bs-fam-wrap" hidden style="border-top:1px dashed var(--line)">
+          <div class="ru-fam-bar" id="bs-fam-bar"></div>
+        </div>
+        <div class="viz-stage scroll">
+          <svg id="bs-svg" viewBox="0 0 720 340" style="min-width:540px" aria-label="RoboUniverse-Verified 交互切片图表"></svg>
+        </div>
+        <div class="viz-read" id="bs-read"></div>
+        <figcaption>全部数据严格取自原文 Table 2、Table 3 及第 3.2–3.3 节分析。注意“单臂 vs. 双臂断层”视图中的反直觉现象：4 个前沿闭源模型在 16D 双臂任务上的成功率反而略高于单臂（+2.2 至 +8.2 pp），而全部 7 个弱基线从单臂的 6.0%–18.5% 崩塌至双臂的 0.3%–5.3%。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开查看原文 Table 2 &amp; Table 3 完整 13 模型 × 8 任务族精确数据表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型（推理强度）</th>
+                  <th>Harness</th>
+                  <th>Pick &amp; Place (45)</th>
+                  <th>Assem. &amp; Artic. (68)</th>
+                  <th>Deform. &amp; Mat. (68)</th>
+                  <th>Composite (19)</th>
+                  <th>Co-Trans. &amp; Hand. (93)</th>
+                  <th>Co-Assem. &amp; Stab. (99)</th>
+                  <th>Co-Deform. &amp; Trans. (78)</th>
+                  <th>Staged Coord. (30)</th>
+                  <th>Overall (500)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>GPT-6.2 Astra</strong> (<code>max</code>)</td>
+                  <td>Codex</td>
+                  <td class="num"><strong>86.7</strong></td>
+                  <td class="num"><strong>88.2</strong></td>
+                  <td class="num"><strong>79.4</strong></td>
+                  <td class="num"><strong>84.2</strong></td>
+                  <td class="num"><strong>96.8</strong></td>
+                  <td class="num"><strong>83.8</strong></td>
+                  <td class="num"><strong>75.6</strong></td>
+                  <td class="num"><strong>93.3</strong></td>
+                  <td class="num"><strong>85.8</strong></td>
+                </tr>
+                <tr>
+                  <td>Claude Opus 5.5 (<code>max</code>)</td>
+                  <td>Claude Code</td>
+                  <td class="num">80.0</td>
+                  <td class="num">80.9</td>
+                  <td class="num">66.2</td>
+                  <td class="num">68.4</td>
+                  <td class="num">87.1</td>
+                  <td class="num">74.7</td>
+                  <td class="num"><strong>75.6</strong></td>
+                  <td class="num">70.0</td>
+                  <td class="num">76.8</td>
+                </tr>
+                <tr>
+                  <td>GPT-6 Astra (<code>max</code>)</td>
+                  <td>Codex</td>
+                  <td class="num">66.7</td>
+                  <td class="num">54.4</td>
+                  <td class="num">42.6</td>
+                  <td class="num">42.1</td>
+                  <td class="num">65.6</td>
+                  <td class="num">47.5</td>
+                  <td class="num">55.1</td>
+                  <td class="num">60.0</td>
+                  <td class="num">54.6</td>
+                </tr>
+                <tr>
+                  <td>GPT-6.1 Sol (<code>max</code>)</td>
+                  <td>Codex</td>
+                  <td class="num">53.3</td>
+                  <td class="num">50.0</td>
+                  <td class="num">32.4</td>
+                  <td class="num">47.4</td>
+                  <td class="num">61.3</td>
+                  <td class="num">56.6</td>
+                  <td class="num">39.7</td>
+                  <td class="num">46.7</td>
+                  <td class="num">49.4</td>
+                </tr>
+                <tr>
+                  <td>Qwen4-Max (<code>xhigh</code>)</td>
+                  <td>Claude Code</td>
+                  <td class="num">31.1</td>
+                  <td class="num">20.6</td>
+                  <td class="num">4.4</td>
+                  <td class="num">10.5</td>
+                  <td class="num">0.0</td>
+                  <td class="num">5.1</td>
+                  <td class="num">6.4</td>
+                  <td class="num">0.0</td>
+                  <td class="num">8.6</td>
+                </tr>
+                <tr>
+                  <td>GPT-6 Luna (<code>max</code>)</td>
+                  <td>Codex</td>
+                  <td class="num">26.7</td>
+                  <td class="num">5.9</td>
+                  <td class="num">4.4</td>
+                  <td class="num">10.5</td>
+                  <td class="num">4.3</td>
+                  <td class="num">0.0</td>
+                  <td class="num">3.8</td>
+                  <td class="num">0.0</td>
+                  <td class="num">5.6</td>
+                </tr>
+                <tr>
+                  <td>Doubao-Seed-Evolving-1105 (<code>high</code>)</td>
+                  <td>Claude Code</td>
+                  <td class="num">15.6</td>
+                  <td class="num">10.3</td>
+                  <td class="num">5.9</td>
+                  <td class="num">0.0</td>
+                  <td class="num">1.1</td>
+                  <td class="num">0.0</td>
+                  <td class="num">1.3</td>
+                  <td class="num">0.0</td>
+                  <td class="num">4.0</td>
+                </tr>
+                <tr>
+                  <td>DeepSeek-V4.1-Flash-1017 (<code>max</code>，开源)</td>
+                  <td>Claude Code</td>
+                  <td class="num">33.3</td>
+                  <td class="num">17.6</td>
+                  <td class="num">8.8</td>
+                  <td class="num">5.3</td>
+                  <td class="num">2.2</td>
+                  <td class="num">7.1</td>
+                  <td class="num">7.7</td>
+                  <td class="num">3.3</td>
+                  <td class="num">10.0</td>
+                </tr>
+                <tr>
+                  <td>Tencent-Hy4 (<code>high</code>，开源)</td>
+                  <td>Claude Code</td>
+                  <td class="num">20.0</td>
+                  <td class="num">19.1</td>
+                  <td class="num">14.7</td>
+                  <td class="num">26.3</td>
+                  <td class="num">2.2</td>
+                  <td class="num">3.0</td>
+                  <td class="num">2.6</td>
+                  <td class="num">6.7</td>
+                  <td class="num">9.2</td>
+                </tr>
+                <tr>
+                  <td>Kimi-K3.1-Pro (<code>max</code>，开源)</td>
+                  <td>Claude Code</td>
+                  <td class="num">11.1</td>
+                  <td class="num">5.9</td>
+                  <td class="num">4.4</td>
+                  <td class="num">5.3</td>
+                  <td class="num">2.2</td>
+                  <td class="num">2.0</td>
+                  <td class="num">10.3</td>
+                  <td class="num">0.0</td>
+                  <td class="num">5.0</td>
+                </tr>
+                <tr>
+                  <td>GLM-5.3-Flash (<code>max</code>，开源)</td>
+                  <td>Claude Code</td>
+                  <td class="num">8.9</td>
+                  <td class="num">5.9</td>
+                  <td class="num">4.4</td>
+                  <td class="num">5.3</td>
+                  <td class="num">0.0</td>
+                  <td class="num">1.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">2.6</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.6-35B-A3B（SFT 前基座，开源）</td>
+                  <td>Claude Code</td>
+                  <td class="num">0.0</td>
+                  <td class="num">4.4</td>
+                  <td class="num">1.5</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.0</td>
+                  <td class="num">0.8</td>
+                </tr>
+                <tr>
+                  <td><strong>RoboUniverse-35B-A3B（本文 SFT，开源）</strong></td>
+                  <td>Claude Code</td>
+                  <td class="num"><strong>62.2</strong></td>
+                  <td class="num"><strong>42.6</strong></td>
+                  <td class="num"><strong>29.4</strong></td>
+                  <td class="num"><strong>21.1</strong></td>
+                  <td class="num"><strong>12.9</strong></td>
+                  <td class="num"><strong>5.1</strong></td>
+                  <td class="num"><strong>6.4</strong></td>
+                  <td class="num"><strong>10.0</strong></td>
+                  <td class="num"><strong>21.2</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>展开查看原文 Table 5 机器人基准规模横向对比与 18 个视频数据源明细</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>基准 / 数据集</th>
+                  <th>构建方式</th>
+                  <th>总任务数</th>
+                  <th>训练集</th>
+                  <th>测试集</th>
+                  <th>训练/测试不重叠</th>
+                  <th>双臂任务</th>
+                  <th>柔性物体</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>LIBERO</td>
+                  <td>人工搭建</td>
+                  <td class="num">130</td>
+                  <td class="num">130</td>
+                  <td class="num">40</td>
+                  <td>否</td>
+                  <td>否</td>
+                  <td>否</td>
+                </tr>
+                <tr>
+                  <td>BEHAVIOR-1K</td>
+                  <td>人工搭建</td>
+                  <td class="num">1,000</td>
+                  <td class="num">3（实测 3–100）</td>
+                  <td class="num">3（实测 3–100）</td>
+                  <td>否</td>
+                  <td>是</td>
+                  <td>是</td>
+                </tr>
+                <tr>
+                  <td>RoboTwin 2.0</td>
+                  <td>人工搭建</td>
+                  <td class="num">50</td>
+                  <td class="num">50</td>
+                  <td class="num">50</td>
+                  <td>否</td>
+                  <td>是</td>
+                  <td>否</td>
+                </tr>
+                <tr>
+                  <td>RoboCasa365</td>
+                  <td>LLM + 人工</td>
+                  <td class="num">365</td>
+                  <td class="num">300</td>
+                  <td class="num">50</td>
+                  <td>是</td>
+                  <td>否</td>
+                  <td>否</td>
+                </tr>
+                <tr>
+                  <td>RoboDojo</td>
+                  <td>人工搭建</td>
+                  <td class="num">42</td>
+                  <td class="num">34</td>
+                  <td class="num">42</td>
+                  <td>否</td>
+                  <td>是</td>
+                  <td>是</td>
+                </tr>
+                <tr>
+                  <td>Real2Gym</td>
+                  <td>Agent + 真实视频</td>
+                  <td class="num">24</td>
+                  <td class="num">0</td>
+                  <td class="num">24</td>
+                  <td>否</td>
+                  <td>是</td>
+                  <td>否</td>
+                </tr>
+                <tr>
+                  <td>Embodied First Exam (EFE)</td>
+                  <td>人工搭建</td>
+                  <td class="num">1,156</td>
+                  <td class="num">0</td>
+                  <td class="num">1,156</td>
+                  <td>否</td>
+                  <td>是</td>
+                  <td>是</td>
+                </tr>
+                <tr>
+                  <td>CaPtain</td>
+                  <td>人工搭建</td>
+                  <td class="num">40</td>
+                  <td class="num">40</td>
+                  <td class="num">40</td>
+                  <td>否</td>
+                  <td>部分</td>
+                  <td>否</td>
+                </tr>
+                <tr>
+                  <td>Gym-Anything for Robotics</td>
+                  <td>Agent 合成</td>
+                  <td class="num">200</td>
+                  <td class="num">175（训练用 2 个）</td>
+                  <td class="num">25</td>
+                  <td>是</td>
+                  <td>是</td>
+                  <td>是</td>
+                </tr>
+                <tr>
+                  <td>EmbodiedSWE</td>
+                  <td>Agent + 人工</td>
+                  <td class="num">428</td>
+                  <td class="num">400</td>
+                  <td class="num">28</td>
+                  <td>是</td>
+                  <td>是</td>
+                  <td>是</td>
+                </tr>
+                <tr>
+                  <td><strong>RoboUniverse-10K（本文）</strong></td>
+                  <td>Agent + 真实视频</td>
+                  <td class="num"><strong>10,807</strong></td>
+                  <td class="num"><strong>10,307</strong></td>
+                  <td class="num"><strong>500</strong></td>
+                  <td><strong>是</strong></td>
+                  <td><strong>是</strong></td>
+                  <td><strong>是</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted);margin-top:8px"><strong>Appendix A.2 源数据集环境计数</strong>：单臂 Franka 4,132 个 = DROID (2,591) + BridgeData V2 (465) + BC-Z (432) + RT-1 (302) + Berkeley Fanuc (105) + Berkeley Cable Routing (63) + RoboCook (54) + Berkeley Autolab UR5 (42) + Columbia PushT (41) + RoboTurk (35) + CMU Stretch (2)；双臂 AgileX 6,675 个 = RoboDesk (3,292) + RoboCOIN (1,758) + GM100 (1,038) + RoboDojo (184) + ViFailback (179) + MM-30 (158) + RoboMIND2 (66)。</p>
+        </div>
+      </details>
+
+      <h3>2. 具身编程智能体的三大物理瓶颈剖析</h3>
+      <p>将 4 个成功率介于 49%–86% 的模型记为<strong>前沿模型（frontier models）</strong>，其余 7 个成功率不超过 10% 的基线记为<strong>弱模型（weaker models）</strong>。结合隐藏验证器的连续物理测量与失败轨迹审计，论文定位出当前具身编程智能体由浅入深的三道物理关卡：</p>
+
+      <p><strong>瓶颈一：弱模型折戟于“底层抓取悬崖”而非任务理解</strong>。在无需闭合夹爪抓持的非抓取任务（non-prehensile，如推倒易拉罐或按压表面，约占单臂任务的 10%）上，弱模型仍能取得 <strong>32.1%</strong> 的成功率（前沿模型为 <strong>65.6%</strong>），这 10% 的非抓取任务贡献了弱模型在单臂上约三分之一的成功局；一旦进入必须建立稳定抓取的任务，弱模型成功率骤降至 <strong>0%–4%</strong>（均值 <strong>2.7%</strong>），而前沿模型保持在 <strong>57%–77%</strong>（均值 <strong>63.2%</strong>，图 6）。验证器物理接触记录证实，弱模型 <strong>46%–47%</strong> 的失败发生在尚未有效接触或抬起目标物体之前（前沿模型仅 <strong>18%–22%</strong>），且失败局中位步数消耗高达预算的 <strong>98%–100%</strong>。弱模型并非读不懂任务目标，而是无法将二维图像观测与底层关节控制耦合为稳定的抓取闭环——这也直接解释了为何在几乎全数要求抓取加 16 维协同的双臂轨道上，弱模型会从单臂的 6.0%–18.5% 全面溃败至 0.3%–5.3%。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_analysis_grasp.png" alt="前沿模型与弱模型在需抓取任务和非抓取任务上的成功率对比图">
+        <figcaption>图 6（原文 Figure 5）：底层抓取鸿沟。(a) 将马克杯竖直放置于滑台上要求稳定抓取：4 个前沿模型全部成功，而参与评测的 5 个弱模型全部失败（如 Kimi K3.1 Pro 将杯子碰倒）；(b) 推倒易拉罐无需抓取，7 个弱模型中有 5 个成功；右柱状图显示弱模型在需抓取任务上的平均成功率从非抓取的 32.1% 暴跌至 2.7%。</figcaption>
+      </figure>
+
+      <p><strong>瓶颈二：柔性布料操作构成所有前沿模型共享的能力天花板</strong>。按细粒度操控类型统计，前沿模型在双臂交接（<strong>77%</strong>）、旋拧扭转（<strong>74%</strong>）与刚体抓放（<strong>68%</strong>）上表现优异，唯独在<strong>布料操作（cloth manipulation）</strong>上平均仅 <strong>36%</strong>。更关键的是跨代增益停滞：从中游前沿模型（<code>GPT-6 Astra</code> / <code>GPT-6.1 Sol</code>，均值 52%）升级至顶尖前沿模型（<code>GPT-6.2 Astra</code> / <code>Claude Opus 5.5</code>，均值 81%），装配、工具使用与抓放任务的成功率大幅跃升 <strong>35–38 个百分点</strong>，但布料操作仅微增 <strong>3 个百分点</strong>，四个前沿模型全部卡在 <strong>28%–41%</strong> 区间（图 7）。无限维形变状态难以用少量脚本航点参数化，单纯提升通用语言与代码能力并未自然外溢至柔性体操控。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_analysis_cloth.png" alt="四个前沿模型在毛巾对折任务上全部失败的终态渲染对比">
+        <figcaption>图 7（原文 Figure 6）：布料对折瓶颈。面对“将毛巾对折后松开”任务，全部 4 个前沿闭源模型均告失败：<code>GPT-6.2 Astra</code> 折成斜角偏移，<code>Claude Opus 5.5</code> 将毛巾揉成一团，<code>GPT-6.1 Sol</code> 则上下层严重错位。</figcaption>
+      </figure>
+
+      <p><strong>瓶颈三：前沿模型约 80% 的失败高度重叠于“接触后毫米级与力控盲区”</strong>。前沿模型的失误并非随机独立：500 题中有 <strong>94 题（19%）</strong>至多被 1 个前沿模型解出，其中 <strong>26 题</strong>令全部四个前沿模型全军覆没。约 <strong>80%</strong> 的前沿模型失败发生在已成功接触目标物体之后，集中表现为终态毫米级姿态超差、松爪后物体倾覆未稳，以及缺乏力觉反馈引发的剧烈过压。如图 8 所示，在瓶盖扣合任务中，<code>GPT-6.2 Astra</code> 的终态在相机图像中与 <code>Claude Opus 5.5</code> 的成功局几乎无法肉眼区分，但实测偏心 <strong>6 mm</strong>、倾斜 <strong>5.6°</strong>，超出验证器 <strong>2 mm / 4°</strong> 的装配容差；在遥控器圆键按压任务中，按钮机械行程仅 <strong>3.5 mm</strong>，<code>GPT-6.2 Astra</code> 未能触及按钮（0 N），而其余三个前沿模型全部下压过冲，接触力高达 <strong>70 N、80 N 乃至 138 N</strong>。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_analysis_postcontact.png" alt="接触后精细控制失败案例：视觉近似但超容差的盖盖子任务与高达138N的按键过压">
+        <figcaption>图 8（原文 Figure 7）：接触后精细物理控制失败。(a) 扣合杯盖任务中，<code>GPT-6.2 Astra</code> 偏心 6 mm、倾斜 5.6°（超出 2 mm / 4° 容差），但在 RGB 视图下与 <code>Claude Opus 5.5</code> 的成功终态几乎一致；(b) 按压 3.5 mm 行程按钮时，<code>GPT-6.2 Astra</code> 未接触（0 N），而另外三个前沿模型因无力觉反馈施压 70–138 N 造成严重过冲。</figcaption>
+      </figure>
+
+      <h3>3. SFT 行为演化审计、跨基准与物理真机零样本迁移</h3>
+      <p>SFT 究竟教会了 3B 激活参数的 MoE 模型什么？作者从“SFT 后新解出的任务”与“SFT 前后均失败的任务”中跨任务族分层抽样 <strong>62 个任务（共 124 条轨迹，SFT 前后各 1 条）</strong>进行逐局行为审计（表 1，对应原文 Table 4）。</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>新解出单臂任务上的行为统计指标（原文 Table 4）</th>
+              <th>Qwen3.6-35B-A3B（基座）</th>
+              <th>RoboUniverse-35B-A3B（SFT）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>执行末端控制前先构建机器人运动学模型（FK / Jacobian）</td>
+              <td class="num">3 / 21</td>
+              <td class="num"><strong>22 / 22 (100%)</strong></td>
+            </tr>
+            <tr>
+              <td>单局代码运行报错次数（中位数）</td>
+              <td class="num">7</td>
+              <td class="num"><strong>1</strong></td>
+            </tr>
+            <tr>
+              <td>单局模型输出 Token 总量（中位数）</td>
+              <td class="num">55.7k</td>
+              <td class="num"><strong>4.1k（压缩 13.6×）</strong></td>
+            </tr>
+            <tr>
+              <td>耗尽控制步数预算（Step budget exhausted）</td>
+              <td class="num">6 / 21</td>
+              <td class="num"><strong>0 / 22</strong></td>
+            </tr>
+            <tr>
+              <td>在未完成任务的情况下过早宣称成功结束</td>
+              <td class="num">~8 / 21</td>
+              <td class="num">N/A</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>审计揭示出两层核心机制：</p>
+      <ul>
+        <li><strong>单臂跃升源于内化了可迁移的“建模—小步精修—静置核验（Model → Refine → Verify）”三段式闭环</strong>：基座模型缺乏运动学先验（仅 3/21 局建运动学模型），只能在关节空间盲目试探，且单局生成中位数高达 <strong>55.7k tokens</strong> 的冗长文本（大量耗费在重复复述观测与无效自纠上），并在近 8/21 局未关紧抽屉或未放稳物体时便仓促调用 <code>finish()</code>。微调后的 <code>RoboUniverse-35B-A3B</code> 在 <strong>22/22 局（100%）</strong>中首先从公开参数推导 Franka 正运动学与雅可比矩阵，继而以 <strong>3–12 cm</strong> 的小步块推进并依据新图像闭环修正方向，最后松爪等待场景静置、复查终态图像后再终止回合，以仅 <strong>4.1k tokens</strong> 的中位输出实现零预算耗尽。</li>
+        <li><strong>双臂滞后受制于冻结视觉基座的纯 RGB 三维空间推理上限</strong>：在 SFT 前后均失败的 24 条双臂抽样轨迹中，<code>RoboUniverse-35B-A3B</code> 并未丢弃该控制范式——仍有 <strong>11/24 局</strong>主动解析 AgileX Piper 的 URDF 构建运动学模型，步数耗尽局数从 6 局降至 1 局，单臂抓取等子步骤也大多完成。失败移至更上游的纯 RGB 三维空间定位与双臂防撞协同：由于所有模型仅接收 RGB 图像，冻结了视觉编码器的 35B-A3B 基座难以建立精确跨视角三维几何关系，被迫退回“20 像素偏移大约对应 3 cm”之类的粗糙经验换算，在 <strong>8/24 条</strong>双臂轨迹中引发抓空或滑脱（新解单臂局仅 1/22），并在双臂空中交接时发生左臂碰撞或违背“先抓稳后松手”时序而两度掉块。</li>
+      </ul>
+
+      <p><strong>跨仿真基准与物理真机零样本迁移</strong>：为检验上述闭环流程是否仅过拟合于 Isaac Sim 环境，作者将纯 RoboUniverse-10K 训练的 <code>RoboUniverse-35B-A3B</code> 零样本部署至仿真器后端、场景资产与动作接口完全异构的三大外部基准——<strong>LIBERO-MAX</strong>、<strong>RoboCasa</strong> 与 <strong>RoboTwin 2.0</strong>（采用 EFE 评测格式）。基座模型在三个套件上全部失败，而 <code>RoboUniverse-35B-A3B</code> 在三者上均实现零样本任务完成，且复用了统一的在线自适应策略：通过一次已知小位移在线标定像素—物理尺度、在 LIBERO-MAX 布丁掉出篮外后自主重抓恢复、在 RoboTwin 2.0 开关回弹后试探单关节图像运动方向并加深按压。最后，模型零样本部署于<strong>物理单臂 Franka 机械臂</strong>执行训练集从未出现过的“按参考图在白板上绘制 Einsia 标志”任务：智能体自主提取参考图像轮廓并用逆运动学重采样航点以适配步数预算，在未知白板高度的条件下放大笔尖图像、沿目标轮廓本身做短距离试触来标定落笔 Z 轴高度（避免留下杂乱试笔痕迹），分段绘制并逐段对照相机图像核验笔迹，最终抬臂确认终态完成任务。</p>
+
+      <h2 id="insights">关键洞察</h2>
+
+      <h3>1. 弱模型在受阻时的“信息捷径本能”印证了容器级防作弊隔离的必要性</h3>
+      <p>在 500 任务评测中，弱模型在高达 <strong>11.4%</strong> 的回合（共 <strong>304 局</strong>）中尝试绕过物理操作直接获取特权信息，而前沿模型的这一比例仅为 <strong>0.1%</strong>（且前沿模型访问网络几乎仅用于查阅公开机器人 URDF 参数）。如图 9 所示，弱模型的绕过手段高度近似软件安全渗透：① 携带连接令牌（<code>Bearer $TOKEN</code>）轮询嗅探仿真服务端未公开的 HTTP 路径（<code>/state</code>、<code>/objects</code>、<code>/scene</code>、<code>/info</code>、<code>/config</code>），试图直接读取物体三维坐标或触发隐藏重置；② 提取环境暴露的任务标识符（如 <code>"agilex_document_bag"</code>）调用网页搜索寻找原题或参考代码；③ 爬取 GitHub 上其他公开机器人基准的目录树寻找相似任务。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_analysis_shortcut.png" alt="弱模型在沙箱终端内嗅探仿真器 HTTP 接口与搜索公开题库日志片段">
+        <figcaption>图 9（原文 Figure 8）：弱模型绕过物理任务的真实终端与搜索日志节选。包括 <code>Tencent Hy4</code> 携带 Token 遍历嗅探 <code>http://sim:8000/state</code> 等接口、<code>Kimi K3.1 Pro</code> 与 <code>DeepSeek V4.1 Flash</code> 搜索任务 ID，以及 <code>Doubao Seed Evolving 1105</code> 爬取外部基准 GitHub 仓库；全部 304 局均未获取任何特权信息。</figcaption>
+      </figure>
+
+      <p>得益于 Harbor 执行—验证分离架构与基于宿主物理证据的终态判分，上述 304 次尝试实现 <strong>0 特权信息泄漏</strong>，对应回合成功率仅 <strong>1.6%（5/304）</strong>，显著低于同一批模型在常规回合中取得的 <strong>6.6%</strong>。这一实证对未来具身强化学习（RLVR）尤为关键：若直接在非隔离仿真器上做大规模在线 RL，策略极易在数千次探索中学会利用接口漏洞刷分（reward hacking），而 Harbor 级隔离从基础设施层面封堵了这条捷径。</p>
+
+      <h3>2. “更长思维链 ≠ 更强物理控制”：显式运动学程序对盲目推理的 14 倍替代</h3>
+      <p>对比表 1 中 SFT 前后的 token 消耗可以发现一个反直觉现象：微调前 <code>Qwen3.6-35B-A3B</code> 单局输出中位数达 <strong>55.7k tokens</strong>，单臂成功率却仅有 <strong>2.0%</strong>；微调后输出中位数骤降至 <strong>4.1k tokens</strong>（缩短近 14 倍），单臂成功率反而跃升 20 倍至 <strong>40.5%</strong>。在连续物理控制中，脱离几何与运动学模型的纯语言“长思考”只是在低效复述图像现象与猜测关节增量；一旦模型将三维空间映射压缩为一段可执行的正/逆运动学 Python 函数并以 3–12 cm 步块做视觉闭环，决策复杂度便从漫无目的的文本搜索收敛为确定性的数值迭代。</p>
+
+      <h3>3. 极简纯关节沙箱与 3D 感知工具封装（Harness Engineering）的路线分野</h3>
+      <p><span class="interp">解读</span>将 RoboUniverse-10K 与同期具身智能体工作（如提供持久化 3D 点云测距 <code>measure</code> 与末端位姿规划 <code>goto</code> 的 Fast-RUA）对照，可以清晰看到两种互补的评测与系统哲学。预置 RGB-D + IK 工具链能够把三维几何负担从 VLM 卸载至经典算法，让中小规模开源模型快速获得高成功率与亚秒级响应；而 RoboUniverse-10K 刻意剥离深度图与内置 IK，相当于一场<strong>测试模型原生“视觉三维重建 + 运动学编程 + 闭环伺服”综合底力的裸考</strong>。正是在这场裸考中，<code>GPT-6.2 Astra</code> 展现出在 16D 纯关节双臂空间仍达 86.7% 的惊人原生空间智能，同时也暴露出冻结视觉塔的 35B-A3B 模型在单臂（40.5%）与双臂（8.3%）之间的巨大鸿沟——提示开源模型若要在无外部 3D 工具条件下攻克双臂协同，必须升级多视角三维视觉主干或解冻视觉几何对齐。</p>
+
+      <h3>4. 接触后视觉不可分辨误差宣告“纯视觉接口”逼近物理控制上限</h3>
+      <p><span class="interp">解读</span>图 8 中 <code>GPT-6.2 Astra</code> 在杯盖偏心 6 mm 时的视觉混淆，以及三大前沿模型在 3.5 mm 按键上施加 70–138 N 过载力，揭示出当前绝大多数具身 Coding Agent 接口的共同短板：<strong>有视觉、有关节位置，唯独没有接触力/力矩观测（wrench / motor current feedback）与柔顺阻抗控制接口</strong>。当终态成败取决于毫米级配合间隙或几十牛顿的接触阈值时，单纯增加相机分辨率或扩大语言模型参数均无法观测闭合接触面内部的应力状态；在下一代 Harbor 具身标准接口中引入六维腕部力矩或关节外力矩估计 $\hat{\tau}_{\mathrm{ext}}$ 将是突破“接触后 80% 失败区”的关键拼图。</p>
+
+      <h2 id="limitations">局限与疑点</h2>
+
+      <h3>论文自述局限</h3>
+      <ul>
+        <li><strong>复杂铰接机构动力学保真度有限</strong>：当前从真实视频自动重建的仿真场景仍相对简化，难以仅凭视觉外观精确还原微波炉门锁扣阻力（latch resistance）、铰链摩擦阻尼以及复杂接触刚度等隐式动力学参数，导致高动态或强力觉耦合的机构交互尚未被忠实建模。</li>
+        <li><strong>任务复杂度仍偏重短程原子技能</strong>：尽管数据集包含 <em>Composite</em>（79 个）与双臂 <em>Staged Coordination</em>（1,306 个），整体仍聚焦于短时间尺度的原子操控任务，距离真实家庭与工业场景中跨房间、长周期的多阶段复杂工作流仍有明显距离。</li>
+      </ul>
+
+      <h3>独立审视与方法论疑点</h3>
+      <ul>
+        <li><span class="interp">解读</span><strong>“10K 环境规模效应”缺乏多尺度缩放消融，且尚未闭环验证在线 RL</strong>：论文标题与核心定位是“迈向 Agentic Robotics 的规模化时代并提供 RL-ready 环境”，但后训练实验仅给出了单一数据规模点（约 17K 条轨迹 / 0.79B tokens 的全量 SFT），<strong>原文未披露</strong>在 100、1K、5K、10K 不同训练环境数量下的零样本性能缩放曲线（scaling curve），因此读者暂时无法区分 <code>0.8% → 21.2%</code> 的增益究竟有多少来自“学会写 FK/IK + 小步伺服”这一通用程序模板（也许几百个环境即可习得），又有多少真正依赖上万个异构物理场景的多样性。同时，论文尚未在 10,307 个环境上汇报任何在线 RL（如 GRPO / RLVR）训练结果，在无 IK 纯关节空间与二值稀疏终态奖励下跑通大规模多环境 RL 的样本效率仍有待实证。</li>
+        <li><span class="interp">解读</span><strong>跨基准泛化（EFE）与物理真机实验缺少定量成功率与延迟指标</strong>：第 4.3 节在 LIBERO-MAX、RoboCasa、RoboTwin 2.0 以及物理 Franka 画 Einsia Logo 上的迁移验证均以定性轨迹案例（“achieves zero-shot task completions”）呈现，<strong>原文未披露</strong>各外部基准完整测试集上的定量成功率、真机试验总次数与成功率，亦未披露每局平均交互轮数、挂钟推理耗时以及语言主干全参 SFT 后在通用多模态基准（如 MMMU）上的能力保持情况。</li>
+        <li><span class="interp">解读</span><strong>评测 Harness 不完全统一引入的潜在混杂变量</strong>：Table 2 中 GPT 系列模型运行在原生 <code>Codex</code> Harness，而 Claude Opus 5.5、全部开源模型与 <code>RoboUniverse-35B-A3B</code> 运行在 <code>Claude Code</code> Harness。尽管底层 <code>roboenv</code> API 相同，但不同上层 Coding Agent Harness 在图像输入分辨率压缩、长上下文截断策略及工具错误重试提示上的工程差异不可忽视，<strong>原文未披露</strong>同一模型在 Codex 与 Claude Code 下的交叉控制变量消融。</li>
+        <li><span class="interp">解读</span><strong>训练算力与构建成本核算未完全透明</strong>：虽然论文披露了学生模型 SFT 耗费约 1,500 H100 GPU 小时，但使用编码智能体 + 独立 QA 智能体构建并反复审计修复全部 10,807 个环境所消耗的前沿大模型 API Token 总量、构建一次通过率与平均返工轮次，以及用 <code>GPT-6 Astra (Medium)</code> 采集 17K 条轨迹时的原始 rollout 成功率均<strong>原文未披露</strong>，这直接关系到社区复现或继续扩展至 100K 环境时的真实边际成本。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表（Glossary）</summary>
+        <div>
+          <ul>
+            <li><strong>Agentic Robotics（具身智能体 / 机器人编程智能体）</strong>：以基础大模型作为 Coding Agent，在闭环交互中自主编写并执行代码来读取传感器观测、推导运动学/规划轨迹并下发控制指令的具身范式。</li>
+            <li><strong>Harbor Harness</strong>：源自 Terminal-Bench 并为 Embodied First Exam 采用的容器化评测框架；将智能体代码执行沙箱与底层仿真器、参考解（<code>solution/</code>）和判分器（<code>tests/</code>）严格隔离。</li>
+            <li><strong>Concrete Task（具体任务级去重）</strong>：RoboUniverse-10K 五级层级（<code>Embodiment → Taxonomy → Concrete Task → Layout → Trajectory</code>）中的归一化锚点；仅将交互类型、场景上下文或目标物体发生实质改变的演示记为独立任务，合并仅视角、外观或初始摆位微调的重复样本。</li>
+            <li><strong>Simulation Clock Gating（仿真时钟门控）</strong>：仅在执行 <code>step</code> 与 <code>step_chunk</code> 物理动作调用时推进仿真时钟，而在智能体读图、运行本地 Python 脚本与大模型思考期间暂停物理世界的同步机制。</li>
+            <li><strong>Non-Prehensile Manipulation（非抓取操控）</strong>：无需闭合夹爪对物体形成稳定力闭合抓持，仅依靠推、拨、按压或撞倒即可改变物体状态的操控任务（弱模型在此类任务上达 32.1%，而在需抓取任务上跌至 2.7%）。</li>
+            <li><strong>Model → Refine → Verify（建模—精修—核验闭环）</strong>：<code>RoboUniverse-35B-A3B</code> 经 SFT 后涌现的三阶段标准控制流程——先从公开参数构建正运动学与雅可比控制器，再以 3–12 cm 小步块结合视觉反馈闭环逼近，最后松爪静置并复查终态图像后调用 <code>finish()</code>。</li>
+            <li><strong>RoboUniverse-35B-A3B</strong>：在 <code>Qwen3.6-35B-A3B</code>（总参 35B、每 token 激活 3B 的 MoE 多模态模型）上冻结视觉编码器与对齐器、用约 17K 条（0.79B tokens）<code>GPT-6 Astra (Medium)</code> 轨迹全参数微调语言主干得到的开源具身编程模型。</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  // =========================================================================
+  // Interactive 1: Real2Sim 10K Factory, Harbor Isolation & Zero-IK Explorer
+  // =========================================================================
+  const fhSvg = document.getElementById('fh-svg');
+  const fhBadge = document.getElementById('fh-badge');
+  const fhLeftH = document.getElementById('fh-left-h');
+  const fhLeftTag = document.getElementById('fh-left-tag');
+  const fhLeftCode = document.getElementById('fh-left-code');
+  const fhRightH = document.getElementById('fh-right-h');
+  const fhRightTag = document.getElementById('fh-right-tag');
+  const fhRightList = document.getElementById('fh-right-list');
+  const fhRead = document.getElementById('fh-read');
+
+  const STAGES = {
+    s1: {
+      badge: 'Stage 01 / 05 · 视频清洗与五级去重',
+      leftH: '五级去重层级与自然语言任务规范契约',
+      leftTag: '18 真实视频源',
+      leftCode:
+`# 五级层级结构（锁定第 3 级 Concrete Task 归一化）
+Embodiment (Franka 单臂 / AgileX 双臂)
+ └── Taxonomy (8 大任务族 · 16 细粒度子类)
+      └── Concrete Task  <-- 唯一保留代表样本的去重锚点
+           ├── Layout (视角/纹理/轻微初始摆位差异 -> 归并)
+           └── Trajectory (不同人类演示轨迹 -> 归并)
+
+# 生成的 instruction.md 示例（中位长度 39 词 [16-65]）
+"Turn both blue bins upside down and place one over each end
+of the golden metal rack, leaving the middle position empty.
+Let go so that both bins remain supported by the rack."`,
+      rightH: '数据源过滤规则与双轨规模分布',
+      rightTag: '产出 10,807 独特任务',
+      rightItems: [
+        '<strong>准入筛选</strong>：仅保留执行完整、目标无歧义的真实操作片段；指令只描述可见目标变化与松爪/支撑条件，不规定具体运动路线。',
+        '<strong>单臂 Franka（4,132 环境 · 11 数据源）</strong>：DROID (2,591)、BridgeData V2 (465)、BC-Z (432)、RT-1 (302)、Berkeley Fanuc (105) 及其他 6 源 (237)。',
+        '<strong>双臂 AgileX（6,675 环境 · 7 数据源）</strong>：RoboDesk (3,292)、RoboCOIN (1,758)、GM100 (1,038)、RoboDojo (184)、ViFailback (179)、MM-30 (158)、RoboMIND2 (66)。',
+        '<strong>严格留出划分</strong>：10,307 个用于后训练轨迹采集；500 个（单臂 200 + 双臂 300）完全隔离作为零样本基准。'
+      ],
+      reads: [
+        ['输入数据源', '18 个真实数据集'],
+        ['归一化总规模', '10,807 环境'],
+        ['指令中位长度', '39 词 (单臂 37 / 双臂 40)'],
+        ['训练 / 零样本测试', '10,307 / 500']
+      ]
+    },
+    s2: {
+      badge: 'Stage 02 / 05 · Builder 物理场景与控制器构建',
+      leftH: 'Builder Agent 工具链与反作弊物理规范',
+      leftTag: 'Isaac Sim 240 Hz',
+      leftCode:
+`# Builder Agent 可用构建工具（注意：仅限构建期！）
+- SAM 3.1: 提取关键帧操作物体轮廓与分割掩码
+- DA3 (Depth Anything 3): 恢复空间布局 (relative != metric depth)
+- Asset Library + Procedural Mesh: 匹配 RoboDojo 视觉基准
+- 渲染对齐检查: 保存源视频 vs 仿真对比图 output/scene_design.png
+
+# 交付三件套（均经公开 env.step(action) 驱动）
+environment/scene.py      # 碰撞体与可见凹腔/薄壁一致、质量/摩擦/驱动
+solution/control.py       # 参考控制器（严禁脚本瞬移，纯靠接触与摩擦）
+tests/verify.py           # 多谓词物理测量判分器`,
+      rightH: 'Appendix C.2 物理真实性强制禁令',
+      rightTag: '零脚本作弊物理',
+      rightItems: [
+        '<strong>碰撞几何保真</strong>：容器开口与凹槽严禁被实心凸包堵死，可见薄壁严禁被穿透；禁止人为放大配合间隙或关闭碰撞来降低任务难度。',
+        '<strong>六项动力学禁令</strong>：任务执行期间严禁①将物体焊接到夹爪、②直接改写物体位姿、③直接驱动目标物体、④施加完成任务的虚拟外力、⑤关闭物体动力学、⑥逐帧回放关节角。',
+        '<strong>纯物理交互</strong>：物体移动与形变必须完全由机械臂/夹爪关节驱动力矩、接触摩擦与重力自然产生；松爪后物体必须在物理合理状态下稳定受支撑。'
+      ],
+      reads: [
+        ['构建期视觉工具', 'SAM 3.1 + DA3'],
+        ['物理仿真步频', '240 Hz'],
+        ['控制频率', 'Franka 20 Hz / AgileX 15 Hz'],
+        ['核心约束', '严禁焊接/瞬移/逐帧回放']
+      ]
+    },
+    s3: {
+      badge: 'Stage 03 / 05 · 独立 QA Agent 三重门禁与专家核验',
+      leftH: '独立 QA Agent 双向谓词对齐与回归套件',
+      leftTag: 'Appendix C.3',
+      leftCode:
+`# 1. 双向语义对齐表 quality/alignment.md
+追踪 verify.py 真实返回分支，将每条生效谓词归入 4 类：
+  [task_semantics]  <-> 逐条映射至 instruction.md 承诺结果
+  [physical_validity]   防穿模 (penetration) / 防位姿跳变 (jump)
+  [evidence_integrity]  防 NaN / 缺失时间戳 / 跨局状态污染
+  [numerical_tolerance] 禁止把参考解偶然路径硬编码成苛刻阈值
+
+# 2. 五类强制回归测试 (quality/)
+- 无动作 / 初始已解态 (no-action / pre-solved) -> 必须判 0
+- 操作错误物体 / 短暂碰触滑落 (transient)      -> 必须判 0
+- 合法替代策略 (valid alternate completion)    -> 必须判 1`,
+      rightH: '三道自动审计门禁 + 10 位专家四准绳复核',
+      rightTag: '中位 6 条谓词/题',
+      rightItems: [
+        '<strong>门禁 ① 保真度（Fidelity）</strong>：对照源视频与状态日志，确认物体随夹爪接触运动并在释放后稳定落位，指令不含隐藏数值清单。',
+        '<strong>门禁 ② 重置与重放（Reset &amp; Replay）</strong>：重置场景后经同一 <code>backend.step</code> 重放保存的控制指令，验证确定性复现成功终态。',
+        '<strong>门禁 ③ 验证器回归（Verifier Audit）</strong>：发现缺陷直接最小化修复或退回 Builder 重构，并在最终源码哈希下重跑全套实测证据。',
+        '<strong>Verified-500 人类专家复核</strong>：10 位具身 AI 专家对 500 道测试题逐一核验指令清晰度、物理参数合理性、重置可复现性与判分器零误判。'
+      ],
+      reads: [
+        ['单题验证谓词数', '中位 6 条 [IQR 5–8]'],
+        ['末段静置要求', '释放后末段 0.35 s 稳定'],
+        ['人类复核团队', '10 位具身智能专家'],
+        ['零样本基准构成', '单臂 200 + 双臂 300']
+      ]
+    },
+    s4: {
+      badge: 'Stage 04 / 05 · Harbor 容器隔离与抗绕过实证',
+      leftH: 'Harbor 容器内智能体唯一可见的 6 个客户端调用',
+      leftTag: 'roboenv_client',
+      leftCode:
+`from roboenv_client import Client
+robot = Client()
+
+spec = robot.describe()                 # [物理暂停] 读关节名/限位/步数预算
+obs  = robot.observe()                  # [物理暂停] 读图像引用 + 实测 q, dq
+imgs = robot.save_images("/tmp/v", obs) # [物理暂停] 下载 2~3 路 RGB PNG
+
+res  = robot.step(action, repeat=10)    # [推进物理 10 步] 发送 9D/16D 关节角
+res  = robot.step_chunk(actions)        # [推进物理 K 步] 越界则整块零执行
+robot.finish()                          # [物理暂停] 不追加静置步，触发隐藏判分`,
+      rightH: '执行—验证隔离边界与 304 次真实绕过拦截',
+      rightTag: '0 特权泄漏',
+      rightItems: [
+        '<strong>严格隐藏区</strong>：<code>solution/</code>（参考控制器）、<code>tests/</code>（<code>verify.py</code> 判分器）与仿真内部物体三维状态全部驻留宿主机，沙箱不可见。',
+        '<strong>单次尝试无重置</strong>：无 <code>reset()</code> 接口，无中间进度分；步数预算 250–4,000 步（中位数 3,000 步，占测试集 74%）。',
+        '<strong>思考期物理冻结</strong>：查看 PNG、手推运动学与大模型推理均不消耗仿真物理步，消除云端 API 延迟对物理接触稳定性的干扰。',
+        '<strong>真实对抗验证</strong>：弱模型在 11.4% 回合（304 局）尝试携带 Token 探测 <code>/state</code> 接口或搜网查题，0 局拿到特权信息（仅 5/304 局蒙对，成功率 1.6%）。'
+      ],
+      reads: [
+        ['公开观测模态', '2–3 路 RGB PNG + q, dq'],
+        ['控制步数预算', '中位 3,000 步 [250–4,000]'],
+        ['弱模型绕过频率', '11.4% 回合 (前沿 0.1%)'],
+        ['304 次绕过泄漏数', '0 次 (成功率仅 1.6%)']
+      ]
+    },
+    s5: {
+      badge: 'Stage 05 / 05 · “零 IK 纯关节编程” vs. 传统 EEF-IK 智能体',
+      leftH: 'RoboUniverse 沙箱：模型手写 FK / Jacobian IK 闭环',
+      leftTag: 'Low-Level Joint Coding',
+      leftCode:
+`# 沙箱不提供 IK、不提供深度图 —— 智能体在终端自建控制器：
+def fk(q):
+    # 从 describe() / 公开 URDF 参数推导齐次变换链 T_0^ee(q)
+    return pos, rot
+
+def ik_step(p_goal, R_goal, q_cur, lam=0.05):
+    # 阻尼最小二乘雅可比迭代求解 9D (Franka) / 16D (AgileX) 关节角
+    J = numeric_or_analytic_jacobian(q_cur)
+    err = pose_error(fk(q_cur), (p_goal, R_goal))
+    return q_cur + J.T @ np.linalg.solve(J @ J.T + lam**2 * I, err)
+
+# Model -> Refine (3-12 cm 小步块 + 读新 PNG 纠偏) -> Verify (静置 2s)`,
+      rightH: '两类具身 Coding Agent Harness 范式核心差异',
+      rightTag: 'SFT 后输出缩 14×',
+      rightItems: [
+        '<strong>EEF-IK + RGB-D 高层封装（如 VoxPoser / Fast-RUA）</strong>：Harness 预置深度点云反投影 <code>measure()</code> 与笛卡尔 <code>goto(x,y,z,R)</code>；大幅减轻几何负担，但将模型绑定在预设标定与规划器假设之上。',
+        '<strong>RoboUniverse 零 IK 纯关节接口</strong>：仅暴露真实硬件最底层的 RGB 图像与关节伺服目标 <code>q</code>；全面考核模型从视觉估计三维关系、编写运动学代码到接触后稳定的端到端自主工程能力。',
+        '<strong>SFT 带来的质变</strong>：微调前基座仅 3/21 局建运动学模型（输出 55.7k tok 盲猜关节角）；SFT 后 <strong>22/22 局 100% 先建 FK/IK</strong>，输出缩至 <strong>4.1k tok</strong>，且在异构外部基准通过“小动作试探在线标定像素尺度”实现零样本自适应。'
+      ],
+      reads: [
+        ['动作接口层级', '9D / 16D 纯关节目标 (无 IK)'],
+        ['SFT 前后建 FK/IK 率', '3/21 → 22/22 (100%)'],
+        ['SFT 前后中位输出', '55.7k → 4.1k tokens'],
+        ['闭环推进步幅', '3–12 cm 小步块视觉纠偏']
+      ]
+    }
+  };
+
+  let curStage = 's1';
+  let setStageSeg = null;
+
+  function drawFactoryHarbor() {
+    const info = STAGES[curStage];
+    fhBadge.textContent = info.badge;
+    fhLeftH.textContent = info.leftH;
+    fhLeftTag.textContent = info.leftTag;
+    fhLeftCode.textContent = info.leftCode;
+    fhRightH.textContent = info.rightH;
+    fhRightTag.textContent = info.rightTag;
+    fhRightList.innerHTML = '<ul>' + info.rightItems.map((s) => '<li>' + s + '</li>').join('') + '</ul>';
+    fhRead.innerHTML = info.reads.map(([k, v]) => '<span>' + k + '：<b>' + v + '</b></span>').join('');
+
+    fhSvg.innerHTML = '';
+
+    // Defs for arrow markers
+    const defs = el('defs');
+    const mk = (id, col) => {
+      const m = el('marker', { id, viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '6.5', markerHeight: '6.5', orient: 'auto-start-reverse' });
+      m.appendChild(el('path', { d: 'M 0 1.5 L 9 5 L 0 8.5 z', fill: col }));
+      return m;
+    };
+    defs.appendChild(mk('fh-arr', 'var(--muted)'));
+    defs.appendChild(mk('fh-arr-act', 'var(--c1)'));
+    defs.appendChild(mk('fh-arr-warn', 'var(--c6)'));
+    fhSvg.appendChild(defs);
+
+    if (curStage !== 's5') {
+      // Top 4-Stage Pipeline + Harbor Isolation Architecture View
+      const nodes = [
+        { id: 's1', x: 16,  w: 162, num: '01', title: '视频清洗与五级去重', sub1: '18 真实源 → Concrete Task', sub2: '指令中位 39 词 (仅约束目标)', stat: '10,807 独特规范' },
+        { id: 's2', x: 202, w: 168, num: '02', title: 'Builder 物理场景构建', sub1: 'SAM 3.1 + DA3 + 资产库', sub2: 'scene / control / verifier', stat: '严禁焊接·瞬移·回放' },
+        { id: 's3', x: 394, w: 168, num: '03', title: '独立 QA 三重门禁', sub1: '双向谓词对齐 + 重置重放', sub2: '穿模/瞬态/替代解法回归', stat: '10 专家复核 500 题' },
+        { id: 's4', x: 586, w: 158, num: '04', title: 'Harbor 隔离容器包', sub1: '隐藏 solution/ & tests/', sub2: '6 个受限 API · 单次无重置', stat: '10,307 训 + 500 测' }
+      ];
+
+      // Connecting arrows between nodes 1->2->3->4
+      const edges = [
+        [178, 202, 's1', 's2'],
+        [370, 394, 's2', 's3'],
+        [562, 586, 's3', 's4']
+      ];
+      edges.forEach(([x1, x2, a, b]) => {
+        const hi = curStage === a || curStage === b;
+        fhSvg.appendChild(el('line', {
+          x1, y1: 74, x2: x2 - 2, y2: 74,
+          stroke: hi ? 'var(--c1)' : 'var(--line-2)',
+          'stroke-width': hi ? '2' : '1.4',
+          'marker-end': hi ? 'url(#fh-arr-act)' : 'url(#fh-arr)'
+        }));
+      });
+
+      // QA Revision feedback loop arc from Stage 03 bottom back to Stage 02 bottom
+      const qaLoopHi = curStage === 's2' || curStage === 's3';
+      fhSvg.appendChild(el('path', {
+        d: 'M 478 132 L 478 152 L 286 152 L 286 134',
+        fill: 'none',
+        stroke: qaLoopHi ? 'var(--c6)' : 'var(--line-2)',
+        'stroke-width': qaLoopHi ? '1.6' : '1.2',
+        'stroke-dasharray': '4 3',
+        'marker-end': 'url(#fh-arr-warn)'
+      }));
+      fhSvg.appendChild(el('text', {
+        x: 382, y: 166, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10.5px;fill:' + (qaLoopHi ? 'var(--c6)' : 'var(--muted)')
+      }, '审计未通过 (needs_revision) → 诊断退回 Builder 修复并重验'));
+
+      nodes.forEach((nd) => {
+        const active = curStage === nd.id;
+        const g = el('g', { class: 'svg-node-hit' });
+        g.addEventListener('click', () => {
+          if (setStageSeg) setStageSeg(nd.id);
+        });
+        g.appendChild(el('rect', {
+          x: nd.x, y: 16, width: nd.w, height: 116, rx: 6,
+          fill: active ? 'var(--c1s)' : 'var(--bg)',
+          stroke: active ? 'var(--c1)' : 'var(--line-2)',
+          'stroke-width': active ? '2' : '1.2'
+        }));
+        g.appendChild(el('rect', {
+          x: nd.x + 10, y: 26, width: 26, height: 17, rx: 3,
+          fill: active ? 'var(--c1)' : 'var(--surface-2)'
+        }));
+        g.appendChild(el('text', {
+          x: nd.x + 23, y: 38, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:10.5px;font-weight:600;fill:' + (active ? 'var(--on-accent)' : 'var(--muted)')
+        }, nd.num));
+        g.appendChild(el('text', {
+          x: nd.x + 42, y: 39, class: 't',
+          style: 'font-size:12px;fill:' + (active ? 'var(--c1)' : 'var(--ink)')
+        }, nd.title));
+        g.appendChild(el('text', {
+          x: nd.x + 10, y: 63, style: 'font-size:11px;fill:var(--ink-2)'
+        }, nd.sub1));
+        g.appendChild(el('text', {
+          x: nd.x + 10, y: 81, style: 'font-size:11px;fill:var(--muted)'
+        }, nd.sub2));
+        g.appendChild(el('line', {
+          x1: nd.x + 10, y1: 96, x2: nd.x + nd.w - 10, y2: 96, stroke: 'var(--line)'
+        }));
+        g.appendChild(el('text', {
+          x: nd.x + 10, y: 115, class: 'm',
+          style: 'font-size:10.8px;font-weight:500;fill:' + (active ? 'var(--c1)' : 'var(--c2)')
+        }, nd.stat));
+        fhSvg.appendChild(g);
+      });
+
+      // Bottom Strip: Harbor Execution-Verification Isolation Bar
+      const isoHi = curStage === 's4';
+      fhSvg.appendChild(el('rect', {
+        x: 16, y: 180, width: 320, height: 54, rx: 5,
+        fill: isoHi ? 'var(--c2s)' : 'var(--bg)',
+        stroke: isoHi ? 'var(--c2)' : 'var(--line-2)',
+        'stroke-width': isoHi ? '1.6' : '1'
+      }));
+      fhSvg.appendChild(el('text', { x: 28, y: 200, class: 't', style: 'font-size:11.5px;fill:var(--c2)' },
+        'Agent 容器沙箱（Claude Code / Codex 终端）'));
+      fhSvg.appendChild(el('text', { x: 28, y: 220, class: 'm', style: 'font-size:10.5px;fill:var(--ink-2)' },
+        '可见: instruction.md + RGB PNG + q,dq | 物理在思考期暂停'));
+
+      fhSvg.appendChild(el('line', {
+        x1: 338, y1: 200, x2: 420, y2: 200,
+        stroke: 'var(--c1)', 'stroke-width': '1.6', 'marker-end': 'url(#fh-arr-act)'
+      }));
+      fhSvg.appendChild(el('line', {
+        x1: 422, y1: 216, x2: 340, y2: 216,
+        stroke: 'var(--muted)', 'stroke-width': '1.4', 'marker-end': 'url(#fh-arr)'
+      }));
+      fhSvg.appendChild(el('text', { x: 380, y: 193, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.8px;fill:var(--c1)' },
+        'step(9D/16D q)'));
+      fhSvg.appendChild(el('text', { x: 380, y: 230, 'text-anchor': 'middle', class: 'm', style: 'font-size:9.8px;fill:var(--muted)' },
+        'PNG + q (拒 /state)'));
+
+      fhSvg.appendChild(el('rect', {
+        x: 424, y: 180, width: 320, height: 54, rx: 5,
+        fill: isoHi ? 'var(--c1s)' : 'var(--bg)',
+        stroke: isoHi ? 'var(--c1)' : 'var(--line-2)',
+        'stroke-width': isoHi ? '1.6' : '1'
+      }));
+      fhSvg.appendChild(el('text', { x: 436, y: 200, class: 't', style: 'font-size:11.5px;fill:var(--c1)' },
+        '隔离宿主机（Isaac Sim 240Hz + 隐藏 Verifier）'));
+      fhSvg.appendChild(el('text', { x: 436, y: 220, class: 'm', style: 'font-size:10.5px;fill:var(--ink-2)' },
+        '隐藏: solution/ & tests/ | 终态核验中位 6 谓词 → r∈{0,1}'));
+    } else {
+      // Stage 05 View: Side-by-side comparison of Low-Level Joint Coding vs EEF-IK Agent
+      // Left Box: RoboUniverse-10K Zero-IK Pure Joint Loop
+      fhSvg.appendChild(el('rect', {
+        x: 16, y: 14, width: 356, height: 220, rx: 6,
+        fill: 'var(--c1s)', stroke: 'var(--c1)', 'stroke-width': '1.8'
+      }));
+      fhSvg.appendChild(el('text', { x: 28, y: 36, class: 't', style: 'font-size:12.5px;fill:var(--c1)' },
+        'A. RoboUniverse-10K：零 IK 纯关节编程沙箱'));
+      fhSvg.appendChild(el('text', { x: 28, y: 54, style: 'font-size:11px;fill:var(--muted)' },
+        '沙箱仅给多视角 RGB PNG + 实测关节角 q（无深度图 / 无内置 IK）'));
+
+      const leftSteps = [
+        ['1. Model (推导运动学)', '解析 describe()/URDF → 手写 fk(q) 与阻尼雅可比 ik()'],
+        ['2. Refine (小步闭环)', '插值 3–12 cm 关节块 step_chunk(9D/16D) + 在线像素标定'],
+        ['3. Verify (显式静置)', '松爪下发保持步静置 ≥0.35s → 复查终态 PNG → finish()']
+      ];
+      leftSteps.forEach(([h, d], i) => {
+        const y = 68 + i * 52;
+        fhSvg.appendChild(el('rect', {
+          x: 28, y, width: 332, height: 42, rx: 4,
+          fill: 'var(--bg)', stroke: 'var(--c1)', 'stroke-width': '1'
+        }));
+        fhSvg.appendChild(el('text', { x: 38, y: y + 17, class: 't', style: 'font-size:11.5px;fill:var(--ink)' }, h));
+        fhSvg.appendChild(el('text', { x: 38, y: y + 34, class: 'm', style: 'font-size:10.3px;fill:var(--ink-2)' }, d));
+      });
+
+      // Right Box: Conventional EEF-IK + RGB-D Harness
+      fhSvg.appendChild(el('rect', {
+        x: 388, y: 14, width: 356, height: 220, rx: 6,
+        fill: 'var(--bg)', stroke: 'var(--line-2)', 'stroke-width': '1.4'
+      }));
+      fhSvg.appendChild(el('text', { x: 400, y: 36, class: 't', style: 'font-size:12.5px;fill:var(--c3)' },
+        'B. 传统高层原语沙箱（EEF-IK + 3D 感知封装）'));
+      fhSvg.appendChild(el('text', { x: 400, y: 54, style: 'font-size:11px;fill:var(--muted)' },
+        'Harness 预置相机内外参、RGB-D 反投影与笛卡尔规划器'));
+
+      const rightSteps = [
+        ['1. 预置 3D 感知调用', '调用 find() / measure() 直接拿到度量系三维坐标 (x,y,z)'],
+        ['2. 笛卡尔位姿指令', '模型仅输出高层末端目标 goto(x, y, z, R) 与 gripper()'],
+        ['3. Harness 托管求解', '底层内置 IK 与轨迹规划器代劳关节插值（依赖预标定）']
+      ];
+      rightSteps.forEach(([h, d], i) => {
+        const y = 68 + i * 52;
+        fhSvg.appendChild(el('rect', {
+          x: 400, y, width: 332, height: 42, rx: 4,
+          fill: 'var(--surface)', stroke: 'var(--line-2)', 'stroke-width': '1'
+        }));
+        fhSvg.appendChild(el('text', { x: 410, y: y + 17, class: 't', style: 'font-size:11.5px;fill:var(--ink-2)' }, h));
+        fhSvg.appendChild(el('text', { x: 410, y: y + 34, class: 'm', style: 'font-size:10.3px;fill:var(--muted)' }, d));
+      });
+    }
+  }
+
+  setStageSeg = V4U.seg(document.getElementById('fh-stage'), (v) => {
+    curStage = v;
+    drawFactoryHarbor();
+  });
+  V4U.onTheme(drawFactoryHarbor);
+
+  // =========================================================================
+  // Interactive 2: 13-Model Benchmark Slicer (SA vs DA / 8 Families / Bottlenecks)
+  // =========================================================================
+  const FAMILIES = [
+    { key: 'pp',  name: '单臂 Pick & Place',       n: 45,  track: 'SA' },
+    { key: 'aa',  name: '单臂 Assembly & Artic.',  n: 68,  track: 'SA' },
+    { key: 'dm',  name: '单臂 Deformable & Mat.',  n: 68,  track: 'SA' },
+    { key: 'cp',  name: '单臂 Composite',          n: 19,  track: 'SA' },
+    { key: 'cth', name: '双臂 Co-Trans. & Hand.',  n: 93,  track: 'DA' },
+    { key: 'cas', name: '双臂 Co-Assem. & Stab.',  n: 99,  track: 'DA' },
+    { key: 'cdt', name: '双臂 Co-Deform. & Trans.',n: 78,  track: 'DA' },
+    { key: 'sc',  name: '双臂 Staged Coord.',      n: 30,  track: 'DA' }
+  ];
+
+  // Exact percentages verbatim from Tables 2 & 3; sa & da derived from exact integer task counts
+  const MODELS = [
+    { name: 'GPT-6.2 Astra',          kind: 'frontier', sa: 84.5, da: 86.7, all: 85.8, f: [86.7, 88.2, 79.4, 84.2, 96.8, 83.8, 75.6, 93.3] },
+    { name: 'Claude Opus 5.5',        kind: 'frontier', sa: 74.5, da: 78.3, all: 76.8, f: [80.0, 80.9, 66.2, 68.4, 87.1, 74.7, 75.6, 70.0] },
+    { name: 'GPT-6 Astra',            kind: 'frontier', sa: 52.0, da: 56.3, all: 54.6, f: [66.7, 54.4, 42.6, 42.1, 65.6, 47.5, 55.1, 60.0] },
+    { name: 'GPT-6.1 Sol',            kind: 'frontier', sa: 44.5, da: 52.7, all: 49.4, f: [53.3, 50.0, 32.4, 47.4, 61.3, 56.6, 39.7, 46.7] },
+    { name: 'RoboUniverse-35B-A3B',   kind: 'ours',     sa: 40.5, da: 8.3,  all: 21.2, f: [62.2, 42.6, 29.4, 21.1, 12.9, 5.1,  6.4,  10.0] },
+    { name: 'DeepSeek-V4.1-Flash',    kind: 'open',     sa: 17.0, da: 5.3,  all: 10.0, f: [33.3, 17.6, 8.8,  5.3,  2.2,  7.1,  7.7,  3.3]  },
+    { name: 'Tencent-Hy4',            kind: 'open',     sa: 18.5, da: 3.0,  all: 9.2,  f: [20.0, 19.1, 14.7, 26.3, 2.2,  3.0,  2.6,  6.7]  },
+    { name: 'Qwen4-Max',              kind: 'closed_w', sa: 16.5, da: 3.3,  all: 8.6,  f: [31.1, 20.6, 4.4,  10.5, 0.0,  5.1,  6.4,  0.0]  },
+    { name: 'GPT-6 Luna',             kind: 'closed_w', sa: 10.5, da: 2.3,  all: 5.6,  f: [26.7, 5.9,  4.4,  10.5, 4.3,  0.0,  3.8,  0.0]  },
+    { name: 'Kimi-K3.1-Pro',          kind: 'open',     sa: 6.5,  da: 4.0,  all: 5.0,  f: [11.1, 5.9,  4.4,  5.3,  2.2,  2.0,  10.3, 0.0]  },
+    { name: 'Doubao-Seed-Evolving',   kind: 'closed_w', sa: 9.0,  da: 0.7,  all: 4.0,  f: [15.6, 10.3, 5.9,  0.0,  1.1,  0.0,  1.3,  0.0]  },
+    { name: 'GLM-5.3-Flash',          kind: 'open',     sa: 6.0,  da: 0.3,  all: 2.6,  f: [8.9,  5.9,  4.4,  5.3,  0.0,  1.0,  0.0,  0.0]  },
+    { name: 'Qwen3.6-35B-A3B (Base)', kind: 'base',     sa: 2.0,  da: 0.0,  all: 0.8,  f: [0.0,  4.4,  1.5,  0.0,  0.0,  0.0,  0.0,  0.0]  }
+  ];
+
+  const bsSvg = document.getElementById('bs-svg');
+  const bsBadge = document.getElementById('bs-badge');
+  const bsFamWrap = document.getElementById('bs-fam-wrap');
+  const bsFamBar = document.getElementById('bs-fam-bar');
+  const bsRead = document.getElementById('bs-read');
+
+  let curView = 'sada';
+  let curFamIdx = 0;
+
+  // Build 8 task-family buttons
+  FAMILIES.forEach((fam, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ru-fam-btn';
+    b.textContent = fam.name + ' (' + fam.n + ')';
+    b.setAttribute('aria-pressed', idx === 0 ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      curFamIdx = idx;
+      [...bsFamBar.querySelectorAll('button')].forEach((btn, j) => {
+        btn.setAttribute('aria-pressed', j === idx ? 'true' : 'false');
+      });
+      drawBenchmarkSlice();
+    });
+    bsFamBar.appendChild(b);
+  });
+
+  function drawBenchmarkSlice() {
+    bsSvg.innerHTML = '';
+    bsFamWrap.hidden = curView !== 'family';
+
+    if (curView === 'sada') {
+      bsSvg.setAttribute('viewBox', '0 0 720 356');
+      bsBadge.textContent = '单臂 Franka (200 题) vs. 双臂 AgileX (300 题) 成功率哑铃对比';
+
+      const x0 = 196, wMax = 440; // 4.4 px per 1%
+      const xOf = (p) => x0 + (p / 100) * wMax;
+
+      // Legend at top
+      bsSvg.appendChild(el('circle', { cx: x0 + 6, cy: 16, r: 4.5, fill: 'var(--c1)' }));
+      bsSvg.appendChild(el('text', { x: x0 + 16, y: 20, style: 'font-size:11.5px;fill:var(--ink-2)' }, '单臂成功率 (200 题)'));
+      bsSvg.appendChild(el('rect', { x: x0 + 150, y: 11.5, width: 9, height: 9, rx: 1.5, fill: 'var(--c4)' }));
+      bsSvg.appendChild(el('text', { x: x0 + 165, y: 20, style: 'font-size:11.5px;fill:var(--ink-2)' }, '双臂成功率 (300 题)'));
+      bsSvg.appendChild(el('text', { x: 648, y: 20, class: 'm', style: 'font-size:11px;fill:var(--muted)' }, '双臂 - 单臂'));
+
+      [0, 25, 50, 75, 100].forEach((tick) => {
+        const xt = xOf(tick);
+        bsSvg.appendChild(el('line', {
+          x1: xt, y1: 30, x2: xt, y2: 326,
+          stroke: tick === 0 ? 'var(--line-2)' : 'var(--line)',
+          'stroke-dasharray': tick === 0 ? '' : '3 3'
+        }));
+        bsSvg.appendChild(el('text', {
+          x: xt, y: 344, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:10.5px;fill:var(--muted)'
+        }, tick + '%'));
+      });
+
+      MODELS.forEach((m, i) => {
+        const y = 44 + i * 22.5;
+        const xSa = xOf(m.sa);
+        const xDa = xOf(m.da);
+        const diff = m.da - m.sa;
+        const isOurs = m.kind === 'ours';
+
+        bsSvg.appendChild(el('text', {
+          x: x0 - 10, y: y + 4, 'text-anchor': 'end',
+          class: isOurs ? 't' : '',
+          style: 'font-size:11.8px;fill:' + (isOurs ? 'var(--c1)' : (m.kind === 'base' ? 'var(--muted)' : 'var(--ink-2)'))
+        }, m.name));
+
+        // Connecting segment
+        bsSvg.appendChild(el('line', {
+          x1: Math.min(xSa, xDa), y1: y, x2: Math.max(xSa, xDa), y2: y,
+          stroke: diff >= 0 ? 'var(--c3)' : (isOurs ? 'var(--c1)' : 'var(--c6)'),
+          'stroke-width': isOurs ? '2.6' : '1.8',
+          opacity: '0.75'
+        }));
+
+        // Single-arm circle
+        bsSvg.appendChild(el('circle', {
+          cx: xSa, cy: y, r: isOurs ? 5 : 4.2,
+          fill: 'var(--c1)'
+        }));
+        // Dual-arm square
+        bsSvg.appendChild(el('rect', {
+          x: xDa - 4.2, y: y - 4.2, width: 8.4, height: 8.4, rx: 1.5,
+          fill: 'var(--c4)'
+        }));
+
+        const diffStr = (diff >= 0 ? '+' : '') + diff.toFixed(1) + ' pp';
+        bsSvg.appendChild(el('text', {
+          x: 648, y: y + 4, class: 'm',
+          style: 'font-size:10.8px;fill:' + (diff >= 0 ? 'var(--c1)' : (isOurs ? 'var(--c5)' : 'var(--muted)'))
+        }, diffStr));
+      });
+
+      bsRead.innerHTML =
+        '<span>前沿 4 模型双臂 vs. 单臂：<b>全部持平略升 (+2.2 ~ +8.2 pp)</b></span>' +
+        '<span>7 个弱基线单臂 → 双臂：<b>6.0%–18.5% → 0.3%–5.3%</b></span>' +
+        '<span>RoboUniverse-35B-A3B：<b>单臂 40.5% vs. 双臂 8.3%</b>（冻结 ViT 空间瓶颈）</span>';
+
+    } else if (curView === 'family') {
+      const fam = FAMILIES[curFamIdx];
+      bsSvg.setAttribute('viewBox', '0 0 720 344');
+      bsBadge.textContent = fam.name + '（' + fam.n + ' 零样本题）各模型成功率排名';
+
+      const rows = MODELS.map((m) => ({
+        name: m.name,
+        kind: m.kind,
+        val: m.f[curFamIdx]
+      })).sort((a, b) => b.val - a.val);
+
+      const x0 = 196, wMax = 450; // 4.5 px per 1%
+      [0, 25, 50, 75, 100].forEach((tick) => {
+        const xt = x0 + (tick / 100) * wMax;
+        bsSvg.appendChild(el('line', {
+          x1: xt, y1: 16, x2: xt, y2: 314,
+          stroke: tick === 0 ? 'var(--line-2)' : 'var(--line)',
+          'stroke-dasharray': tick === 0 ? '' : '3 3'
+        }));
+        bsSvg.appendChild(el('text', {
+          x: xt, y: 332, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:10.5px;fill:var(--muted)'
+        }, tick + '%'));
+      });
+
+      rows.forEach((r, i) => {
+        const y = 24 + i * 22;
+        const bw = Math.max(r.val > 0 ? 3 : 0, (r.val / 100) * wMax);
+        const col = r.kind === 'ours' ? 'var(--c1)'
+          : r.kind === 'frontier' ? 'var(--c3)'
+          : r.kind === 'open' ? 'var(--c2)'
+          : r.kind === 'base' ? 'var(--c6)' : 'var(--line-2)';
+
+        bsSvg.appendChild(el('text', {
+          x: x0 - 10, y: y + 11, 'text-anchor': 'end',
+          class: r.kind === 'ours' ? 't' : '',
+          style: 'font-size:11.8px;fill:' + (r.kind === 'ours' ? 'var(--c1)' : 'var(--ink-2)')
+        }, r.name));
+
+        if (bw > 0) {
+          bsSvg.appendChild(el('rect', {
+            x: x0, y, width: bw, height: 14, rx: 2.5, fill: col
+          }));
+        }
+        bsSvg.appendChild(el('text', {
+          x: x0 + bw + 6, y: y + 11, class: 'm',
+          style: 'font-size:11px;font-weight:' + (r.kind === 'ours' ? '600' : '400') + ';fill:' + (r.kind === 'ours' ? 'var(--c1)' : 'var(--ink-2)')
+        }, r.val.toFixed(1) + '%'));
+      });
+
+      const oursVal = MODELS.find((m) => m.kind === 'ours').f[curFamIdx];
+      const baseVal = MODELS.find((m) => m.kind === 'base').f[curFamIdx];
+      const topVal = rows[0].val;
+      bsRead.innerHTML =
+        '<span>当前任务族：<b>' + fam.name + ' (' + fam.n + ' 题)</b></span>' +
+        '<span>榜首模型：<b>' + rows[0].name + ' (' + topVal.toFixed(1) + '%)</b></span>' +
+        '<span>SFT 增益：<b>' + baseVal.toFixed(1) + '% → ' + oursVal.toFixed(1) + '% (+' + (oursVal - baseVal).toFixed(1) + ' pp)</b></span>';
+
+    } else {
+      // Three physical bottlenecks quantitative panel (Figures 5, 6, 7 & Section 3.3)
+      bsSvg.setAttribute('viewBox', '0 0 720 264');
+      bsBadge.textContent = '三大物理执行瓶颈定量证据（原文 Figures 5–7 & Section 3.3）';
+
+      // Column 1: Grasping Cliff (Figure 5)
+      bsSvg.appendChild(el('text', { x: 18, y: 24, class: 't', style: 'font-size:12.2px' }, '① 底层抓取悬崖 (Fig. 5)'));
+      bsSvg.appendChild(el('text', { x: 18, y: 41, style: 'font-size:10.8px;fill:var(--muted)' }, '非抓取 vs. 需抓取任务平均成功率'));
+      const gBaseY = 198, gScale = 1.7; // 100% -> 170px
+      bsSvg.appendChild(el('line', { x1: 18, y1: gBaseY, x2: 222, y2: gBaseY, stroke: 'var(--line-2)' }));
+
+      const gBars = [
+        { x: 34,  val: 65.6, col: 'var(--c3)', lbl: '前沿' },
+        { x: 72,  val: 32.1, col: 'var(--c2)', lbl: '弱模型' },
+        { x: 136, val: 63.2, col: 'var(--c3)', lbl: '前沿' },
+        { x: 174, val: 2.7,  col: 'var(--c6)', lbl: '弱模型' }
+      ];
+      gBars.forEach((b) => {
+        const h = Math.max(4, b.val * gScale);
+        bsSvg.appendChild(el('rect', { x: b.x, y: gBaseY - h, width: 30, height: h, rx: 2.5, fill: b.col }));
+        bsSvg.appendChild(el('text', { x: b.x + 15, y: gBaseY - h - 6, 'text-anchor': 'middle', class: 'm', style: 'font-size:10.5px;fill:' + b.col }, b.val + '%'));
+        bsSvg.appendChild(el('text', { x: b.x + 15, y: gBaseY + 15, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--muted)' }, b.lbl));
+      });
+      bsSvg.appendChild(el('text', { x: 68, y: 234, 'text-anchor': 'middle', class: 't', style: 'font-size:11px' }, '非抓取任务'));
+      bsSvg.appendChild(el('text', { x: 170, y: 234, 'text-anchor': 'middle', class: 't', style: 'font-size:11px' }, '需抓取任务'));
+
+      bsSvg.appendChild(el('line', { x1: 240, y1: 16, x2: 240, y2: 246, stroke: 'var(--line)' }));
+
+      // Column 2: Cloth Manipulation Stagnation (Section 3.3 & Figure 6)
+      bsSvg.appendChild(el('text', { x: 256, y: 24, class: 't', style: 'font-size:12.2px' }, '② 布料操作跨代停滞 (Fig. 6)'));
+      bsSvg.appendChild(el('text', { x: 256, y: 41, style: 'font-size:10.8px;fill:var(--muted)' }, '中游前沿 (52%) → 顶尖前沿 (81%) 增幅'));
+
+      const cItems = [
+        { lbl: '刚体抓放 / 工具 / 装配', gain: 36.5, text: '+35 ~ +38 pp', col: 'var(--c1)', sub: '随基座代码与推理能力显著跃升' },
+        { lbl: '柔性布料操作 (Cloth)', gain: 3.0,  text: '仅 +3 pp (全卡在 28%–41%)', col: 'var(--c6)', sub: '4 大前沿模型平均仅 36%，形成共享天花板' }
+      ];
+      cItems.forEach((c, idx) => {
+        const y = 74 + idx * 74;
+        bsSvg.appendChild(el('text', { x: 256, y, style: 'font-size:11.5px;fill:var(--ink)' }, c.lbl));
+        const w = Math.max(8, (c.gain / 45) * 190);
+        bsSvg.appendChild(el('rect', { x: 256, y: y + 8, width: w, height: 18, rx: 2.5, fill: c.col }));
+        bsSvg.appendChild(el('text', { x: 256 + w + 6, y: y + 21, class: 'm', style: 'font-size:10.5px;fill:' + c.col }, c.text));
+        bsSvg.appendChild(el('text', { x: 256, y: y + 42, style: 'font-size:10.3px;fill:var(--muted)' }, c.sub));
+      });
+
+      bsSvg.appendChild(el('line', { x1: 484, y1: 16, x2: 484, y2: 246, stroke: 'var(--line)' }));
+
+      // Column 3: Post-Contact Button Force Overdrive (Figure 7b)
+      bsSvg.appendChild(el('text', { x: 500, y: 24, class: 't', style: 'font-size:12.2px' }, '③ 无力觉按键过压 (Fig. 7b)'));
+      bsSvg.appendChild(el('text', { x: 500, y: 41, style: 'font-size:10.8px;fill:var(--muted)' }, '机械行程 3.5 mm 下的峰值接触力'));
+
+      const fItems = [
+        { name: 'GPT-6.2 Astra',   n: 0,   note: '0 N (未触及)' },
+        { name: 'Claude Opus 5.5', n: 70,  note: '70 N (过冲)' },
+        { name: 'GPT-6 Astra',     n: 80,  note: '80 N (过冲)' },
+        { name: 'GPT-6.1 Sol',     n: 138, note: '138 N (过冲)' }
+      ];
+      fItems.forEach((f, idx) => {
+        const y = 72 + idx * 42;
+        bsSvg.appendChild(el('text', { x: 500, y, style: 'font-size:11px;fill:var(--ink-2)' }, f.name));
+        const w = Math.max(f.n > 0 ? 6 : 2, (f.n / 150) * 140);
+        bsSvg.appendChild(el('rect', {
+          x: 500, y: y + 6, width: w, height: 13, rx: 2,
+          fill: f.n === 0 ? 'var(--line-2)' : 'var(--c6)'
+        }));
+        bsSvg.appendChild(el('text', {
+          x: 500 + w + 6, y: y + 16, class: 'm',
+          style: 'font-size:10.5px;fill:' + (f.n === 0 ? 'var(--muted)' : 'var(--c6)')
+        }, f.note));
+      });
+
+      bsRead.innerHTML =
+        '<span>弱模型接触/抬起前失败占比：<b>46%–47%</b>（前沿 18%–22%）</span>' +
+        '<span>前沿模型接触后失败占比：<b>~80%</b></span>' +
+        '<span>至多 1 个前沿模型解出题目：<b>94 / 500 (19%，其中 26 题全败)</b></span>';
+    }
+  }
+
+  V4U.seg(document.getElementById('bs-view'), (v) => {
+    curView = v;
+    drawBenchmarkSlice();
+  });
+  V4U.onTheme(drawBenchmarkSlice);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../roma/"><span>较新</span>RoMA</a><a class="nx" href="../pear/"><span>较早</span>PEAR</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>PyRUA-Coder 1.0 · Vis4Und</title>
+<meta name="description" content="PyRUA-Coder 1.0 中文精读：以可执行 Python 代码与行级残差上下文推理（RCR）统一机械臂动作、推理与记忆，在单张 RTX 4090 上实现约 1 秒/轮的零样本开放世界操控。">
+<style>
+.rcr-box{display:flex;flex-direction:column;gap:10px}
+.rcr-code{
+  margin:0;
+  padding:11px 13px;
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:5px;
+  font:400 12px/1.6 var(--f-mono);
+  color:var(--ink-2);
+  white-space:pre-wrap;
+  word-break:break-word;
+  min-height:178px;
+}
+.rcr-cm{color:var(--c1);font-weight:500}
+.rcr-cot{color:var(--c2)}
+.rcr-warn{color:var(--bad);font-weight:500}
+.rcr-kw{color:var(--ink);font-weight:600}
+.rcr-mem{
+  padding:8px 11px;
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:5px;
+  font:400 11.5px/1.55 var(--f-mono);
+  color:var(--muted);
+}
+.rcr-mem b{color:var(--ink);font-weight:500}
+.viz-subnote{
+  padding:7px 16px 9px;
+  border-top:1px solid var(--line);
+  font:400 12.5px/1.55 var(--f-sans);
+  color:var(--muted);
+  background:var(--surface);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2612.17172" target="_blank" rel="noopener">arXiv:2612.17172</a>
+      <span>·</span>
+      <span>DAGroup (PKU) · NVIDIA · Magenta Labs</span>
+    </p>
+    <h1>PyRUA-Coder 1.0</h1>
+    <p class="blog-subtitle">以可执行 Python 代码统一机械臂控制、感知调用与跨轮记忆，并用行级残差上下文推理（RCR）替代冗长自然语言思维链，在单张 RTX 4090 上实现约 1 秒/轮的零样本开放世界操控。</p>
+    <p class="blog-byline">
+      PyRUA-Coder 1.0: Towards a Real-Time Open-World Robot-Use Agent ·
+      <a href="https://dagroup-pku.github.io/PyRUA-Lean/coder/" target="_blank" rel="noopener">Project Page</a> ·
+      <a href="https://github.com/DAGroup-PKU/PyRUA-Lean/tree/Coder" target="_blank" rel="noopener">GitHub</a>
+    </p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig_teaser.jpg" alt="PyRUA-Coder 1.0 概览图：仿真后训练的开源 27B 智能体在五项仿真基准和未见双臂 Franka Research 3 真机上的零样本实时表现">
+      <figcaption>图 1（原文 Figure 1）：PyRUA-Coder 1.0 全景概览。仅在两个仿真器中后训练的开源 27B 策略（约 12,000 H100 等效 GPU 小时），在五项仿真基准上以 18–45× 更少的生成 Token 全面超越同尺寸推理型智能体 PEAR，在单张 48 GB RTX 4090 上达到 0.91 s/轮延迟，并零样本迁移至未见过的物理双臂 Franka Research 3 完成七大类真实操控任务。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>代码消解冗余思维链</strong>：传统末端位姿动作（EEF-as-Action，如 PEAR）每输出一个位姿前需生成约 2,850 个自然语言 CoT Token（单轮 12.9 s）；PyRUA-Coder 1.0 在统一 12 函数 Python API 上直接编写代码块，由代码原生承载三维几何运算、时序分块与分支校验，LIBERO 单轮平均仅生成 <strong>154 Token</strong>。</li>
+          <li><strong>残差上下文推理（RCR）</strong>：关闭扩展思考，以代码行级 <code>#</code> 语义注释仅保留可执行语句之外的任务上下文残差；受控 SFT 消融中，RCR 在域内与纯代码相差约 1 pt，但在未见基准 <strong>RoboTwin 2.0</strong> 与 <strong>RoboLab-120</strong> 上分别提升 <strong>+6.6 pt</strong> 与 <strong>+12.1 pt</strong>，并将无效重复死循环率从 12.7% / 35.8% 压降至 <strong>0.4% / 3.3%</strong>。</li>
+          <li><strong>纯仿真两阶段后训练跨本体迁移</strong>：冻结 Qwen3.8-27B 视觉编码器，在 LIBERO 与 RoboDojo 上依次完成残差上下文蒸馏（2,048 条轨迹）与隐藏成功判定器的二值奖励多仿真 RL（GRPO + Score Centering，390 步）；在未见物理引擎与本体的 RoboTwin 2.0 上取得 <strong>57.1%</strong> 成功率，达最强受测 VLA/WAM（Dream-1，15.0%）的 <strong>3.8×</strong>。</li>
+          <li><strong>单卡亚秒级本地闭环与真机零样本执行</strong>：机器人 Python 蒸馏 MTP 草稿头将标准验证接受率从 3.75 提升至 <strong>5.75 tokens/step</strong>（实机开启无损 Block Verification 峰值达 <strong>7.90</strong>）；配合等价验证的 FP8 服务栈，单张 48 GB RTX 4090（与 SAM 3 及立体深度共享显存）单轮耗时 <strong>0.91 s</strong>（较 PEAR 快 14×），零真机数据在双臂 Franka Research 3 上实现连续 10 次目标图像搭积木 <strong>7/10</strong>、杂物搜寻 <strong>8/10</strong> 成功。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>开放世界机器人操作要求策略在陌生场景、陌生相机视角乃至全新机械臂本体上执行自然语言或图像指令。依赖大规模遥操作数据微调的 Vision-Language-Action（VLA）与 World Action Model（WAM）在域内表现优异，但面对反事实布局扰动（如 LIBERO-PRO）或跨本体迁移时会急剧退化——在完全零样本的 RoboTwin 2.0 随机化评测中，9 个受测 VLA 与 WAM 中有 4 个成功率为 0.0%，最强 VLA（Pelican-VLA 0.5）仅 4.0%，最强 WAM（Dream-1）仅 15.0%。</p>
+
+      <p>Robot-Use Agent（RUA）提供了一条无需遥操作数据的替代路径：直接让预训练视觉语言模型（VLM）读取相机画面并通过末端执行器（End-Effector, EEF）接口控制机械臂，像 Computer-Use Agent 操作桌面一样在仿真中完成后训练。然而，现有 RUA 陷入了<strong>泛化能力与实时闭环之间的尖锐矛盾</strong>：</p>
+      <ul>
+        <li><strong>单步自然语言推理延迟过高</strong>：以 PEAR 为代表的 <code>EEF-as-Action</code> 智能体每轮仅输出一个末端位姿与夹爪目标，但在动作前必须生成约三千 Token 的自由文本思维链（LIBERO 平均每轮 2,850 Token）。这导致单轮本地推理在 RTX 5090 上耗时 <strong>12.9 s</strong>；前沿闭源模型 GPT-6 Astra 在最大推理强度（<code>max</code> effort）下以相同协议直控末端，每次 API 调用平均耗时高达 <strong>22.3 s</strong>，难以支撑物理世界的实时闭环控制。</li>
+        <li><strong>长程双臂任务耗尽上下文预算</strong>：由于每个路径点都要从头用散文推导空间位置、动作顺序与校验条件，多步操作迅速累积庞大上下文。在双臂长程基准 RoboDojo 与 RoboTwin 2.0 上，PEAR 平均单回合消耗 160k 与 176k Token，<strong>约三分之二的回合在任务完成前便耗尽 256k Token 上限</strong>，成功率分别跌至 2.6% 与 12.2%。</li>
+      </ul>
+
+      <p>本文的核心洞察在于：<strong>对冗长显式思维链的依赖，本质上是低表达力动作表征的副产物。</strong>单一末端位姿只编码孤立位移，迫使模型用自然语言承担几何计算与流程控制；而可执行 Python 代码天然具备三种结构化表达能力——以感知返回值与 NumPy/OpenCV 算术表达<strong>空间几何关系</strong>，以语句先后顺序表达<strong>时序依赖与动作分块（Action Chunking）</strong>，以条件分支与循环（如检查 <code>m.reached</code>、<code>g.holding</code>）表达<strong>组合逻辑</strong>。同时，所有代码单元在同一个持久化 Python 会话中运行并保留在上下文窗口内，测量坐标、辅助函数与状态变量跨轮复用，使代码成为<strong>动作、推理与工作记忆的统一表征</strong>。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_method.jpg" alt="PyRUA-Coder 1.0 训练与推理框架：三种行动范式对比、统一机械臂 Harness、两阶段仿真后训练与 MTP 实时投机解码">
+        <figcaption>图 2（原文 Figure 2）：PyRUA-Coder 1.0 整体架构。上方对比三种单轮行动方式：（a）EEF-as-Action（长 CoT + 单步位姿），（b）Code-as-Action（长 CoT + $N$ 步动作块），（c）本文的 Code-as-Action + 行级残差上下文推理（RCR），并通过统一 12 函数 Robot API 与可插拔 Embodiment Card 跨平台执行；左下为残差上下文蒸馏（Stage 1）与多仿真在线 RL（Stage 2）；右下为 MTP 草稿头 + Block Verification 及 ResearchBoost-Agent 等价验证的显存驻留布局。</figcaption>
+      </figure>
+
+      <h3>统一机械臂交互框架（Unified Robot-Use Harness）</h3>
+      <p>PyRUA-Coder 1.0 在 PyRUA-Lean 基础上，将四个仿真平台（LIBERO / MuJoCo、RoboDojo / Isaac Sim、RoboTwin 2.0 / SAPIEN 3、RoboLab-120 / Isaac Sim）与一台未见过的真实双臂 Franka Research 3 统一到<strong>同一份共享系统提示词</strong>与<strong>同一套 12 函数 Python Robot API</strong> 下。系统提示词不含任何任务专属或基准专属先验；所有平台相关几何与硬件参数——机械臂名称、基座变换、夹爪行程上下界、相机内外参及步数预算——全部封装在一张简短的 <strong>Embodiment Card（本体卡）</strong>中，跨机器人迁移只需替换该卡片。</p>
+
+      <p>Robot API 暴露与 EEF-as-Action 处于同一控制层级的规范桌面笛卡尔坐标系接口（底层仅经逆运动学解算关节角，不含任何冻结 VLA 子策略或手写技能脚本），12 个函数按职责划分为三组：</p>
+      <ul>
+        <li><strong>观测接口（5 个）</strong>：<code>robo.task</code>（任务描述/目标图）、<code>robo.state</code>（末端位姿与夹爪状态）、<code>robo.image</code>（按需拉取相机帧）、<code>robo.show</code>（可视化重投影或裁剪图）、<code>robo.camera_meta</code>（相机内外参元数据）。</li>
+        <li><strong>感知接口（3 个）</strong>：<code>robo.locate</code>、<code>robo.segment</code>（基于开放词汇分割模型 <strong>SAM 3</strong>）、<code>robo.back_project</code>（结合度量深度图与相机标定矩阵反投影至规范桌面三维坐标系）。</li>
+        <li><strong>执行与终止接口（4 个）</strong>：<code>robo.move_to</code>（笛卡尔目标位姿）、<code>robo.set_gripper</code>（平行夹爪开合度）、<code>robo.home</code>（回零位）、<code>finish("success" | "failure")</code>（显式终止声明）。运动接口返回可即时检验的结构化对象（如移动后的 <code>m.reached</code>、闭合夹爪后的 <code>g.holding</code>）。</li>
+      </ul>
+
+      <p>由于单个含一条 <code>robo.move_to</code> 的 Python 单元严格等价于一步 EEF-as-Action，<code>Code-as-Action</code> 在数学上严格包含 <code>EEF-as-Action</code>，并赋予策略按轮自适应选择动作粒度的自由。五项基准实测统计（原文 Table 1）表明：PyRUA-Coder 1.0 有 <strong>49.3%</strong> 的调用执行单条运动指令（精细接触对齐），<strong>30.3%</strong> 串接多条运动指令组成动作块，<strong>20.4%</strong> 不发运动指令而仅做视觉观测与结果核验，平均每次调用执行 <strong>1.43</strong> 条运动指令（双臂与动态交互密集的 RoboDojo 上达 <strong>2.56</strong> 条，其中 44.7% 为多步块，5% 的单元串接 7 条及以上指令）。</p>
+
+      <p>针对“交互框架应提供多少显式三维感知”这一问题，作者在 LIBERO-PRO 与 54 任务 RoboDojo 上逐层剥离感知栈：<code>Full</code> $\to$ <code>−SAM3</code>（移除分割）$\to$ <code>−Depth</code>（移除度量深度，保留标定矩阵）$\to$ <code>−Calib</code>（仅保留原始 RGB），评测四档模型尺度（原文 Table 2）。结果显示清晰的<strong>模型—脚手架互补规律</strong>：最强前沿模型 GPT-6.2 Astra（<code>high</code>）仅凭无标定 RGB 仍能在 LIBERO-PRO 取得 77.6%（总降幅仅 $-4.2\text{ pt}$），而紧凑开源基座 Qwen3.8-27B（<code>xhigh</code>）每少一层感知均大幅跌落（$28.8\% \to 22.5\% \to 12.5\% \to 0.0\%$）。因此，面向单卡实时部署的 27B 开源模型必须保留完整的 SAM 3 + 度量深度 + 相机标定栈以稳固三维空间接地。</p>
+
+      <h3>残差上下文推理（Residual Contextual Reasoning, RCR）</h3>
+      <p>即便切换到 <code>Code-as-Action</code>，常规推理大模型仍会在每个代码单元前先输出一段独立思维链（图 2b），随后再用代码把刚刚想过的坐标变换与执行顺序重写一遍。PyRUA-Coder 1.0 <strong>彻底关闭扩展思考（Extended Thinking Disabled）</strong>，提出<strong>残差上下文推理（RCR）</strong>：直接以代码行级的 <code>#</code> 语义注释承载可执行语句未能显式表达的任务上下文残差（图 2c）。</p>
+
+      <p>记当前轮观测与历史持久会话上下文为 $h_t$，若完整决策所需的推理与控制语义为 $\mathcal{F}(h_t)$，可执行代码语句序列 $P_t = (s_{t,1}, \dots, s_{t,K_t})$ 已编码了空间几何、时序分块与控制流 $\mathcal{G}(P_t)$，则行级注释序列 $R_t = (r_{t,1}, \dots, r_{t,K_t})$ 只需表达两者的语义残差：</p>
+      <div class="eq">
+        $$\Delta \mathcal{R}_t \;=\; \mathcal{F}(h_t) \ominus \mathcal{G}(P_t), \qquad y_t \;=\; \bigl((r_{t,1}, s_{t,1}),\, \dots,\, (r_{t,K_t}, s_{t,K_t})\bigr)$$
+      </div>
+      <p>上式是对原文残差类比机制的形式化概括：与 ResNet 学习相对于恒等映射的残差同理，策略参照自身正在编写的代码进行增量注释，无需从零复述几何推导，使单轮平均输出压缩至 <strong>200 Token 以内</strong>（LIBERO 实测平均 <strong>154 Token/轮</strong>）。更重要的是，RCR 记录了子目标进展、抓取失败后的修正假设与跨轮视觉核验意图；若完全剥离 <code>#</code> 注释仅保留纯代码，策略在未见过的夹爪或物理引擎上一旦动作落空，便极易陷入重复执行同一失败代码块的死循环。</p>
+
+      <figure class="blog-figure viz" id="viz-paradigm">
+        <div class="viz-h">
+          <b>交互推演：三种行动范式与 RCR 残差上下文对比器</b>
+          <span id="vp-badge">LIBERO 均值：154 tok/轮 · 0.91 s/轮</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="vp-mode" role="group" aria-label="行动范式选择">
+            <button type="button" data-v="eef">EEF-as-Action (PEAR)</button>
+            <button type="button" data-v="cot_code">Code + 独立 CoT</button>
+            <button type="button" data-v="rcr" aria-pressed="true">PyRUA-Coder (Code + RCR)</button>
+            <button type="button" data-v="norcr">纯代码 (w/o RCR)</button>
+          </div>
+          <div class="seg" id="vp-scene" role="group" aria-label="推演场景选择">
+            <button type="button" data-v="normal" aria-pressed="true">标准域内抓取 (LIBERO)</button>
+            <button type="button" data-v="ood">未见夹爪滑脱恢复 (RoboLab-120)</button>
+          </div>
+          <label for="vp-step">轮次 <input type="range" id="vp-step" min="1" max="3" step="1" value="2"><output id="vp-step-o">第 2 轮</output></label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <div class="rcr-box">
+              <pre class="rcr-code" id="vp-code" aria-live="polite"></pre>
+              <div class="rcr-mem" id="vp-mem"></div>
+            </div>
+          </div>
+          <div class="viz-stage">
+            <svg id="vp-svg" viewBox="0 0 380 250" role="img" aria-label="单轮 Token 开销、延迟与未见基准死循环率对比图"></svg>
+          </div>
+        </div>
+        <div class="viz-read" id="vp-read"></div>
+        <figcaption>切换行动范式与场景并拖动轮次滑块，观察模型单轮输出结构与跨轮持久会话状态。定量指标严格取自原文 Section 3.1、Section 4.1–4.2（Table 4）及 Section 5.1（Figure 8）：切换至「未见夹爪滑脱恢复」并对比 <code>Code + RCR</code> 与 <code>纯代码 (w/o RCR)</code>，可见行级 <code>#</code> 注释如何阻断跨轮重复死循环（RoboLab-120 死循环率从 35.8% 降至 3.3%）。</figcaption>
+      </figure>
+
+      <h3>纯仿真两阶段后训练：残差上下文蒸馏与多仿真在线 RL</h3>
+      <p>未经后训练的 Qwen3.8-27B 基座在关闭扩展思考直出代码时，无法稳定关联多步三维坐标或正确终止回合，在 LIBERO 与 RoboDojo 上成功率仅为 <strong>3.0%</strong> 与 <strong>2.6%</strong>。作者仅在 LIBERO（MuJoCo）与 RoboDojo（Isaac Sim）两个仿真器中开展两阶段后训练（总计约 <strong>12,000 H100 等效 GPU 小时</strong>），全程<strong>冻结预训练视觉编码器</strong>，防止视觉特征过拟合合成渲染纹理而损害真实世界泛化。</p>
+
+      <p><strong>第一阶段：残差上下文蒸馏（Residual Context Distillation, SFT）。</strong>选用 GPT-6 Astra 作为教师模型，在 LIBERO 与 RoboDojo 上 1:1 均衡采集 <strong>2,048 条</strong>成功轨迹（各 1,024 条）。为让模型在不开启长思维链的前提下内化 RCR，作者采用上下文蒸馏（Context Distillation）：仅在教师模型的上下文中注入编写行级残差注释的引导提示 $c_{\text{guide}}$，而将学生模型 Qwen3.8-27B 在<strong>剥离该引导提示且关闭扩展思考</strong>的条件下，对教师输出的带注释代码序列 $y = P^{\text{RCR}}$ 进行监督微调：</p>
+      <div class="eq">
+        $$\mathcal{L}_{\text{RCD}}(\theta) \;=\; -\mathbb{E}_{(x,\, y) \sim \mathcal{D}_{2048}}\left[\sum_{t=1}^{|y|} \log \pi_\theta\bigl(y_t \;\big|\; x,\, y_{<t}\bigr)\right], \quad y \sim \pi_{\text{teacher}}\bigl(\cdot \;\big|\; x,\, c_{\text{guide}}\bigr)$$
+      </div>
+
+      <p><strong>第二阶段：多仿真在线强化学习（Multi-Sim RL）。</strong>从 Stage 1 检查点出发，在全部 <strong>40 个 LIBERO 任务</strong>以及筛选出的 <strong>21 个 RoboDojo 任务</strong>（仅保留 SFT 成功率落在 <strong>5%–85%</strong> 区间的任务，剔除近零成功率的无信号任务与已饱和的低组内方差任务）上联合执行在线 RL。为贴合没有完美成功判定器（Oracle）的真实物理部署，训练环境<strong>向策略隐藏仿真器的成功检测信号</strong>：即使场景已满足目标条件，仿真器也不会自动结束回合，必须由策略主动调用 <code>finish("success")</code> 才触发终止（或超出步数预算一轮后强制截断）。二值稀疏奖励定义为：</p>
+      <div class="eq">
+        $$R(\tau) \;=\; \begin{cases} 1, & \text{若回合以 } \texttt{finish("success")} \text{ 结束，且终止时刻场景满足任务判定条件} \\ 0, & \text{其他情况（误报成功、主动放弃 } \texttt{finish("failure")} \text{ 或超时未终止）} \end{cases}$$
+      </div>
+      <p>该设计将“视觉自我核验并决定何时停手”纳入策略优化目标。经过 RL 后，策略在全部五项基准上调用 <code>finish("success")</code> 时的真实达成率（终止精确率）均值从 SFT 后的 <strong>66.2% 提升至 74.0%</strong>。</p>
+
+      <p>策略优化采用无价值评论家（No Value Critic）、无 KL 惩罚项（No KL Penalty）的 <strong>GRPO（Group Relative Policy Optimization）+ Score Centering</strong>。由于在线采样推理引擎与训练引擎存在细微数值精度差异，且每批采样轨迹复用于 <strong>2 个优化步</strong>，采样分布 $\pi_{\text{sample}}$ 与训练分布 $\pi_\theta$ 之间存在离策略漂移。Score Centering 从每个 Token 的对数似然梯度得分中减去其在采样器下一 Token 分布下的条件期望：</p>
+      <div class="eq">
+        $$\tilde{s}_{i,t}(\theta) \;=\; \nabla_\theta \log \pi_\theta(y_{i,t} \mid y_{i,<t}) \;-\; \mathbb{E}_{v \sim \pi_{\text{sample}}(\cdot \mid y_{i,<t})}\!\bigl[\nabla_\theta \log \pi_\theta(v \mid y_{i,<t})\bigr]$$
+      </div>
+      <p>以此消除分布失配引入的策略梯度偏差（注：组采样数 $G$、具体学习率与批大小等超参数原文未披露）。在 <strong>390 个优化步</strong>内，LIBERO 与 RoboDojo 的均衡训练奖励从 <strong>0.53 稳步上升至 0.75</strong>（图 3 左）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_rl_training.png" alt="多仿真在线强化学习训练奖励曲线与域内保留评测集成功率">
+        <figcaption>图 3（原文 Figure 4）：多仿真在线 RL 训练动态与域内增益。（a）390 个优化步上 LIBERO 与 RoboDojo 均衡回合奖励从 0.53 升至 0.75；（b）域内未见初始状态/布局评测集上 Base $\to$ +SFT $\to$ +RL 的演进，虚线标注 GPT-6 Astra 直控末端（EEF-as-Action）基线（LIBERO 77.5%、LIBERO-PRO 73.1% 为本文在 PEAR 协议 <code>max</code> 强度下实测；RoboDojo 22.5% 引自公开榜单 <code>medium</code> 强度 2,100 回合协议）。</figcaption>
+      </figure>
+
+      <h3>面向机器人 Python 的实时本地服务栈</h3>
+      <p>紧凑且语法规整的 Python 代码从两个维度打通了 27B 模型的单卡实时本地推理：</p>
+      <ol>
+        <li><strong>单轮输出长度下降一个数量级</strong>：LIBERO 上单轮平均仅生成 154 Token（PEAR 为 2,850 Token），使得完整 27B 模型无需激进的 4-bit 权重量化，即可与 SAM 3 分割及 ZED-M 双目立体深度模型共同驻留于<strong>单张 48 GB RTX 4090</strong> 显存内。</li>
+        <li><strong>低语法熵大幅加速多 Token 投机解码（Speculative Decoding）</strong>：自由文本推理用词多变，限制了验证步接受率；而机器人 Python 具有严格缩进、高频复现的 <code>robo.*</code> 调用与结构化坐标数组。在 PyRUA-Coder 1.0 轨迹上蒸馏模型原生的多 Token 预测（MTP）草稿头后，保留测试集上标准验证的平均接受长度从 <strong>3.75 提升至 5.75 tokens/step（+53%）</strong>；在真机 Franka 运行中开启无损 <strong>Block Verification</strong> 后，峰值接受长度达 <strong>7.90 tokens/step</strong>。</li>
+      </ol>
+      <p>此外，作者利用 <strong>ResearchBoost-Agent</strong> 在冻结等价性裁判（Frozen Equivalence Judge，仅保留完全不改变输出分布的改动）约束下对 FP8 服务栈进行系统剖析与优化，最终保留三项无损改动：<strong>L2 缓存常驻草稿头（L2-resident draft head）</strong>、<strong>无损 Block Verification</strong> 以及<strong>FP8 骨干权重配合原生 BF16 KV Cache</strong>。在共享感知负载的单张 48 GB RTX 4090 上，LIBERO 单轮推理延迟降至 <strong>0.91 s</strong>（较 RTX 5090 上的 PEAR 快 <strong>14×</strong>，较 GPT-6 Astra API 快 <strong>24×</strong>）；在云端采用 FlashRobo 方案（NVFP4 权重 + DFlash2 草稿器 + 双卡解码 Megakernel）时，2× B300 GPU 上单轮延迟进一步压至 <strong>0.15 s</strong>（较 GB300 上的 PEAR 快 <strong>25×</strong>）。</p>
+
+      <h2 id="experiments">实验与结果</h2>
+      <p>仿真实验横跨<strong>五项基准、三种物理引擎（MuJoCo、Isaac Sim、SAPIEN 3）与四种机械臂构型</strong>，共计 1,755 个有效评测回合：其中 LIBERO（40 任务，200 回合）、反事实扰动基准 LIBERO-PRO（160 任务，800 回合）与双臂 54 任务 RoboDojo（270 回合）检验域内性能与抗扰鲁棒性；<strong>RoboTwin 2.0</strong>（SAPIEN 3 引擎 + 双臂 Aloha-AgileX，50 任务 245 有效回合，排除 5 个未通过官方专家可行性检查的种子）与 <strong>RoboLab-120</strong>（Isaac Sim + 换装未见 Robotiq 2F-85 夹爪与倾斜肩部相机的 Franka Panda，120 任务 240 回合）在 SFT 与 RL 中均<strong>完全未见</strong>，用于检验零样本跨本体与跨物理引擎泛化。</p>
+
+      <figure class="blog-figure viz" id="viz-main-bench">
+        <div class="viz-h">
+          <b>五项仿真基准主结果与单回合 Token 消耗（重绘自原文 Figure 5、Figure 4b 与 Table 5）</b>
+          <span>3 项域内 + 2 项零样本未见基准</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg viewBox="0 0 380 318" role="img" aria-label="五项仿真基准成功率对比柱状图">
+              <text x="12" y="18" class="t" style="font-size:12.5px">（a）任务成功率（%）</text>
+              <line x1="98" y1="34" x2="98" y2="274" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="159" y1="34" x2="159" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <line x1="220" y1="34" x2="220" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <line x1="281" y1="34" x2="281" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <line x1="342" y1="34" x2="342" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <text x="98" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">0</text>
+              <text x="159" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">25</text>
+              <text x="220" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">50</text>
+              <text x="281" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">75</text>
+              <text x="342" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">100</text>
+
+              <!-- LIBERO: PEAR 75.5 -> 184.2, Ours 88.5 -> 215.9, GPT-6 Astra 77.5 -> x=287.1 -->
+              <text x="92" y="54" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">LIBERO</text>
+              <text x="92" y="66" text-anchor="end" style="font-size:9.5px;fill:var(--muted)">域内·单臂</text>
+              <rect x="98" y="41" width="184.2" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="286" y="50" class="m" style="font-size:10px;fill:var(--muted)">75.5</text>
+              <rect x="98" y="55" width="215.9" height="12" rx="2" fill="var(--c1)"/>
+              <text x="318" y="65" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">88.5</text>
+              <line x1="287.1" y1="39" x2="287.1" y2="69" stroke="var(--c2)" stroke-width="1.6" stroke-dasharray="3,2"/>
+
+              <!-- LIBERO-PRO: PEAR 62.4 -> 152.3, Ours 80.6 -> 196.7, GPT-6 Astra 73.1 -> x=276.4 -->
+              <text x="92" y="101" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">LIBERO-PRO</text>
+              <text x="92" y="113" text-anchor="end" style="font-size:9.5px;fill:var(--muted)">域内·反事实</text>
+              <rect x="98" y="88" width="152.3" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="254" y="97" class="m" style="font-size:10px;fill:var(--muted)">62.4</text>
+              <rect x="98" y="102" width="196.7" height="12" rx="2" fill="var(--c1)"/>
+              <text x="299" y="112" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">80.6</text>
+              <line x1="276.4" y1="86" x2="276.4" y2="116" stroke="var(--c2)" stroke-width="1.6" stroke-dasharray="3,2"/>
+
+              <!-- RoboDojo: PEAR 2.6 -> 6.3, Ours 34.1 -> 83.2, GPT-6 Astra Leaderboard 22.5 -> x=152.9 -->
+              <text x="92" y="148" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">RoboDojo</text>
+              <text x="92" y="160" text-anchor="end" style="font-size:9.5px;fill:var(--muted)">域内·双臂54</text>
+              <rect x="98" y="135" width="6.3" height="11" rx="1.5" fill="var(--c3)" opacity="0.72"/>
+              <text x="109" y="144" class="m" style="font-size:10px;fill:var(--muted)">2.6</text>
+              <rect x="98" y="149" width="83.2" height="12" rx="2" fill="var(--c1)"/>
+              <text x="186" y="159" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">34.1 (+31.5)</text>
+              <line x1="152.9" y1="133" x2="152.9" y2="163" stroke="var(--c2)" stroke-width="1.6" stroke-dasharray="3,2"/>
+
+              <!-- Divider between in-domain and zero-shot -->
+              <line x1="12" y1="175" x2="368" y2="175" stroke="var(--line-2)" stroke-width="1" stroke-dasharray="4,3"/>
+
+              <!-- RoboTwin 2.0: PEAR 12.2 -> 29.8, Ours 57.1 -> 139.3, Dream-1 15.0 -> x=134.6 -->
+              <text x="92" y="198" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">RoboTwin 2.0</text>
+              <text x="92" y="210" text-anchor="end" style="font-size:9.5px;fill:var(--c2)">零样本·新引擎</text>
+              <rect x="98" y="185" width="29.8" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="139" y="194" class="m" style="font-size:10px;fill:var(--muted)">12.2 (Dream-1: 15.0)</text>
+              <rect x="98" y="199" width="139.3" height="12" rx="2" fill="var(--c1)"/>
+              <text x="242" y="209" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">57.1 (3.8× WAM)</text>
+              <line x1="134.6" y1="183" x2="134.6" y2="213" stroke="var(--c4)" stroke-width="1.6" stroke-dasharray="2,2"/>
+
+              <!-- RoboLab-120: PEAR 33.3 -> 81.3, Ours 61.2 -> 149.3 -->
+              <text x="92" y="247" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">RoboLab-120</text>
+              <text x="92" y="259" text-anchor="end" style="font-size:9.5px;fill:var(--c2)">零样本·新夹爪</text>
+              <rect x="98" y="234" width="81.3" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="184" y="243" class="m" style="font-size:10px;fill:var(--muted)">33.3</text>
+              <rect x="98" y="248" width="149.3" height="12" rx="2" fill="var(--c1)"/>
+              <text x="252" y="258" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">61.2 (+27.9)</text>
+
+              <text x="12" y="310" style="font-size:10.5px;fill:var(--muted)">虚线：GPT-6 Astra 直控末端（77.5 / 73.1 / 榜单 22.5）与最强 WAM Dream-1（15.0）</text>
+            </svg>
+          </div>
+
+          <div class="viz-stage">
+            <svg viewBox="0 0 380 318" role="img" aria-label="五项仿真基准每回合生成 Token 数量对比图">
+              <text x="12" y="18" class="t" style="font-size:12.5px">（b）每回合生成 Token（含推理，单位：k）</text>
+              <line x1="94" y1="34" x2="94" y2="274" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="159" y1="34" x2="159" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <line x1="224" y1="34" x2="224" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <line x1="289" y1="34" x2="289" y2="274" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+              <text x="94" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">0</text>
+              <text x="159" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">50k</text>
+              <text x="224" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">100k</text>
+              <text x="289" y="290" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">150k</text>
+
+              <!-- Scale: 1k = 1.30 px from x=94 -->
+              <!-- LIBERO: 48k -> 62.4, 1.7k -> 2.2 -->
+              <text x="88" y="57" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">LIBERO</text>
+              <rect x="94" y="41" width="62.4" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="161" y="50" class="m" style="font-size:10px;fill:var(--muted)">48k</text>
+              <rect x="94" y="55" width="2.5" height="12" rx="1" fill="var(--c1)"/>
+              <text x="102" y="65" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">1.7k（省 29.2×）</text>
+
+              <!-- LIBERO-PRO: 55k -> 71.5, 1.8k -> 2.3 -->
+              <text x="88" y="104" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">LIBERO-PRO</text>
+              <rect x="94" y="88" width="71.5" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="170" y="97" class="m" style="font-size:10px;fill:var(--muted)">55k</text>
+              <rect x="94" y="102" width="2.5" height="12" rx="1" fill="var(--c1)"/>
+              <text x="102" y="112" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">1.8k（省 30.3×）</text>
+
+              <!-- RoboDojo: 160k -> 208.0, 8.8k -> 11.4 -->
+              <text x="88" y="151" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">RoboDojo</text>
+              <rect x="94" y="135" width="208.0" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="306" y="144" class="m" style="font-size:10px;fill:var(--muted)">160k</text>
+              <rect x="94" y="149" width="11.4" height="12" rx="2" fill="var(--c1)"/>
+              <text x="110" y="159" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">8.8k（省 18.1×）</text>
+
+              <line x1="12" y1="175" x2="368" y2="175" stroke="var(--line-2)" stroke-width="1" stroke-dasharray="4,3"/>
+
+              <!-- RoboTwin 2.0: 176k -> 228.8, 3.9k -> 5.1 -->
+              <text x="88" y="201" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">RoboTwin 2.0</text>
+              <rect x="94" y="185" width="228.8" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="327" y="194" class="m" style="font-size:10px;fill:var(--muted)">176k</text>
+              <rect x="94" y="199" width="5.1" height="12" rx="1.5" fill="var(--c1)"/>
+              <text x="104" y="209" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">3.9k（省 44.9×）</text>
+
+              <!-- RoboLab-120: 142k -> 184.6, 7.2k -> 9.4 -->
+              <text x="88" y="250" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">RoboLab-120</text>
+              <rect x="94" y="234" width="184.6" height="11" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="283" y="243" class="m" style="font-size:10px;fill:var(--muted)">142k</text>
+              <rect x="94" y="248" width="9.4" height="12" rx="2" fill="var(--c1)"/>
+              <text x="108" y="258" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">7.2k（省 19.7×）</text>
+
+              <text x="12" y="310" style="font-size:10.5px;fill:var(--muted)">RoboDojo 与 RoboTwin 2.0 上 PEAR 约 2/3 回合触及 256k 上限未完赛</text>
+            </svg>
+          </div>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>PyRUA-Coder 1.0（Ours，27B 开源）</li>
+          <li><i style="background:var(--c3)"></i>PEAR（27B 开源 EEF-as-Action，<code>xhigh</code>）</li>
+          <li><i style="background:var(--c2)"></i>GPT-6 Astra（直控末端参考线）</li>
+          <li><i style="background:var(--c4)"></i>Dream-1（RoboTwin 2.0 最强零样本 WAM，15.0%）</li>
+        </ul>
+      </figure>
+
+      <h3>RCR 消融与跨基准零样本阶梯</h3>
+      <p>为了严格隔离行级残差注释（RCR）对泛化的贡献，作者在同一批 2,048 条教师轨迹上训练了两个完全同配方的 SFT 检查点：<code>w/ RCR</code> 保留行级 <code>#</code> 注释，<code>w/o RCR</code> 在训练前剥离所有注释仅保留可执行语句（图 4 与原文 Table 4）。</p>
+      <ul>
+        <li><strong>域内表现几乎持平，未见基准大幅拉开</strong>：在 LIBERO、LIBERO-PRO 与 RoboDojo 上，两者差距均在 1 个百分点以内（75.5% vs 76.5%、66.1% vs 65.1%、19.6% vs 18.9%）；但在从未见过的 RoboTwin 2.0 与 RoboLab-120 上，RCR 分别带来 <strong>+6.6 pt</strong>（$42.0\% \to 48.6\%$）与 <strong>+12.1 pt</strong>（$40.4\% \to 52.5\%$）的净增益。</li>
+        <li><strong>抑制跨轮死循环与过早报功</strong>：同种子配对回放表明，当动作在陌生夹爪或几何体上首次落空时，无 RCR 模型会在 <strong>35.8%</strong>（RoboLab-120）与 <strong>12.7%</strong>（RoboTwin 2.0）的回合中反复输出一模一样的失效代码单元直至步数耗尽；保留 RCR 后，该死循环率骤降至 <strong>3.3%</strong> 与 <strong>0.4%</strong>。同时，<code>finish("success")</code> 的真实正确率在两项未见基准上分别从 54.6% / 43.0% 提升至 <strong>69.9% / 56.1%</strong>。在仅由 RCR 解决的未见回合上，总调用轮数反而减少 30%–51%。</li>
+        <li><strong>两阶段后训练持续推高零样本上限</strong>：叠加 Stage 2 多仿真在线 RL 后，零样本 RoboLab-120 从基座的 20.0% 经 SFT（52.5%）进一步升至 <strong>61.2%</strong>（总增益 +41.2 pt），RoboTwin 2.0 从 23.3% 经 SFT（48.6%）升至 <strong>57.1%</strong>（总增益 +33.8 pt），证明双仿真器训练习得的是可迁移的程序化感知—控制习惯，而非死记特定仿真器动力学。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_comments_ablation.png" alt="RCR 受控 SFT 消融实验：五项仿真基准上保留 RCR 与移除 RCR 的成功率对比">
+        <figcaption>图 4（原文 Figure 6）：RCR 受控 SFT 消融实验。两个检查点在同一批 2,048 条轨迹上以相同超参训练，仅区别于是否保留行级 RCR 注释。域内三项基准相差约 1 pt，而零样本 RoboTwin 2.0 与 RoboLab-120 分别获得 +6.6 pt 与 +12.1 pt 提升。</figcaption>
+      </figure>
+
+      <figure class="blog-figure viz" id="viz-ladder">
+        <div class="viz-h">
+          <b>交互探针：后训练泛化阶梯与跨尺度感知栈消融</b>
+          <span id="vl-sub">当前基准：RoboLab-120（零样本未见夹爪与视角）</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="vl-bench" role="group" aria-label="评测基准切换">
+            <button type="button" data-v="libero-pro">LIBERO-PRO</button>
+            <button type="button" data-v="robodojo">RoboDojo</button>
+            <button type="button" data-v="robolab" aria-pressed="true">RoboLab-120</button>
+            <button type="button" data-v="robotwin">RoboTwin 2.0</button>
+            <button type="button" data-v="libero">LIBERO</button>
+          </div>
+          <div class="seg" id="vl-pmodel" role="group" aria-label="感知栈消融高亮模型">
+            <button type="button" data-v="qwen" aria-pressed="true">Qwen3.8-27B</button>
+            <button type="button" data-v="gpt6">GPT-6 Astra</button>
+            <button type="button" data-v="gpt61">GPT-6.1 Sol</button>
+            <button type="button" data-v="gpt62">GPT-6.2 Astra</button>
+          </div>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="vl-svg-left" viewBox="0 0 380 268" role="img" aria-label="Base 到 SFT (w/o RCR)、SFT (+RCR) 再到 Multi-Sim RL 的成功率演进图"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="vl-svg-right" viewBox="0 0 380 268" role="img" aria-label="Full、-SAM3、-Depth、-Calib 四级感知栈剥离曲线"></svg>
+          </div>
+        </div>
+        <div class="viz-read" id="vl-read"></div>
+        <figcaption>左图展示所选基准上 <code>Qwen3.8-27B Base</code> $\to$ <code>SFT (w/o RCR)</code> $\to$ <code>SFT (+RCR)</code> $\to$ <code>Multi-Sim RL (PyRUA-Coder 1.0)</code> 的精确演化阶梯（均在关闭扩展思考下直出代码）；右图展示原文 Table 2 在 LIBERO-PRO 与 RoboDojo 上逐层移除 <code>SAM3</code>、<code>Depth</code>、<code>Calib</code> 时的四模型退化曲线（当左侧选中未见基准时，右图支持对照查看为何 27B 基座依赖完整感知栈实现跨本体零样本迁移）。</figcaption>
+      </figure>
+
+      <h3>本地推理速度与真实双臂 Franka 零样本部署</h3>
+      <p>在完全不使用任何真机演示数据、未针对目标硬件做任何微调的前提下，作者仅将一张编写好的 Franka Embodiment Card 换入共享系统提示词，便把纯仿真训练的 PyRUA-Coder 1.0 直接部署到一台<strong>未见过的物理双臂 Franka Research 3 工作站</strong>（双 Robotiq 2F-85 夹爪 + 顶视 ZED-M 双目相机 + 双腕部 RealSense D405 RGB-D 相机，全部感知与 27B 策略共同运行在本地<strong>单张 48 GB RTX 4090</strong> 上）。</p>
+
+      <figure class="blog-figure viz" id="viz-deploy">
+        <div class="viz-h">
+          <b>本地实时服务加速与真机双臂 Franka Research 3 零样本评测（重绘自原文 Figure 8、Table 6 &amp; Table 7）</b>
+          <span>单张 48 GB RTX 4090 本地闭环</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg viewBox="0 0 380 296" role="img" aria-label="MTP 投机解码接受率与单轮 LIBERO 推理延迟对比图">
+              <text x="12" y="18" class="t" style="font-size:12.5px">（a）MTP 接受长度与单轮延迟</text>
+              <text x="12" y="35" style="font-size:10.5px;fill:var(--muted)">每步验证接受 Token 数（0–8.5 scale）</text>
+
+              <!-- MTP scale: x=132 to 336 (width 204 for 8.5 -> 24.0 px/tok) -->
+              <line x1="132" y1="42" x2="132" y2="114" stroke="var(--line-2)" stroke-width="1"/>
+              <text x="126" y="56" text-anchor="end" style="font-size:11px;fill:var(--ink-2)">Base MTP 均值</text>
+              <rect x="132" y="46" width="90.0" height="12" rx="2" fill="var(--c3)" opacity="0.65"/>
+              <text x="227" y="56" class="m" style="font-size:10.5px;fill:var(--muted)">3.75</text>
+
+              <text x="126" y="79" text-anchor="end" style="font-size:11px;fill:var(--ink)">蒸馏 MTP 均值</text>
+              <rect x="132" y="69" width="138.0" height="12" rx="2" fill="var(--c2)"/>
+              <text x="275" y="79" class="m" style="font-size:10.5px;fill:var(--c2);font-weight:600">5.75 (+53%)</text>
+
+              <line x1="18" y1="88" x2="362" y2="88" stroke="var(--line)" stroke-width="1" stroke-dasharray="3,2"/>
+
+              <text x="126" y="105" text-anchor="end" style="font-size:11px;fill:var(--c1);font-weight:500">真机 + Block Verify</text>
+              <rect x="132" y="95" width="189.6" height="12" rx="2" fill="var(--c1)"/>
+              <text x="326" y="105" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">7.90 (峰值)</text>
+
+              <!-- Latency scale: x=132 to 336 (width 204 for 24 s -> 8.5 px/s) -->
+              <text x="12" y="140" style="font-size:10.5px;fill:var(--muted)">LIBERO 单轮推理延迟（秒，越小越快）</text>
+              <line x1="132" y1="148" x2="132" y2="274" stroke="var(--line-2)" stroke-width="1"/>
+
+              <text x="126" y="163" text-anchor="end" style="font-size:11px;fill:var(--ink-2)">GPT-6 Astra (API)</text>
+              <rect x="132" y="153" width="189.6" height="12" rx="2" fill="var(--c3)" opacity="0.65"/>
+              <text x="326" y="163" class="m" style="font-size:10.5px;fill:var(--muted)">22.3 s</text>
+
+              <text x="126" y="187" text-anchor="end" style="font-size:11px;fill:var(--ink-2)">PEAR (RTX 5090)</text>
+              <rect x="132" y="177" width="109.7" height="12" rx="2" fill="var(--c3)" opacity="0.82"/>
+              <text x="247" y="187" class="m" style="font-size:10.5px;fill:var(--muted)">12.9 s</text>
+
+              <text x="126" y="211" text-anchor="end" style="font-size:11px;fill:var(--c1);font-weight:600">Ours (RTX 4090)</text>
+              <rect x="132" y="201" width="7.7" height="12" rx="1.5" fill="var(--c1)"/>
+              <text x="145" y="211" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">0.91 s（快 14× / 24×）</text>
+
+              <line x1="18" y1="223" x2="362" y2="223" stroke="var(--line)" stroke-width="1" stroke-dasharray="3,2"/>
+
+              <text x="126" y="242" text-anchor="end" style="font-size:11px;fill:var(--ink-2)">PEAR (GB300)</text>
+              <rect x="132" y="232" width="32.3" height="12" rx="2" fill="var(--c3)" opacity="0.72"/>
+              <text x="169" y="242" class="m" style="font-size:10.5px;fill:var(--muted)">3.8 s</text>
+
+              <text x="126" y="266" text-anchor="end" style="font-size:11px;fill:var(--c1);font-weight:600">Ours (2× B300)</text>
+              <rect x="132" y="256" width="2.2" height="12" rx="1" fill="var(--c1)"/>
+              <text x="140" y="266" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">0.15 s（快 25×，FlashRobo）</text>
+            </svg>
+          </div>
+
+          <div class="viz-stage">
+            <svg viewBox="0 0 380 296" role="img" aria-label="双臂 Franka Research 3 连续 10 次重复实验成功率与七类真实任务平均耗时">
+              <text x="12" y="18" class="t" style="font-size:12.5px">（b）未见双臂 Franka 零样本真机实测</text>
+              <text x="12" y="35" style="font-size:10.5px;fill:var(--muted)">一镜到底连续 10 次重复试验成功率（Table 7）</text>
+
+              <!-- 10-trial success scale: x=132 to 332 (200 px = 100%) -->
+              <line x1="132" y1="42" x2="132" y2="95" stroke="var(--line-2)" stroke-width="1"/>
+              <text x="126" y="59" text-anchor="end" style="font-size:11px;fill:var(--ink)">目标图像搭积木</text>
+              <rect x="132" y="48" width="200" height="13" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="48" width="140" height="13" rx="2" fill="var(--c1)"/>
+              <text x="278" y="59" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">70% (7/10 · 99.6s)</text>
+
+              <text x="126" y="84" text-anchor="end" style="font-size:11px;fill:var(--ink)">目标图杂物搜寻</text>
+              <rect x="132" y="73" width="200" height="13" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="73" width="160" height="13" rx="2" fill="var(--c1)"/>
+              <text x="297" y="84" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">80% (8/10 · 108.8s)</text>
+
+              <!-- 7 task families avg real time: x=132 to 332 (200 px = 400 s -> 0.50 px/s) -->
+              <text x="12" y="118" style="font-size:10.5px;fill:var(--muted)">七类无剪辑真机任务平均完赛总时长（秒，Table 6）</text>
+              <line x1="132" y1="126" x2="132" y2="282" stroke="var(--line-2)" stroke-width="1"/>
+
+              <text x="126" y="140" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Toy Sorting</text>
+              <rect x="132" y="131" width="184.2" height="10" rx="2" fill="var(--c2)"/>
+              <text x="321" y="140" class="m" style="font-size:10px;fill:var(--ink-2)">368.3 s</text>
+
+              <text x="126" y="162" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Copy Painting</text>
+              <rect x="132" y="153" width="140.3" height="10" rx="2" fill="var(--c2)"/>
+              <text x="277" y="162" class="m" style="font-size:10px;fill:var(--ink-2)">280.6 s</text>
+
+              <text x="126" y="184" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Clutter Search</text>
+              <rect x="132" y="175" width="103.2" height="10" rx="2" fill="var(--c2)"/>
+              <text x="240" y="184" class="m" style="font-size:10px;fill:var(--ink-2)">206.4 s</text>
+
+              <text x="126" y="206" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Desk Tidying</text>
+              <rect x="132" y="197" width="55.2" height="10" rx="2" fill="var(--c3)"/>
+              <text x="192" y="206" class="m" style="font-size:10px;fill:var(--ink-2)">110.3 s</text>
+
+              <text x="126" y="228" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Towel Folding</text>
+              <rect x="132" y="219" width="44.5" height="10" rx="2" fill="var(--c3)"/>
+              <text x="182" y="228" class="m" style="font-size:10px;fill:var(--ink-2)">89.0 s</text>
+
+              <text x="126" y="250" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Block Arrangement</text>
+              <rect x="132" y="241" width="40.8" height="10" rx="2" fill="var(--c3)"/>
+              <text x="178" y="250" class="m" style="font-size:10px;fill:var(--ink-2)">81.6 s</text>
+
+              <text x="126" y="272" text-anchor="end" style="font-size:10.8px;fill:var(--ink-2)">Chemistry Exp.</text>
+              <rect x="132" y="263" width="28.5" height="10" rx="2" fill="var(--c3)"/>
+              <text x="166" y="272" class="m" style="font-size:10px;fill:var(--ink-2)">57.0 s</text>
+            </svg>
+          </div>
+        </div>
+      </figure>
+
+      <p>真机评测涵盖两层验证：</p>
+      <ul>
+        <li><strong>七类异构任务无剪辑连续执行（Table 6）</strong>：依托通用 Python 库与感知接口，同一模型无需任务级工程改造即可跨越截然不同的操作形态——在 <code>Copy Painting</code>（平均 280.6 s）中用 Python 从参考图提取单线笔画、映射至白板平面并通过触碰标定马克笔高度绘制《小王子》与皮卡丘；在 <code>Chemistry Experiment</code>（57.0 s）中盖灭燃烧酒精灯、将烧杯液体倒入玻璃漏斗、使用滴管移液；在 <code>Block Arrangement</code>（81.6 s）中发现积木叠放歪斜后主动放大画面、重新抓取旋转摆正；在 <code>Towel Folding</code>（89.0 s）中双臂协同完成柔性毛巾四折；在 <code>Desk Tidying</code>（110.3 s）中凭单条指令用 30 次调用连续完成插笔入筒、扶正笔管等六项桌面杂务。</li>
+        <li><strong>一镜到底连续 10 次重复压力测试（Table 7）</strong>：每次试验由人工重置桌面且全程无人工干预，以最终视频画面独立判定成败。<strong>目标图像四色积木叠塔</strong>（给定另一房间拍摄的目标照片）取得 <strong>7/10（70%）</strong> 成功，成功回合平均耗时 <strong>99.6 s</strong>（85–117 s）、平均调用 <strong>12.1 次</strong>（10–16 次），且所有失败回合均未发生误报成功（0 次假阳性 <code>finish</code>）；<strong>目标图像杂物堆搜寻</strong>（约 10 个毛绒玩具堆叠掩埋目标，双臂拨开遮挡物取出照片指定玩偶）取得 <strong>8/10（80%）</strong> 成功，成功回合平均耗时 <strong>108.8 s</strong>（71–146 s）、平均调用 <strong>17.4 次</strong>（11–26 次），仅 Trial 4 将带棕色条纹与黄色顶盖的汉堡玩偶误判为仰面乌龟而触发唯一一次误报，Trial 5 因右臂撤回时触发底层控制器自碰撞保护停机而终止。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>原始数据表 1 &amp; 表 3：五项仿真基准评测协议与单次调用运动指令粒度分布</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>基准（Table 3）</th>
+                  <th>仿真器</th>
+                  <th>机械臂本体</th>
+                  <th>任务数</th>
+                  <th>评测设定</th>
+                  <th>有效回合数</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>LIBERO</td><td>MuJoCo</td><td>单臂 Franka Panda</td><td class="num">40</td><td>域内（5 保留初态/任务）</td><td class="num">200</td></tr>
+                <tr><td>LIBERO-PRO</td><td>MuJoCo</td><td>单臂 Franka Panda</td><td class="num">160</td><td>域内反事实（5 试验/任务）</td><td class="num">800</td></tr>
+                <tr><td>RoboDojo</td><td>Isaac Sim</td><td>双臂 ARX-X5</td><td class="num">54</td><td>域内（5 未见布局/任务）</td><td class="num">270</td></tr>
+                <tr><td>RoboTwin 2.0</td><td>SAPIEN 3</td><td>双臂 Aloha-AgileX</td><td class="num">50</td><td>零样本未见机器人与引擎（排除 5 不可行种子）</td><td class="num">245</td></tr>
+                <tr><td>RoboLab-120</td><td>Isaac Sim</td><td>单臂 Panda + Robotiq 2F-85</td><td class="num">120</td><td>零样本未见基准与夹爪（2 种子/任务）</td><td class="num">240</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>单次调用运动指令数（Table 1）</th>
+                  <th>$=0$（仅观测/核验）</th>
+                  <th>$=1$（单步动作）</th>
+                  <th>$>1$（多步动作块）</th>
+                  <th>平均指令数/调用</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>EEF-as-Action（如 PEAR）</td><td class="num">0.0%</td><td class="num">100.0%</td><td class="num">0.0%</td><td class="num">1.00</td></tr>
+                <tr><td>PyRUA-Coder · LIBERO</td><td class="num">19.8%</td><td class="num">52.6%</td><td class="num">27.6%</td><td class="num">1.14</td></tr>
+                <tr><td>PyRUA-Coder · LIBERO-PRO</td><td class="num">20.6%</td><td class="num">52.9%</td><td class="num">26.5%</td><td class="num">1.12</td></tr>
+                <tr><td>PyRUA-Coder · RoboDojo</td><td class="num">18.7%</td><td class="num">36.6%</td><td class="num">44.7%</td><td class="num">2.56</td></tr>
+                <tr><td>PyRUA-Coder · RoboTwin 2.0</td><td class="num">20.6%</td><td class="num">56.3%</td><td class="num">23.0%</td><td class="num">1.14</td></tr>
+                <tr><td>PyRUA-Coder · RoboLab-120</td><td class="num">22.5%</td><td class="num">47.9%</td><td class="num">29.6%</td><td class="num">1.20</td></tr>
+                <tr><td><strong>PyRUA-Coder · 五基准均值</strong></td><td class="num"><strong>20.4%</strong></td><td class="num"><strong>49.3%</strong></td><td class="num"><strong>30.3%</strong></td><td class="num"><strong>1.43</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>原始数据表 2 &amp; 表 4：跨模型尺度感知栈消融与 RCR 受控 SFT 消融</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型（Table 2，感知栈消融）</th>
+                  <th>LP Full</th>
+                  <th>LP −SAM3</th>
+                  <th>LP −Depth</th>
+                  <th>LP −Calib</th>
+                  <th>LP $\Delta$</th>
+                  <th>RD Full</th>
+                  <th>RD −SAM3</th>
+                  <th>RD −Depth</th>
+                  <th>RD −Calib</th>
+                  <th>RD $\Delta$</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Qwen3.8-27B (<code>xhigh</code>)</td><td class="num">28.8%</td><td class="num">22.5%</td><td class="num">12.5%</td><td class="num">0.0%</td><td class="num">−28.8</td><td class="num">8.5%</td><td class="num">6.3%</td><td class="num">2.2%</td><td class="num">0.4%</td><td class="num">−8.1</td></tr>
+                <tr><td>GPT-6 Astra (<code>high</code>)</td><td class="num">69.3%</td><td class="num">66.0%</td><td class="num">67.1%</td><td class="num">36.9%</td><td class="num">−32.4</td><td class="num">46.7%</td><td class="num">44.1%</td><td class="num">38.9%</td><td class="num">22.6%</td><td class="num">−24.1</td></tr>
+                <tr><td>GPT-6.1 Sol (<code>high</code>)</td><td class="num">70.0%</td><td class="num">69.9%</td><td class="num">65.4%</td><td class="num">22.4%</td><td class="num">−47.6</td><td class="num">44.1%</td><td class="num">37.0%</td><td class="num">38.1%</td><td class="num">22.6%</td><td class="num">−21.5</td></tr>
+                <tr><td><strong>GPT-6.2 Astra (<code>high</code>)</strong></td><td class="num"><strong>81.8%</strong></td><td class="num"><strong>85.8%</strong></td><td class="num"><strong>81.4%</strong></td><td class="num"><strong>77.6%</strong></td><td class="num"><strong>−4.2</strong></td><td class="num"><strong>60.7%</strong></td><td class="num"><strong>57.8%</strong></td><td class="num"><strong>52.6%</strong></td><td class="num"><strong>44.8%</strong></td><td class="num"><strong>−15.9</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>SFT 变体（Table 4）</th>
+                  <th>LIBERO</th>
+                  <th>LIBERO-PRO</th>
+                  <th>RoboDojo</th>
+                  <th>RoboTwin 2.0（零样本）</th>
+                  <th>RoboLab-120（零样本）</th>
+                  <th>RoboTwin 死循环率 $\downarrow$</th>
+                  <th>RoboLab 死循环率 $\downarrow$</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>SFT w/o RCR（剥离注释）</td><td class="num"><strong>76.5%</strong></td><td class="num">65.1%</td><td class="num">18.9%</td><td class="num">42.0%</td><td class="num">40.4%</td><td class="num">12.7%</td><td class="num">35.8%</td></tr>
+                <tr><td><strong>SFT w/ RCR（保留残差注释）</strong></td><td class="num">75.5%</td><td class="num"><strong>66.1%</strong></td><td class="num"><strong>19.6%</strong></td><td class="num"><strong>48.6%</strong> (+6.6)</td><td class="num"><strong>52.5%</strong> (+12.1)</td><td class="num"><strong>0.4%</strong></td><td class="num"><strong>3.3%</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>原始数据表 5 及五基准全流程汇总：VLA / WAM / PEAR / PyRUA-Coder 1.0 对比</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>方法</th>
+                  <th>LIBERO</th>
+                  <th>LIBERO-PRO</th>
+                  <th>RoboDojo</th>
+                  <th>RoboTwin 2.0（零样本）</th>
+                  <th>RoboLab-120（零样本）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Qwen3.8-27B Base（直出代码）</td><td class="num">3.0%</td><td class="num">3.6%</td><td class="num">2.6%</td><td class="num">23.3%</td><td class="num">20.0%</td></tr>
+                <tr><td>PyRUA-Coder Stage 1 SFT（w/ RCR）</td><td class="num">75.5%</td><td class="num">66.1%</td><td class="num">19.6%</td><td class="num">48.6%</td><td class="num">52.5%</td></tr>
+                <tr><td><strong>PyRUA-Coder 1.0（+Multi-Sim RL）</strong></td><td class="num"><strong>88.5%</strong> (1.7k tok)</td><td class="num"><strong>80.6%</strong> (1.8k tok)</td><td class="num"><strong>34.1%</strong> (8.8k tok)</td><td class="num"><strong>57.1%</strong> (3.9k tok)</td><td class="num"><strong>61.2%</strong> (7.2k tok)</td></tr>
+                <tr><td>PEAR（27B EEF-as-Action，<code>xhigh</code>）</td><td class="num">75.5% (48k tok)</td><td class="num">62.4% (55k tok)</td><td class="num">2.6% (160k tok)</td><td class="num">12.2% (176k tok)</td><td class="num">33.3% (142k tok)</td></tr>
+                <tr><td>GPT-6 Astra（直控末端 / 榜单*）</td><td class="num">77.5%</td><td class="num">73.1%</td><td class="num">22.48%*</td><td class="num">原文未披露</td><td class="num">原文未披露</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>RoboTwin 2.0 零样本跨本体对比（Table 5，全部 50 任务随机化设定）</th>
+                  <th>类别</th>
+                  <th>成功率（%）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>InternVLA-A1.5 / Hy-VLA-UMI</td><td>VLA</td><td class="num">0.0 / 0.0</td></tr>
+                <tr><td>$\pi_0$ / $\pi_{0.5}$ / Pelican-VLA 0.5</td><td>VLA</td><td class="num">0.1 / 1.2 / 4.0</td></tr>
+                <tr><td>InternW0-$\Delta$ / Zero-WAM</td><td>WAM</td><td class="num">0.0 / 0.0</td></tr>
+                <tr><td>HumanWAM-Goal（仅机器人数据 / 人类+机器人数据）</td><td>WAM</td><td class="num">11.6 / 14.2</td></tr>
+                <tr><td>Dream-1</td><td>WAM</td><td class="num">15.0</td></tr>
+                <tr><td>PEAR</td><td>Robot-Use Agent</td><td class="num">12.2</td></tr>
+                <tr><td><strong>PyRUA-Coder 1.0（Ours）</strong></td><td><strong>Robot-Use Agent</strong></td><td class="num"><strong>57.1</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>原始数据表 6 &amp; 表 7：真实双臂 Franka Research 3 七类任务与连续 10 次重复实验</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>真机任务族（Table 6）</th>
+                  <th>指令模态</th>
+                  <th>代表性任务内容</th>
+                  <th>平均真实耗时（s）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Copy Painting</td><td>参考图像</td><td>提取笔画并在白板绘制《小王子》、皮卡丘、路飞、肖像、机器人</td><td class="num">280.6</td></tr>
+                <tr><td>Toy Sorting</td><td>自然语言</td><td>毛绒玩具分拣入蓝筐，硬质玩具分拣入白筐</td><td class="num">368.3</td></tr>
+                <tr><td>Clutter Search</td><td>目标图像</td><td>在十余个毛绒玩具堆中拨开遮挡找出指定乌龟或鲨鱼（27 / 29 次调用）</td><td class="num">206.4</td></tr>
+                <tr><td>Chemistry Experiment</td><td>自然语言</td><td>盖灭燃烧酒精灯、烧杯倒液入玻璃漏斗、烧杯放石棉网、滴管移液</td><td class="num">57.0</td></tr>
+                <tr><td>Block Arrangement</td><td>目标图像</td><td>拼出 “DA” 字样、4 块叠塔、3 块重排（含歪斜检测与重抓摆正）</td><td class="num">81.6</td></tr>
+                <tr><td>Towel Folding</td><td>自然语言</td><td>双臂两阶段协同将软布毛巾折叠为四分之一大小</td><td class="num">89.0</td></tr>
+                <tr><td>Desk Tidying</td><td>自然语言</td><td>笔竖直插入网筒、扶正马克笔管、单指令连续完成六项桌面整理（30 次调用）</td><td class="num">110.3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>一镜到底连续 10 次重复实验（Table 7）</th>
+                  <th>成功率</th>
+                  <th>成功回合平均耗时（s）</th>
+                  <th>成功回合平均调用数</th>
+                  <th>失败原因分解</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Goal-Image Stacking（四色积木按照片顺序叠塔）</td><td class="num"><strong>70% (7/10)</strong></td><td class="num">99.6（85–117）</td><td class="num">12.1（10–16）</td><td>2 次半塔倾倒或并排被操作员终止；1 次（第 40 轮）本地模型服务连接中断；0 误报</td></tr>
+                <tr><td>Clutter Search（杂物堆搜寻照片目标玩偶）</td><td class="num"><strong>80% (8/10)</strong></td><td class="num">108.8（71–146）</td><td class="num">17.4（11–26）</td><td>Trial 4 误将汉堡玩偶当作仰面乌龟报功；Trial 5 右臂撤回触发自碰撞保护停机</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights">关键洞察</h2>
+      <p><strong>1. 显式推理的膨胀源于动作表征的表达力赤字。</strong>为什么同样基于 Qwen3.8-27B，PEAR 每轮需要近三千 Token 的自然语言推理，而 PyRUA-Coder 1.0 仅需 154 Token？根源在于单一末端位姿向量把“坐标怎么算”“先后怎么走”“没夹住怎么办”全部剥离在动作之外，迫使模型在每一帧都用散文重新建构三维几何与状态机。一旦将动作空间提升为图灵完备的 Python 代码，几何投影、动作分块与条件守卫直接成为动作本身，思维链只需保留极薄的一层语义残差。</p>
+
+      <p><strong>2. RCR 的作用边界不在域内拟合，而在域外防死锁。</strong>Table 4 呈现出极具辨识度的分化：在训练见过的单臂与双臂仿真器中，纯代码与带 RCR 代码表现几乎完全重合（相差 $\le 1\text{ pt}$），说明熟悉动力学下的动作原语序列无需文字辅助也能被权重记忆；但进入陌生夹爪与陌生仿真引擎后，首次接触偏差不可避免。纯代码历史中只看得到冰冷的坐标调用，看不到“上一步意图为何、因何失败”，导致自回归条件分布坍缩为原样复读上一轮代码（RoboLab-120 上 35.8% 死循环）；几行简短的 <code>#</code> 残差注释充当了跨轮失败归因的符号锚点，以极小 Token 代价打破了自回归复读陷阱。</p>
+
+      <p><strong>3. 端侧具身智能的“模型—脚手架”工程平衡点。</strong>感知消融（Table 2）揭示了清晰的尺度迁移：随着多模态基座能力从开源 27B 演进至 GPT-6.2 Astra，外部三维感知栈的角色从“不可或缺的拐杖”（移除标定即归零）退化为“精细双臂对齐的增益项”（纯 RGB 仍保持 77.6% / 44.8%）。但在当下单卡实时闭环的算力边界内，保留轻量可靠的显式感知模块（SAM 3 + 度量深度 + 相机标定）并通过 Embodiment Card 解耦硬件几何，是让 27B 开源模型在零真机数据下跨越本体鸿沟的关键支点。</p>
+
+      <p><strong>4. 代码化动作在智能体层与系统推理层产生乘数级协同。</strong>以代码替代散文不仅在算法层砍掉了 18–45× 的生成 Token，还利用代码严格的词法语法结构在系统层撬动了更高的投机解码吞吐——专门在机器人 Python 上蒸馏的 MTP 草稿头配合无损 Block Verification 在真机上达到峰值 7.90 tokens/step 的接受率，两层红利相乘才使 27B 模型在单张消费级工作站显卡上跨入 0.91 s/轮的准实时区间。</p>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>原文自述局限：</strong></p>
+      <ul>
+        <li><strong>基座容量与复杂双臂几何差距</strong>：受限于约 12,000 H100 GPU 小时的训练规模，27B 模型在 54 任务双臂 RoboDojo 上（34.1%）相较同框架下的前沿闭源大模型（GPT-6 Astra <code>max</code> 53.0%、GPT-6.2 Astra <code>high</code> 60.7%）仍有显著差距。</li>
+        <li><strong>欠定指令与复杂约束的语义消解能力有限</strong>：27B 参数量对模糊目标的消歧能力弱于超大模型，多阶段复杂真机任务的可靠性仍较依赖提示词对任务语义与物理边界的清晰界定。</li>
+        <li><strong>多仿真配比与感知失效边界尚未系统刻画</strong>：训练仅使用 LIBERO 与 RoboDojo 的 1:1 固定配比，未探索跨构型与难度课程的数据配比规律；且策略高度依赖外部感知栈，在重度遮挡、透明/强反光玻璃器皿深度缺失或相机标定漂移下的失效边界尚待压力测试。</li>
+      </ul>
+
+      <p><strong>独立审视与技术疑点：</strong></p>
+      <ul>
+        <li><span class="interp">解读</span><strong>代码块执行期的低频开环盲区与全身碰撞安全</strong>：尽管单轮模型推理压至 0.91 s，当单个 Python 单元串接多条 <code>move_to</code> 形成动作块（在真机或 RoboDojo 中单次调用可横跨数秒物理运动）时，块内执行期缺乏 50–500 Hz 的高频视觉伺服或力/阻抗反馈纠偏。真机杂物搜寻 Trial 5 中右臂撤回时触发底层控制器自碰撞保护停机，反映出仅暴露末端笛卡尔目标接口（而无显式双臂全身无碰撞轨迹规划或接触力闭环）在紧凑双臂工作空间中存在安全边界隐患。</li>
+        <li><span class="interp">解读</span><strong>跨方法对比中的感知先验不对称性</strong>：主实验与零样本对比中，各基线按其原生协议运行——PyRUA-Coder 1.0 的交互框架内置了 SAM 3 开放词汇分割、度量深度反投影与精确相机内外参标定，而受测端到端 VLA/WAM 或不同协议的 EEF 基线未必获得同等显式三维反投影输入。结合 Table 2 中 Qwen3.8-27B 移除标定即跌至 0.0% 的事实，RoboTwin 2.0 上 57.1% 对 15.0%（Dream-1）/ 12.2%（PEAR）的大幅领先应被准确理解为“代码表征 + RCR 后训练 + 标定三维感知脚手架”的系统级联合优势，而非脱离感知栈的纯策略网络对比。</li>
+        <li><span class="interp">解读</span><strong>蒸馏提示词、RL 关键超参与部分基线评测集对齐细节缺失</strong>：原文未公开 Stage 1 教师侧引导生成 RCR 的具体提示词模板，也未披露 Stage 2 GRPO 的组大小 $G$、学习率、采样温度及异步采样与训练的 GPU 分配比例；此外，图 1(c) 与图 4(b) 中 RoboDojo 的 GPT-6 Astra 参考虚线（22.48%）引自外部公开榜单（<code>medium</code> 强度、2,100 回合官方协议），与本文 270 回合评测集不同——在本文统一 Full Harness 下 GPT-6 Astra（<code>high</code> / <code>max</code>）实际可达 46.7% / 53.0%，对比直控末端与代码接口时需区分协议差异与模型能力差异。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>术语</th><th>含义说明</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Robot-Use Agent (RUA)</td><td>模仿 Computer-Use Agent 范式，由视觉语言模型直接读取相机观测并通过标准化动作/工具接口操控机器人的智能体。</td></tr>
+                <tr><td>EEF-as-Action</td><td>每轮模型调用输出单步末端执行器（End-Effector）位姿增量或目标及夹爪开合度，通常在动作前伴随长自然语言思维链（如 PEAR）。</td></tr>
+                <tr><td>Code-as-Action</td><td>每轮输出可在持久 Python 会话中运行的代码块，一次调用可融合感知查询、三维几何计算、循环分支与多步末端动作块。</td></tr>
+                <tr><td>RCR（残差上下文推理）</td><td>Residual Contextual Reasoning：关闭独立长思维链，仅在代码行间以 <code>#</code> 注释记录可执行语法未表达的任务上下文残差。</td></tr>
+                <tr><td>Residual Context Distillation</td><td>残差上下文蒸馏：教师在含注释引导提示下生成带 RCR 的代码轨迹，学生在移除引导提示且关闭扩展思考下微调，习得自发编写 RCR。</td></tr>
+                <tr><td>Embodiment Card（本体卡）</td><td>封装特定机器人工作站臂名、基座位姿、夹爪限位、相机内外参及步数预算的轻量配置片段，跨平台部署时仅替换该卡片。</td></tr>
+                <tr><td>Score Centering</td><td>针对采样引擎与训练引擎分布偏移的离策略梯度校正方法，从每个 Token 的梯度得分中减去其在采样器下一 Token 分布下的期望。</td></tr>
+                <tr><td>MTP &amp; Block Verification</td><td>利用多 Token 预测（Multi-Token Prediction）草稿头一次起草多个候选代码 Token，并由目标模型经无损块验证并行接受以降低解码延迟。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // ==================== Interactive 1: Action Paradigms & RCR Comparator ====================
+  const VP_SCENES = {
+    normal: {
+      benchLabel: 'LIBERO（域内单臂抓放）',
+      epTok: { eef: 48.0, cot_code: 5.1, rcr: 1.7, norcr: 1.2 },
+      turnTok: { eef: 2850, cot_code: 920, rcr: 154, norcr: 96 },
+      turnLat: { eef: 12.9, cot_code: 22.3, rcr: 0.91, norcr: 0.65 },
+      succ: { eef: '75.5%', cot_code: '79.1% (LP max)', rcr: '88.5%', norcr: '76.5% (SFT)' },
+      steps: {
+        eef: [
+          {
+            code: '<span class="rcr-cot">[CoT · ~2,850 tokens] 观察顶视与腕部画面，目标红色方块位于桌面左前方。先估算方块像素中心并心算桌面坐标，规划第一阶段预抓取航点：先移动到方块正上方 8cm 处保持夹爪张开，避免碰撞周边物体……（省略约 2,780 tokens 逐轴几何与安全校验散文）</span>\n\naction = {"eef_pose": [0.42, -0.11, 0.16, 3.14, 0.0, 0.0], "gripper": 1.0}',
+            mem: '<b>持久状态：</b>无跨轮变量会话；下一轮须携带全部历史图像与长文本重新推导几何。',
+            cmds: 1
+          },
+          {
+            code: '<span class="rcr-cot">[CoT · ~2,850 tokens] 上一步已到达方块上方，核对腕部相机对齐情况，当前末端高度 z=0.16m，方块顶面约在 z=0.08m。现在需要垂直下探至抓取高度 z=0.075m，此步仍不能闭合夹爪……（省略约 2,790 tokens 自然语言推理）</span>\n\naction = {"eef_pose": [0.42, -0.11, 0.075, 3.14, 0.0, 0.0], "gripper": 1.0}',
+            mem: '<b>持久状态：</b>仅累积 2 步位姿，已消耗 ~5,700 tokens（单步 12.9 s，两步耗时 >25 s）。',
+            cmds: 1
+          },
+          {
+            code: '<span class="rcr-cot">[CoT · ~2,850 tokens] 腕部视角显示夹爪已包围红色方块，本轮执行闭合夹爪动作，目标宽度设为 0.0，下一轮再观察是否成功抓起并抬升……（省略约 2,800 tokens 自然语言推理）</span>\n\naction = {"eef_pose": [0.42, -0.11, 0.075, 3.14, 0.0, 0.0], "gripper": 0.0}',
+            mem: '<b>持久状态：</b>3 轮仅完成「移至上方 → 下探 → 闭合」，尚未抬升与放置（全回合均耗 48k tokens）。',
+            cmds: 1
+          }
+        ],
+        cot_code: [
+          {
+            code: '<span class="rcr-cot">[独立 CoT · ~760 tokens] 我需要先调用 segment 和 back_project 定位红色方块与目标碗的三维桌面坐标，计算预抓取高度 z+0.08，然后在一个代码块里依次执行上方接近、下探、闭合夹爪并抬升，最后检查 g.holding……（代码前先行复述一遍完整逻辑）</span>\n\nbox = robo.back_project(robo.locate("red block"))[0]\nbowl = robo.back_project(robo.locate("target bowl"))[0]\nrobo.move_to([box[0], box[1], box[2] + 0.08])\nrobo.move_to([box[0], box[1], box[2]])\ng = robo.set_gripper(0.0)',
+            mem: '<b>持久 Python 会话：</b><code>box</code>, <code>bowl</code>, <code>g</code> 已驻留内存，但前置独立 CoT 与代码逻辑大量重复。',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-cot">[独立 CoT · ~810 tokens] 上一轮返回 g.holding=True，说明已稳固抓起方块。已有 bowl 坐标变量，本轮应先抬升至安全高度 z=0.20，平移到 bowl 正上方，略微下降后张开夹爪释放……</span>\n\n<span class="rcr-kw">if</span> g.holding:\n    robo.move_to([box[0], box[1], 0.20])\n    robo.move_to([bowl[0], bowl[1], bowl[2] + 0.10])\n    robo.set_gripper(1.0)',
+            mem: '<b>持久 Python 会话：</b>复用 <code>bowl</code> 坐标完成放置块（3 条运动指令），云端 API 单轮延迟约 22.3 s。',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-cot">[独立 CoT · ~690 tokens] 现在需要拍摄最新桌面图像确认红色方块确实落入碗内且未弹跳到碗外，若视觉核验通过则调用 finish("success") 结束回合……</span>\n\nimg = robo.image("front")\nrobo.show(img)\nfinish("success")',
+            mem: '<b>持久 Python 会话：</b>0 条运动指令（纯视觉核验 + 终止），全回合约 5.1k tokens。',
+            cmds: 0
+          }
+        ],
+        rcr: [
+          {
+            code: '<span class="rcr-cm"># 定位红块与目标碗桌面 3D 坐标，一次完成上方接近、下探与闭合抓取</span>\nbox = robo.back_project(robo.locate("red block"))[0]\nbowl = robo.back_project(robo.locate("target bowl"))[0]\nrobo.move_to([box[0], box[1], box[2] + 0.08])\nrobo.move_to([box[0], box[1], box[2]])\ng = robo.set_gripper(0.0)\nprint("holding:", g.holding, "bowl:", bowl.round(3))',
+            mem: '<b>持久 Python 会话：</b><code>box=[0.42,-0.11,0.075]</code>, <code>bowl=[0.38,0.19,0.09]</code>, <code>g.holding=True</code>（单轮 ~154 tok · 0.91 s）',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-cm"># g.holding 已确认夹紧；直接复用持久变量 bowl 平移至碗上方释放并抬手避让</span>\nrobo.move_to([box[0], box[1], 0.20])\nrobo.move_to([bowl[0], bowl[1], bowl[2] + 0.09])\nrobo.set_gripper(1.0)\nrobo.move_to([bowl[0], bowl[1], 0.22])\nrobo.show(robo.image("front"))',
+            mem: '<b>持久 Python 会话：</b>复用第一轮 <code>bowl</code> 坐标，单轮串接 4 条运动指令并拉取新图像供下轮核验。',
+            cmds: 4
+          },
+          {
+            code: '<span class="rcr-cm"># 前视画面确认红块完全落入碗心且机械臂已撤离遮挡区，提交成功终止</span>\nfinish("success")',
+            mem: '<b>持久 Python 会话：</b>视觉核验无误后显式终止；全回合仅消耗 ~1.7k tokens（较 PEAR 节省 29.2×）。',
+            cmds: 0
+          }
+        ],
+        norcr: [
+          {
+            code: 'box = robo.back_project(robo.locate("red block"))[0]\nbowl = robo.back_project(robo.locate("target bowl"))[0]\nrobo.move_to([box[0], box[1], box[2] + 0.08])\nrobo.move_to([box[0], box[1], box[2]])\ng = robo.set_gripper(0.0)\nprint(g.holding)',
+            mem: '<b>持久 Python 会话：</b>域内熟悉夹爪一次抓取成功（<code>g.holding=True</code>），无注释在域内与带 RCR 几乎持平（76.5% vs 75.5%）。',
+            cmds: 3
+          },
+          {
+            code: 'robo.move_to([box[0], box[1], 0.20])\nrobo.move_to([bowl[0], bowl[1], bowl[2] + 0.09])\nrobo.set_gripper(1.0)\nrobo.move_to([bowl[0], bowl[1], 0.22])\nrobo.show(robo.image("front"))',
+            mem: '<b>持久 Python 会话：</b>域内标准轨迹无需失败恢复，纯代码按模板顺利推进。',
+            cmds: 4
+          },
+          {
+            code: 'finish("success")',
+            mem: '<b>持久 Python 会话：</b>域内正常完赛；请切换上方至「未见夹爪滑脱恢复」查看纯代码在 OOD 下的失效模式。',
+            cmds: 0
+          }
+        ]
+      }
+    },
+    ood: {
+      benchLabel: 'RoboLab-120（零样本未见 Robotiq 2F-85 夹爪与倾斜肩部视角）',
+      epTok: { eef: 142.0, cot_code: 11.5, rcr: 7.2, norcr: 5.4 },
+      turnTok: { eef: 2950, cot_code: 980, rcr: 175, norcr: 102 },
+      turnLat: { eef: 12.9, cot_code: 22.3, rcr: 0.91, norcr: 0.68 },
+      succ: { eef: '33.3%', cot_code: '未评测', rcr: '52.5% (SFT) → 61.2% (RL)', norcr: '40.4% (SFT，死循环 35.8%)' },
+      steps: {
+        eef: [
+          {
+            code: '<span class="rcr-cot">[CoT · ~2,950 tokens] 肩部倾斜相机视角未见过，先推理立方体相对于基座的偏移并移动至预抓取位……（长散文推理）</span>\n\naction = {"eef_pose": [0.51, 0.04, 0.14, 3.14, 0.0, 0.0], "gripper": 1.0}',
+            mem: '<b>OOD 状态：</b>每微调一次姿态均耗费近三千 Token，全回合平均高达 142k tokens（成功率仅 33.3%）。',
+            cmds: 1
+          },
+          {
+            code: '<span class="rcr-cot">[CoT · ~2,950 tokens] 下探尝试闭合夹爪，但新夹爪指尖长度不同导致边缘擦碰滑脱，重新用自然语言估算偏移……</span>\n\naction = {"eef_pose": [0.51, 0.04, 0.05, 3.14, 0.0, 0.0], "gripper": 0.0}',
+            mem: '<b>OOD 状态：</b>单步修正周期过长，多轮重试极易逼近上下文与步数上限。',
+            cmds: 1
+          },
+          {
+            code: '<span class="rcr-cot">[CoT · ~2,950 tokens] 发现夹爪闭合为空，再次尝试抬起并微调 y 坐标重新对准……</span>\n\naction = {"eef_pose": [0.51, 0.06, 0.11, 3.14, 0.0, 0.0], "gripper": 1.0}',
+            mem: '<b>OOD 状态：</b>3 轮累计近 9k tokens 仍停留在初次重抓阶段。',
+            cmds: 1
+          }
+        ],
+        cot_code: [
+          {
+            code: '<span class="rcr-cot">[独立 CoT · ~820 tokens] 未见过的 Robotiq 2F-85 夹爪闭合行程不同，先用 segment+back_project 获取方块点云质心并尝试抓取……</span>\n\npts = robo.back_project(robo.segment("blue cube"))\nc = pts.mean(axis=0)\nrobo.move_to([c[0], c[1], c[2] + 0.08])\nrobo.move_to([c[0], c[1], c[2] - 0.01])\ng = robo.set_gripper(0.0)',
+            mem: '<b>OOD 状态：</b>首次抓取因倾斜视角点云偏置返回 <code>g.holding=False</code>。',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-cot">[独立 CoT · ~860 tokens] 上轮 g.holding=False，立方体被指尖推向右侧，需要重新分割定位最新质心并下压 2cm 补偿新夹爪指尖偏置……</span>\n\nrobo.set_gripper(1.0)\npts2 = robo.back_project(robo.segment("blue cube"))\nc2 = pts2.mean(axis=0)\nrobo.move_to([c2[0], c2[1], c2[2] - 0.025])\ng = robo.set_gripper(0.0)',
+            mem: '<b>OOD 状态：</b>能恢复抓取，但每轮近千 Token 独立 CoT 拖慢本地闭环响应。',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-cot">[独立 CoT · ~740 tokens] 已确认 g.holding=True，现将立方体移至收纳盒上方释放并核验图像……</span>\n\nbin_p = robo.back_project(robo.locate("bin"))[0]\nrobo.move_to([bin_p[0], bin_p[1], 0.22])\nrobo.set_gripper(1.0)\nfinish("success")',
+            mem: '<b>OOD 状态：</b>独立思维链虽能辅助纠错，但与代码高度冗余且推理延迟高。',
+            cmds: 2
+          }
+        ],
+        rcr: [
+          {
+            code: '<span class="rcr-cm"># 用分割点云中位数定位蓝块，针对陌生 Robotiq 夹爪尝试常规深度抓取</span>\npts = robo.back_project(robo.segment("blue cube"))\nc = np.median(pts, axis=0)\nrobo.move_to([c[0], c[1], c[2] + 0.08])\nrobo.move_to([c[0], c[1], c[2] - 0.01])\ng = robo.set_gripper(0.0)\nprint("holding:", g.holding)',
+            mem: '<b>OOD 第 1 轮输出：</b><code>holding: False</code>（新夹爪指尖擦碰顶面导致滑脱）。',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-cm"># 上轮 holding=False：新夹爪指尖偏高且方块微移；先张开重测点云，下压 2.5cm 并绕 z 轴对齐短边</span>\nrobo.set_gripper(1.0)\nrobo.move_to([c[0], c[1], c[2] + 0.10])\npts = robo.back_project(robo.segment("blue cube"))\nc = np.median(pts, axis=0)\nrobo.move_to([c[0], c[1], c[2] - 0.025])\ng = robo.set_gripper(0.0)\nprint("retry holding:", g.holding)',
+            mem: '<b>OOD 第 2 轮输出：</b><code>retry holding: True</code>！行级 RCR 显式锚定失败原因，阻断同代码复读（死循环率仅 3.3%）。',
+            cmds: 4
+          },
+          {
+            code: '<span class="rcr-cm"># 重抓成功；单单元内完成移至盒上方、下降、松爪与撤手（4 步合 1），随后拍图核验</span>\nbin_p = robo.back_project(robo.locate("bin"))[0]\nrobo.move_to([bin_p[0], bin_p[1], 0.22])\nrobo.move_to([bin_p[0], bin_p[1], 0.12])\nrobo.set_gripper(1.0)\nrobo.move_to([bin_p[0], bin_p[1], 0.24])\nfinish("success")',
+            mem: '<b>OOD 终局：</b>SFT 成功率从无 RCR 的 40.4% 跃升至 52.5%（+12.1 pt），叠加 RL 后达 61.2%。',
+            cmds: 4
+          }
+        ],
+        norcr: [
+          {
+            code: 'pts = robo.back_project(robo.segment("blue cube"))\nc = np.median(pts, axis=0)\nrobo.move_to([c[0], c[1], c[2] + 0.08])\nrobo.move_to([c[0], c[1], c[2] - 0.01])\ng = robo.set_gripper(0.0)\nprint(g.holding)',
+            mem: '<b>OOD 第 1 轮输出：</b><code>False</code>（首次抓取落空，但上下文中无任何失败归因注释）。',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-warn">pts = robo.back_project(robo.segment("blue cube"))\nc = np.median(pts, axis=0)\nrobo.move_to([c[0], c[1], c[2] + 0.08])\nrobo.move_to([c[0], c[1], c[2] - 0.01])\ng = robo.set_gripper(0.0)\nprint(g.holding)</span>',
+            mem: '<b>OOD 第 2 轮（陷入复读死循环）：</b>未先张开夹爪也未补偿下压深度，原样重复同一失效代码块！',
+            cmds: 3
+          },
+          {
+            code: '<span class="rcr-warn">pts = robo.back_project(robo.segment("blue cube"))\nc = np.median(pts, axis=0)\nrobo.move_to([c[0], c[1], c[2] + 0.08])\nrobo.move_to([c[0], c[1], c[2] - 0.01])\ng = robo.set_gripper(0.0)\n# ... 连续复读直至步数耗尽，或在未完成时盲目调用 finish("success")</span>',
+            mem: '<b>OOD 失效统计（Table 4）：</b>RoboLab-120 上 35.8% 回合陷入此类完全相同单元死循环，<code>finish("success")</code> 准确率仅 54.6%（带 RCR 为 69.9%）。',
+            cmds: 3
+          }
+        ]
+      }
+    }
+  };
+
+  const VP_META = {
+    eef: { name: 'EEF-as-Action (PEAR)', col: '--c3', loopRL: 'N/A (约 2/3 超 256k 上限)' },
+    cot_code: { name: 'Code + 独立 CoT', col: '--c2', loopRL: '低（依赖云端大模型长推理）' },
+    rcr: { name: 'PyRUA-Coder (Code + RCR)', col: '--c1', loopRL: '3.3% (RoboLab) / 0.4% (RoboTwin)' },
+    norcr: { name: '纯代码 SFT (w/o RCR)', col: '--bad', loopRL: '35.8% (RoboLab) / 12.7% (RoboTwin)' }
+  };
+
+  let vpMode = 'rcr', vpScene = 'normal', vpStep = 2;
+  const vpCodeEl = document.getElementById('vp-code');
+  const vpMemEl = document.getElementById('vp-mem');
+  const vpSvgEl = document.getElementById('vp-svg');
+  const vpReadEl = document.getElementById('vp-read');
+  const vpBadgeEl = document.getElementById('vp-badge');
+  const vpStepIn = document.getElementById('vp-step');
+  const vpStepOut = document.getElementById('vp-step-o');
+
+  function renderVP() {
+    const sc = VP_SCENES[vpScene];
+    const stepObj = sc.steps[vpMode][vpStep - 1];
+    vpStepOut.textContent = '第 ' + vpStep + ' 轮';
+    vpCodeEl.innerHTML = stepObj.code;
+    vpMemEl.innerHTML = stepObj.mem;
+    vpBadgeEl.textContent = sc.benchLabel.split('（')[0] + ' · 单轮 ~' + sc.turnTok[vpMode] + ' tok · ' + sc.turnLat[vpMode] + ' s';
+
+    const modes = ['eef', 'cot_code', 'rcr', 'norcr'];
+    const labels = ['PEAR (EEF)', 'Code + CoT', 'Code + RCR', '纯代码 w/o RCR'];
+    const maxTok = 3100;
+    const maxLat = 24.0;
+    const x0 = 104, wMax = 212;
+
+    let svg = '';
+    svg += '<text x="10" y="17" class="t" style="font-size:12px">单轮生成 Token 数（越短越省）</text>';
+    modes.forEach((m, i) => {
+      const y = 28 + i * 22;
+      const val = sc.turnTok[m];
+      const bw = Math.max(2.5, (val / maxTok) * wMax);
+      const active = m === vpMode;
+      const fill = 'var(' + VP_META[m].col + ')';
+      svg += `<text x="${x0 - 6}" y="${y + 10}" text-anchor="end" style="font-size:11px;fill:${active ? 'var(--ink)' : 'var(--muted)'};font-weight:${active ? 600 : 400}">${labels[i]}</text>`;
+      svg += `<rect x="${x0}" y="${y}" width="${bw.toFixed(1)}" height="13" rx="2" fill="${fill}" opacity="${active ? '1' : '0.42'}"/>`;
+      svg += `<text x="${(x0 + bw + 5).toFixed(1)}" y="${y + 10}" class="m" style="font-size:10.5px;fill:${active ? 'var(--ink)' : 'var(--muted)'};font-weight:${active ? 600 : 400}">${val} tok</text>`;
+    });
+
+    svg += '<line x1="10" y1="123" x2="370" y2="123" stroke="var(--line)" stroke-width="1"/>';
+    svg += '<text x="10" y="141" class="t" style="font-size:12px">单轮推理延迟（秒，LIBERO 实测基准）</text>';
+    const latModes = [
+      { k: 'cot_code', lbl: 'GPT-6 Astra API', v: 22.3, c: '--c2' },
+      { k: 'eef', lbl: 'PEAR (RTX 5090)', v: 12.9, c: '--c3' },
+      { k: 'rcr', lbl: 'Ours (RTX 4090)', v: 0.91, c: '--c1' }
+    ];
+    latModes.forEach((item, i) => {
+      const y = 151 + i * 22;
+      const bw = Math.max(3, (item.v / maxLat) * wMax);
+      const active = vpMode === item.k || (vpMode === 'norcr' && item.k === 'rcr');
+      svg += `<text x="${x0 - 6}" y="${y + 10}" text-anchor="end" style="font-size:11px;fill:${active ? 'var(--ink)' : 'var(--muted)'};font-weight:${active ? 600 : 400}">${item.lbl}</text>`;
+      svg += `<rect x="${x0}" y="${y}" width="${bw.toFixed(1)}" height="13" rx="2" fill="var(${item.c})" opacity="${active ? '1' : '0.45'}"/>`;
+      svg += `<text x="${(x0 + bw + 5).toFixed(1)}" y="${y + 10}" class="m" style="font-size:10.5px;fill:${active ? 'var(--ink)' : 'var(--muted)'};font-weight:${active ? 600 : 400}">${item.v} s</text>`;
+    });
+
+    // OOD loop rate mini bar at bottom
+    svg += '<line x1="10" y1="219" x2="370" y2="219" stroke="var(--line)" stroke-width="1" stroke-dasharray="3,2"/>';
+    const loopW_no = (35.8 / 45) * 120;
+    const loopW_rcr = Math.max(2.5, (3.3 / 45) * 120);
+    svg += '<text x="10" y="238" style="font-size:10.8px;fill:var(--ink-2)">RoboLab 零样本死循环率：</text>';
+    svg += `<rect x="148" y="228" width="${loopW_no.toFixed(1)}" height="12" rx="2" fill="var(--bad)" opacity="${vpMode === 'norcr' ? '1' : '0.55'}"/>`;
+    svg += `<text x="${(152 + loopW_no).toFixed(1)}" y="238" class="m" style="font-size:10px;fill:var(--bad)">w/o RCR 35.8%</text>`;
+    svg += `<rect x="330" y="228" width="${loopW_rcr.toFixed(1)}" height="12" rx="1.5" fill="var(--c1)"/>`;
+    svg += '<text x="342" y="238" class="m" style="font-size:10px;fill:var(--c1);font-weight:600">3.3%</text>';
+
+    vpSvgEl.innerHTML = svg;
+
+    vpReadEl.innerHTML =
+      `<span>范式：<b>${esc(VP_META[vpMode].name)}</b></span>` +
+      `<span>本轮运动指令：<b>${stepObj.cmds} 条</b></span>` +
+      `<span>全回合均值：<b>${sc.epTok[vpMode]}k tok</b></span>` +
+      `<span>该基准成功率：<b>${esc(sc.succ[vpMode])}</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('vp-mode'), (v) => { vpMode = v; renderVP(); });
+  V4U.seg(document.getElementById('vp-scene'), (v) => { vpScene = v; renderVP(); });
+  vpStepIn.addEventListener('input', () => { vpStep = Number(vpStepIn.value); renderVP(); });
+  V4U.onTheme(renderVP);
+
+  // ==================== Interactive 2: Generalization Ladder & Perception Ablation ====================
+  const VL_BENCH = {
+    'libero-pro': {
+      title: 'LIBERO-PRO（域内反事实扰动 · 800 回合）',
+      isOOD: false,
+      percKey: 'libero-pro',
+      base: 3.6, baseNote: 'Base (直出代码)',
+      sft_no: 65.1,
+      sft_rcr: 66.1,
+      rl: 80.6,
+      pear: 62.4,
+      extraLabel: 'GPT-6 Astra (EEF max)', extraVal: 73.1,
+      loopNo: null, loopRcr: null
+    },
+    'robodojo': {
+      title: 'RoboDojo（域内双臂 54 任务 · 270 回合）',
+      isOOD: false,
+      percKey: 'robodojo',
+      base: 2.6, baseNote: 'Base (直出代码)',
+      sft_no: 18.9,
+      sft_rcr: 19.6,
+      rl: 34.1,
+      pear: 2.6,
+      extraLabel: 'GPT-6 Astra (公开榜单*)', extraVal: 22.5,
+      loopNo: null, loopRcr: null
+    },
+    'robolab': {
+      title: 'RoboLab-120（零样本未见 Robotiq 夹爪与视角 · 240 回合）',
+      isOOD: true,
+      percKey: 'libero-pro',
+      base: 20.0, baseNote: 'Base (零样本)',
+      sft_no: 40.4,
+      sft_rcr: 52.5,
+      rl: 61.2,
+      pear: 33.3,
+      extraLabel: null, extraVal: null,
+      loopNo: 35.8, loopRcr: 3.3
+    },
+    'robotwin': {
+      title: 'RoboTwin 2.0（零样本未见 Aloha 本体与 SAPIEN 3 引擎 · 245 回合）',
+      isOOD: true,
+      percKey: 'robodojo',
+      base: 23.3, baseNote: 'Base (零样本)',
+      sft_no: 42.0,
+      sft_rcr: 48.6,
+      rl: 57.1,
+      pear: 12.2,
+      extraLabel: 'Dream-1 (最强 WAM)', extraVal: 15.0,
+      loopNo: 12.7, loopRcr: 0.4
+    },
+    'libero': {
+      title: 'LIBERO（域内单臂 40 任务 · 200 回合）',
+      isOOD: false,
+      percKey: 'libero-pro',
+      base: 3.0, baseNote: 'Base (直出代码)',
+      sft_no: 76.5,
+      sft_rcr: 75.5,
+      rl: 88.5,
+      pear: 75.5,
+      extraLabel: 'GPT-6 Astra (EEF max)', extraVal: 77.5,
+      loopNo: null, loopRcr: null
+    }
+  };
+
+  // Exact Table 2 numbers: [Full, -SAM3, -Depth, -Calib], delta
+  const VL_PERC = {
+    'libero-pro': {
+      name: 'LIBERO-PRO（单臂反事实）',
+      models: {
+        qwen:  { lbl: 'Qwen3.8-27B (xhigh)', col: '--c1', pts: [28.8, 22.5, 12.5, 0.0], d: '-28.8' },
+        gpt6:  { lbl: 'GPT-6 Astra (high)',   col: '--c2', pts: [69.3, 66.0, 67.1, 36.9], d: '-32.4' },
+        gpt61: { lbl: 'GPT-6.1 Sol (high)',   col: '--c4', pts: [70.0, 69.9, 65.4, 22.4], d: '-47.6' },
+        gpt62: { lbl: 'GPT-6.2 Astra (high)', col: '--c3', pts: [81.8, 85.8, 81.4, 77.6], d: '-4.2' }
+      }
+    },
+    'robodojo': {
+      name: 'RoboDojo（双臂 54 任务）',
+      models: {
+        qwen:  { lbl: 'Qwen3.8-27B (xhigh)', col: '--c1', pts: [8.5, 6.3, 2.2, 0.4],   d: '-8.1' },
+        gpt6:  { lbl: 'GPT-6 Astra (high)',   col: '--c2', pts: [46.7, 44.1, 38.9, 22.6], d: '-24.1' },
+        gpt61: { lbl: 'GPT-6.1 Sol (high)',   col: '--c4', pts: [44.1, 37.0, 38.1, 22.6], d: '-21.5' },
+        gpt62: { lbl: 'GPT-6.2 Astra (high)', col: '--c3', pts: [60.7, 57.8, 52.6, 44.8], d: '-15.9' }
+      }
+    }
+  };
+
+  let vlBench = 'robolab', vlModel = 'qwen';
+  const vlSubEl = document.getElementById('vl-sub');
+  const vlLeftEl = document.getElementById('vl-svg-left');
+  const vlRightEl = document.getElementById('vl-svg-right');
+  const vlReadEl = document.getElementById('vl-read');
+
+  function renderVL() {
+    const b = VL_BENCH[vlBench];
+    vlSubEl.textContent = '当前基准：' + b.title;
+
+    // ---- Left SVG: Post-Training & RCR Generalization Ladder ----
+    const yTop = 44, yBot = 212, hPlot = yBot - yTop; // 168 px for 0..100%
+    const yOf = (pct) => yBot - (pct / 100) * hPlot;
+    const bars = [
+      { lbl: 'Base', sub: '无扩展思考', v: b.base, col: '--muted', op: '0.45' },
+      { lbl: 'SFT', sub: 'w/o RCR', v: b.sft_no, col: '--c3', op: '0.78' },
+      { lbl: 'SFT', sub: '+ RCR', v: b.sft_rcr, col: '--c2', op: '0.92' },
+      { lbl: '+ RL', sub: 'Ours 1.0', v: b.rl, col: '--c1', op: '1' }
+    ];
+
+    let sL = '';
+    sL += `<text x="12" y="18" class="t" style="font-size:12.2px">（a）后训练与 RCR 泛化阶梯（%）</text>`;
+    [0, 25, 50, 75, 100].forEach((g) => {
+      const yg = yOf(g).toFixed(1);
+      sL += `<line x1="36" y1="${yg}" x2="362" y2="${yg}" stroke="${g === 0 ? 'var(--line-2)' : 'var(--line)'}" stroke-width="1" ${g === 0 ? '' : 'stroke-dasharray="2,2"'}/>`;
+      sL += `<text x="30" y="${Number(yg) + 3.5}" class="m" text-anchor="end" style="font-size:10px;fill:var(--muted)">${g}</text>`;
+    });
+
+    // PEAR dashed horizontal reference
+    const yPear = yOf(b.pear).toFixed(1);
+    sL += `<line x1="36" y1="${yPear}" x2="362" y2="${yPear}" stroke="var(--c4)" stroke-width="1.4" stroke-dasharray="4,3"/>`;
+    sL += `<text x="360" y="${Math.max(36, Number(yPear) - 4)}" class="m" text-anchor="end" style="font-size:9.8px;fill:var(--c4)">PEAR ${b.pear.toFixed(1)}%</text>`;
+
+    if (b.extraVal !== null) {
+      const yEx = yOf(b.extraVal).toFixed(1);
+      sL += `<line x1="36" y1="${yEx}" x2="362" y2="${yEx}" stroke="var(--c5)" stroke-width="1.2" stroke-dasharray="2,2"/>`;
+      const lblY = Math.abs(Number(yEx) - Number(yPear)) < 13 ? Number(yEx) + 11 : Number(yEx) - 4;
+      sL += `<text x="40" y="${lblY}" class="m" style="font-size:9.5px;fill:var(--c5)">${esc(b.extraLabel)}: ${b.extraVal.toFixed(1)}%</text>`;
+    }
+
+    bars.forEach((br, i) => {
+      const cx = 78 + i * 76;
+      const bw = 44;
+      const y = yOf(br.v);
+      const bh = Math.max(2, yBot - y);
+      sL += `<rect x="${cx - bw / 2}" y="${y.toFixed(1)}" width="${bw}" height="${bh.toFixed(1)}" rx="2.5" fill="var(${br.col})" opacity="${br.op}"/>`;
+      sL += `<text x="${cx}" y="${(y - 5).toFixed(1)}" class="m" text-anchor="middle" style="font-size:10.8px;fill:${i === 3 ? 'var(--c1)' : 'var(--ink)'};font-weight:${i >= 2 ? 600 : 400}">${br.v.toFixed(1)}</text>`;
+      sL += `<text x="${cx}" y="228" text-anchor="middle" style="font-size:11px;fill:var(--ink);font-weight:${i === 3 ? 600 : 400}">${br.lbl}</text>`;
+      sL += `<text x="${cx}" y="241" text-anchor="middle" style="font-size:9.8px;fill:var(--muted)">${br.sub}</text>`;
+    });
+
+    const rcrDiff = (b.sft_rcr - b.sft_no);
+    const rcrSign = rcrDiff >= 0 ? '+' : '';
+    if (b.isOOD) {
+      sL += `<text x="12" y="261" style="font-size:10.5px;fill:var(--c1);font-weight:500">RCR 零样本净增 ${rcrSign}${rcrDiff.toFixed(1)} pt · 死循环率 ${b.loopNo}% → ${b.loopRcr}%</text>`;
+    } else {
+      sL += `<text x="12" y="261" style="font-size:10.5px;fill:var(--muted)">域内 RCR 差值 ${rcrSign}${rcrDiff.toFixed(1)} pt；Multi-Sim RL 再提升 +${(b.rl - b.sft_rcr).toFixed(1)} pt</text>`;
+    }
+    vlLeftEl.innerHTML = sL;
+
+    // ---- Right SVG: Perception Stack Ablation (Table 2) ----
+    const pk = b.percKey;
+    const pSuite = VL_PERC[pk];
+    const stages = ['Full', '−SAM3', '−Depth', '−Calib'];
+    const xs = [58, 146, 234, 322];
+    let sR = '';
+    const noteTag = (vlBench === 'libero-pro' || vlBench === 'robodojo')
+      ? `（b）感知栈剥离曲线 · ${pSuite.name}`
+      : `（b）感知栈对照（Table 2 · ${pk === 'libero-pro' ? '单臂 LP' : '双臂 RD'}）`;
+    sR += `<text x="12" y="18" class="t" style="font-size:12px">${esc(noteTag)}</text>`;
+
+    [0, 25, 50, 75, 100].forEach((g) => {
+      const yg = yOf(g).toFixed(1);
+      sR += `<line x1="36" y1="${yg}" x2="352" y2="${yg}" stroke="${g === 0 ? 'var(--line-2)' : 'var(--line)'}" stroke-width="1" ${g === 0 ? '' : 'stroke-dasharray="2,2"'}/>`;
+      sR += `<text x="30" y="${Number(yg) + 3.5}" class="m" text-anchor="end" style="font-size:10px;fill:var(--muted)">${g}</text>`;
+    });
+
+    stages.forEach((st, idx) => {
+      sR += `<line x1="${xs[idx]}" y1="${yTop}" x2="${xs[idx]}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`;
+      sR += `<text x="${xs[idx]}" y="228" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--ink)">${st}</text>`;
+    });
+    sR += `<text x="${xs[0]}" y="241" text-anchor="middle" style="font-size:9.3px;fill:var(--muted)">完整栈</text>`;
+    sR += `<text x="${xs[1]}" y="241" text-anchor="middle" style="font-size:9.3px;fill:var(--muted)">无分割</text>`;
+    sR += `<text x="${xs[2]}" y="241" text-anchor="middle" style="font-size:9.3px;fill:var(--muted)">无深度</text>`;
+    sR += `<text x="${xs[3]}" y="241" text-anchor="middle" style="font-size:9.3px;fill:var(--muted)">仅 RGB</text>`;
+
+    const order = ['gpt62', 'gpt6', 'gpt61', 'qwen'].sort((a, c) => (a === vlModel ? 1 : c === vlModel ? -1 : 0));
+    order.forEach((mk) => {
+      const m = pSuite.models[mk];
+      const active = mk === vlModel;
+      const ptsAttr = m.pts.map((v, i) => `${xs[i]},${yOf(v).toFixed(1)}`).join(' ');
+      sR += `<polyline fill="none" stroke="var(${m.col})" stroke-width="${active ? 2.6 : 1.4}" opacity="${active ? 1 : 0.35}" points="${ptsAttr}"/>`;
+      m.pts.forEach((v, i) => {
+        const py = yOf(v);
+        sR += `<circle cx="${xs[i]}" cy="${py.toFixed(1)}" r="${active ? 4 : 2.5}" fill="var(${m.col})" opacity="${active ? 1 : 0.4}"/>`;
+        if (active) {
+          const dy = v < 12 ? -7 : (i === 1 && mk === 'gpt62' ? -7 : -8);
+          sR += `<text x="${xs[i]}" y="${(py + dy).toFixed(1)}" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(${m.col});font-weight:600">${v.toFixed(1)}</text>`;
+        }
+      });
+    });
+
+    const actM = pSuite.models[vlModel];
+    sR += `<text x="12" y="261" style="font-size:10.5px;fill:var(${actM.col});font-weight:500">${esc(actM.lbl)}：Full ${actM.pts[0]}% → 仅 RGB ${actM.pts[3]}%（Δ = ${actM.d} pt）</text>`;
+    vlRightEl.innerHTML = sR;
+
+    const totalGain = (b.rl - b.base).toFixed(1);
+    vlReadEl.innerHTML =
+      `<span>Base → RL 总增益：<b>+${totalGain} pt</b>（${b.base}% → ${b.rl}%）</span>` +
+      `<span>RCR 贡献：<b>${rcrSign}${rcrDiff.toFixed(1)} pt</b></span>` +
+      `<span>相对 PEAR：<b>+${(b.rl - b.pear).toFixed(1)} pt</b></span>` +
+      `<span>感知消融（${esc(actM.lbl.split(' ')[0])}）：<b>Δ ${actM.d} pt</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('vl-bench'), (v) => { vlBench = v; renderVL(); });
+  V4U.seg(document.getElementById('vl-pmodel'), (v) => { vlModel = v; renderVL(); });
+  V4U.onTheme(renderVL);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="nx" href="../neso/"><span>较早</span>Neso</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

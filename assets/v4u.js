@@ -1,5 +1,4 @@
-/* Vis4Und shared runtime: theme toggle, KaTeX rendering, TOC, small helpers for visualizations.
-   Loaded synchronously in <head>; KaTeX itself is deferred. Page scripts run inside V4U.ready(fn). */
+/* Vis4Und shared runtime: theme toggle, KaTeX rendering, Engram-style dotted TOC, and viz helpers. */
 (function () {
   const V = (window.V4U = {});
   const root = document.documentElement;
@@ -7,7 +6,7 @@
   const readyCbs = [];
   let isReady = false;
 
-  // ---- theme: follow the system unless the reader picked one ----
+  // ---- theme: follow system unless user explicitly chose ----
   try {
     const saved = localStorage.getItem('v4u-theme');
     if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
@@ -18,17 +17,13 @@
   const fireTheme = () => themeCbs.forEach((fn) => { try { fn(V.isDark()); } catch (e) { console.error(e); } });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', fireTheme);
 
-  /** Read a CSS colour token, e.g. V4U.css('--c1'). Use it for canvas drawing so both themes work. */
   V.css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
 
-  /** Render a TeX string into an element. */
   V.tex = (el, src, display) => {
     if (!window.katex) { el.textContent = src; return; }
     window.katex.render(src, el, { displayMode: !!display, throwOnError: false, strict: 'ignore' });
   };
 
-  /** Size a canvas for the device pixel ratio. cssHeight in px; width follows the element.
-      Calls draw(ctx, w, h) now and again on resize / theme change. Returns a redraw function. */
   V.canvas = (cv, cssHeight, draw) => {
     const ctx = cv.getContext('2d');
     const paint = () => {
@@ -49,8 +44,6 @@
     return paint;
   };
 
-  /** Pointer drag on an element: cb(x, y, phase, event) with coordinates in the element's own
-      coordinate system (SVG viewBox units for an <svg>, CSS px otherwise). phase: 'down' | 'move' | 'up'. */
   V.drag = (el, cb) => {
     const pt = (e) => {
       if (el instanceof SVGSVGElement) {
@@ -70,7 +63,6 @@
     el.addEventListener('pointercancel', end);
   };
 
-  /** Segmented control: <div class="seg" id=..><button data-v="a">..</button>..</div>. cb(value) on change and once at start. */
   V.seg = (el, cb) => {
     const btns = [...el.querySelectorAll('button')];
     const set = (v) => {
@@ -83,8 +75,6 @@
     return set;
   };
 
-  /** Run fn(t_seconds, dt) every frame while the element is on screen; pauses when off screen.
-      Honors prefers-reduced-motion by calling fn once with t = 0. Returns {stop()}. */
   V.loop = (el, fn) => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { fn(0, 0); return { stop() {} }; }
     let raf = 0, last = 0, t = 0, vis = false, dead = false;
@@ -101,15 +91,6 @@
     return { stop() { dead = true; } };
   };
 
-  /** Minimal 3D view on a 2D canvas (world is right-handed, z up). Drag horizontally to orbit
-      (vertical drag tilts with a mouse; on touch, vertical swipes keep scrolling the page).
-      opts: {height, yaw, pitch (rad), dist, target:[x,y,z], fov (deg), drag (default true)}
-      draw(ctx, P, w, h) gets a projector P:
-        P.project([x,y,z]) -> {x, y, d (depth), s (px per world unit at that depth)} or null if behind the camera
-        P.line(a, b, color, width), P.point(p, radiusPx, color), P.poly([p..], fill, stroke)
-        P.text(p, str, color, font), P.frame(origin, R, len, width)  // R: 3x3 rows, columns are the x/y/z axes
-        P.depth(p) for painter's sorting (larger = farther)
-      Returns {redraw, view} where view holds yaw/pitch/dist/target and can be changed before redraw(). */
   V.orbit3d = (cv, opts, draw) => {
     const view = Object.assign({ height: 360, yaw: -0.9, pitch: 0.45, dist: 3, target: [0, 0, 0], fov: 40, drag: true }, opts);
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -193,45 +174,88 @@
   }
 
   function buildToc() {
+    // 1. Legacy fundamentals TOC (#toc)
     const toc = document.getElementById('toc');
-    const heads = [...document.querySelectorAll('main > section[id] > h2')];
-    if (!toc || !heads.length) return;
-    const ol = document.createElement('ol');
-    const links = heads.map((h) => {
-      const a = document.createElement('a');
-      a.href = '#' + h.parentElement.id;
-      a.textContent = h.dataset.toc || h.textContent.replace(/^\s*\d+\s*/, '');
-      const li = document.createElement('li'); li.appendChild(a); ol.appendChild(li);
-      return a;
-    });
-    const p = document.createElement('p'); p.textContent = '本页目录';
-    toc.append(p, ol);
-    const io = new IntersectionObserver((es) => {
-      es.forEach((e) => {
-        if (!e.isIntersecting) return;
-        const i = heads.indexOf(e.target.querySelector('h2'));
-        links.forEach((a, j) => a.classList.toggle('on', i === j));
-      });
-    }, { rootMargin: '-20% 0px -70% 0px' });
-    heads.forEach((h) => io.observe(h.parentElement));
+    if (toc) {
+      const heads = [...document.querySelectorAll('main > section[id] > h2')];
+      if (heads.length) {
+        const ol = document.createElement('ol');
+        const links = heads.map((h) => {
+          const a = document.createElement('a');
+          a.href = '#' + h.parentElement.id;
+          a.textContent = h.dataset.toc || h.textContent.replace(/^\s*\d+\s*/, '');
+          const li = document.createElement('li'); li.appendChild(a); ol.appendChild(li);
+          return a;
+        });
+        const p = document.createElement('p'); p.textContent = '目录';
+        toc.append(p, ol);
+        const io = new IntersectionObserver((es) => {
+          es.forEach((e) => {
+            if (!e.isIntersecting) return;
+            const i = heads.indexOf(e.target.querySelector('h2'));
+            links.forEach((a, j) => a.classList.toggle('on', i === j));
+          });
+        }, { rootMargin: '-18% 0px -70% 0px' });
+        heads.forEach((h) => io.observe(h.parentElement));
+      }
+    }
+
+    // 2. Engram-style dotted sidebar TOC (#blog-toc)
+    const blogToc = document.getElementById('blog-toc');
+    if (blogToc) {
+      const heads = [...document.querySelectorAll('.blog-body h2[id]')];
+      if (heads.length) {
+        const ol = document.createElement('ol');
+        const items = heads.map((h) => {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = '#' + h.id;
+          a.textContent = h.dataset.toc || h.textContent.trim();
+          li.appendChild(a);
+          ol.appendChild(li);
+          return li;
+        });
+        if (items[0]) items[0].classList.add('is-active');
+        blogToc.appendChild(ol);
+        const io = new IntersectionObserver((es) => {
+          es.forEach((e) => {
+            if (!e.isIntersecting) return;
+            const idx = heads.indexOf(e.target);
+            if (idx >= 0) items.forEach((li, j) => li.classList.toggle('is-active', j === idx));
+          });
+        }, { rootMargin: '-12% 0px -72% 0px' });
+        heads.forEach((h) => io.observe(h));
+      }
+    }
   }
 
   function wireTheme() {
-    const b = document.querySelector('.v4u-theme');
-    if (!b) return;
-    const label = () => { b.textContent = V.isDark() ? '浅色' : '深色'; };
-    label();
-    b.addEventListener('click', () => {
+    const btns = [...document.querySelectorAll('.v4u-theme')];
+    if (!btns.length) return;
+    const sync = () => btns.forEach((b) => { b.textContent = V.isDark() ? '浅色' : '深色'; });
+    sync();
+    btns.forEach((b) => b.addEventListener('click', () => {
       const next = V.isDark() ? 'light' : 'dark';
       root.dataset.theme = next;
       try { localStorage.setItem('v4u-theme', next); } catch (e) {}
-      label(); fireTheme();
+      sync(); fireTheme();
+    }));
+    V.onTheme(sync);
+  }
+
+  function wireShortcut() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const inp = document.querySelector('[data-v4u-search]');
+        if (inp) { e.preventDefault(); inp.focus(); }
+      }
     });
-    V.onTheme(label);
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    renderMath(); buildToc(); wireTheme();
+    renderMath(); buildToc(); wireTheme(); wireShortcut();
     isReady = true;
     readyCbs.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
   });

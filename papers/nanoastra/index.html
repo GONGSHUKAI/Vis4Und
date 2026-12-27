@@ -1,0 +1,1212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>nanoAstra：以语义动作原语与能力保持微调训练机器人操作基座 VLM · Vis4Und</title>
+<meta name="description" content="nanoAstra (arXiv:2611.29338) 中文学术精读：将 5,310.5 小时真实与手持 UMI 轨迹重组为并发双臂语义动作步，结合能力保持微调（CP-SFT）、改进 Wasserstein 数字损失与流式 Prefill 执行，在零仿真数据下实现 RoboTwin 2.0 17.8% 零样本操控并将空转率降至 6.9%。">
+<style>
+.na-presets{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;border-top:1px solid var(--line);background:var(--surface);font:400 12px/1.3 var(--f-sans);color:var(--muted)}
+.na-chip{font:400 12px/1.2 var(--f-mono);color:var(--ink-2);background:var(--bg);border:1px solid var(--line-2);border-radius:4px;padding:4px 8px;cursor:pointer;transition:border-color .14s,color .14s,background .14s}
+.na-chip:hover{color:var(--accent);border-color:var(--accent)}
+.na-chip.is-on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft);font-weight:500}
+.na-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+@media (max-width:640px){.na-grid2{grid-template-columns:1fr}}
+.na-box{padding:13px 15px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:400 15px/1.65 var(--f-serif)}
+.na-box b{display:block;font:600 13px/1.4 var(--f-sans);color:var(--ink);margin-bottom:5px}
+.na-gl{margin:0;display:grid;grid-template-columns:minmax(140px,max-content) minmax(0,1fr);gap:8px 18px;font:400 14.5px/1.65 var(--f-serif)}
+.na-gl dt{font:500 13px/1.6 var(--f-mono);color:var(--ink)}
+.na-gl dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){.na-gl{grid-template-columns:1fr;gap:2px}.na-gl dd{margin-bottom:10px}}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2611.29338" target="_blank" rel="noopener">arXiv:2611.29338</a>
+      <span>·</span>
+      <span>清华大学 · 腾讯混元</span>
+    </p>
+    <h1>nanoAstra：以语义动作原语与能力保持微调训练机器人操作基座 VLM</h1>
+    <p class="blog-subtitle">不外挂连续动作头与外部视觉工具、不开启高延迟思维链，通过 5,310.5 小时异构真机与手持 UMI 轨迹的语义步重组、能力保持微调（CP-SFT）及流式 Prefill 执行，让 9B 通用多模态模型以原生文本闭环操控双臂机器人。</p>
+    <p class="blog-byline">A Glimpse of Training VLMs as Foundation Models for Robotic Manipulation · Meng-Hao Guo*, Yi Zhang*, Zhe-Han Mo*, Han-Zheng Wang*, Jia-Jun Wang*, Xin-Sheng Chen* 等 · <a href="https://nanoastra.github.io/" target="_blank" rel="noopener">nanoastra.github.io</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/teaser.jpg" alt="VLA、WAM 与 nanoAstra 监督范式对比">
+      <figcaption>图 1（原文 Figure 1）：VLA、WAM 与 nanoAstra 的行为建模对比。（A）VLA 与（B）WAM 依赖高频采样的稠密控制步序列（Control steps）作为监督目标，易混入采样频率与示教噪声；（C）nanoAstra 在行为决策点将轨迹重组为“局部进度描述（Progress）+ 可执行参数化语义动作步（Executable Actions）”，结合 CP-SFT 在零仿真训练下于随机化 RoboTwin 2.0 取得 17.8% 零样本成功率。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>行为决策点语义步替代稠密控制帧</strong>：五阶段数据管线将 <strong>5,310.5 小时（约 818K 局）</strong>异构真实机器人与手持 UMI 数据清洗、CAD 相机重标定并切分为 <strong>14.9M</strong> 个决策点样本。模型在零思维链（<code>w/o thinking</code>）下直接以原生文本输出一句局部进度 <code>progress</code> 与并发双臂原语列表（<code>move</code> / <code>rotate</code> / <code>gripper</code> / <code>wait</code>，平均每轮 3.5 条指令、约 30 个输出 tokens）。</li>
+          <li><strong>能力保持微调（CP-SFT）与改进 Wasserstein 数字损失</strong>：以机器人系统提示 $c_r$ 将动作监督软约束在结构化子空间 $\mathcal{Y}_r(c_r)$ 内，按 <strong>62.7% 机器人（2.29B tokens）+ 37.3% 通用 VQA（1.36B tokens）</strong>全参微调 <code>Qwen3.5-9B</code>，并引入十进制位权与显式正负号惩罚的 Wasserstein 数字 Token 损失（$\lambda=0.3$），弥补交叉熵对离散数字文本的几何距离盲区。</li>
+          <li><strong>零仿真数据下的跨基准零样本泛化</strong>：全程不使用任何仿真轨迹或基准微调，<code>nanoAstra-9B</code> 在随机化 RoboTwin 2.0（50 任务 $\times$ 10 局）取得 <strong>17.8%</strong> 零样本成功率，超越最强 VLA 基线 <code>LingBot-VLA-2.0</code>（10.8%）、开启思考的 <code>Qwen3.8-27B</code>（10.8%）、$\pi_{0.5}$（1.4%）与 <code>DreamZero</code>（0.2%）；在 RoboDojo Open（400 局）取得 <strong>4.75%</strong>（基座仅 0.25%）。</li>
+          <li><strong>单卡 H20 推理快于物理运动，流式 Prefill 消除停等</strong>：关闭思维链后单轮延迟在单张 H20 上降至 <strong>1.69 s</strong>，短于其生成的机械臂运动时长 <strong>2.66 s</strong>（推理运动比 $\text{I/M} = 0.64$）；通过将在途剩余步骤 Prefill 为下一轮回复前缀与新帧推理并行，把机器人等待空转率从 <strong>35.0% 降至 6.9%</strong>（单轮等待从 2.1 步降至 0.2 步）。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>前沿闭源多模态大模型（如 GPT-6 Astra）近期展现出无需任务专属微调即可直接控制机器人的零样本泛化潜力，但其未公开的训练配方留下了一个核心开放问题：<strong>如何利用可复现的公开数据管线与监督微调方案，把通用视觉语言模型（VLM）训练成具备跨任务、跨环境泛化能力的机器人操作基座模型？</strong></p>
+      <p>现有机器人操作基座模型主要沿两条路径构建，但在零样本迁移至陌生场景与技能组合时均遭遇瓶颈：</p>
+      <ul>
+        <li><strong>稠密控制步监督的结构性碎片化（VLA 与 WAM）</strong>：无论是将视觉语言特征映射到动作头的 VLA（如 RT-2、OpenVLA、$\pi_{0.5}$），还是联合预测未来视频帧与动作的世界动作模型 WAM（如 DreamZero、LingBot-VA），大都以高频均匀采样的<strong>稠密控制步块（Control-Step Action Chunks）</strong>作为监督信号，例如 <code>[(0.01, -0.03, ..., 1.00), (0.02, -0.04, ..., 1.00), ...]</code>。这类底层向量虽然物理定义明确，却抹平了具有语义边界的运动单元——同一物理抓取行为在不同控制频率、运动速度或遥操作局部抖动下会产生截然不同的数值序列，迫使模型拟合特定数据集的轨迹细节而非可复用的技能结构。</li>
+        <li><strong>通用 VLM 直接上机的“精度-延迟悖论”与数字几何盲区</strong>：若不外挂连续动作头而直接复用 VLM 的原生文本接口输出动作，未经具身训练的开源模型在关闭思维链（<code>w/o thinking</code>）时成功率极低（<code>Qwen3.5-9B</code> 在随机化 RoboTwin 2.0 仅 <strong>3.2%</strong>，<code>Qwen3.5-397B-A17B</code> 亦仅 <strong>4.0%</strong>）。开启显式长思维链（<code>w/ thinking</code>）虽能将 <code>Qwen3.5-9B</code> 提升至 <strong>8.2%</strong>，但单轮自回归解码耗时高达 <strong>60.7 s</strong>（仅产出 1.42 s 的物理运动，推理运动比 $\text{I/M} = 42.8$），在闭环实时控制中完全陷入停滞。此外，直接在海量狭窄具身文本上微调 VLM 极易触发灾难性遗忘，且标准交叉熵（Cross-Entropy）将文本坐标中的数字拆为独立类别 Token，丢失了物理空间中的欧氏距离与正负方向结构。</li>
+      </ul>
+      <p>nanoAstra 的切入点是同时改造<strong>监督表征粒度</strong>、<strong>微调目标函数</strong>与<strong>在线执行流水线</strong>：在数据侧把异构低层轨迹抽稀并重组织为带局部进度锚点的参数化双臂语义动作步，从而在彻底关闭思维链（0-CoT）的前提下保留高层规划指引；在训练侧通过语境软约束、37.3% 通用 VQA 混训与改进 Wasserstein 数字损失实现能力保持微调（CP-SFT）；在部署侧利用 0-CoT 带来的 $\text{I/M} < 1$ 吞吐优势，以流式 Prefill 隐藏推理延迟。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>五阶段异构具身数据管线与并发双臂语义步</h3>
+      <p>nanoAstra 汇总了四套异构真实世界操作数据源：两套真实机器人遥操作数据集 <strong>ABC-130K</strong> 与 <strong>AgiBot</strong>，以及两套手持夹爪数据集 <strong>HiFi-UMI</strong> 与 <strong>HY-UMI</strong>（全程不含任何仿真器合成轨迹）。为消除不同采集平台在帧率、坐标系、末端参考点与相机外参上的冲突，论文设计了五阶段处理管线（图 2）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/method.jpg" alt="nanoAstra 五阶段数据处理管线与行为决策点样本示例">
+        <figcaption>图 2（原文 Figure 2）：nanoAstra 数据管线总览。异构真机与手持 UMI 轨迹依次经过（1）局级与帧级过滤、（2）坐标系与相机对齐、（3）基于 Qwen3.5 的子任务切分与密集字幕标注、（4）行为决策点切片与并发双臂语义原语构建、（5）与通用 VQA 数据按 Token 比例混训。底部展示了在行为决策点 $t_k$ 处，多模态观测如何与局部进度 <code>progress</code> 及双臂原语序列 <code>steps</code> 配对。</figcaption>
+      </figure>
+
+      <ol>
+        <li><strong>局级与帧级双重清洗（Data Filtering）</strong>：在局级剔除帧率/时长异常、时间戳断裂、音画与状态失步、状态-动作物理矛盾、包含双臂接口无法表达的移动底盘位移，以及外参严重失准且无法重标定的轨迹；在帧级掩码掉动作前后与中间超过 <strong>0.5 s</strong> 的静止空闲段（Idle segments），并借助平滑滤波剔除动作离群点、急促抖动与信号尖峰（仅当异常帧占主导时才整局丢弃）。</li>
+        <li><strong>几何约定统一与主相机 CAD 重标定（Convention &amp; Camera Alignment）</strong>：真实机械臂采用基座坐标系（Robot-base frame），手持 UMI 采用固定场景坐标系（Fixed scene frame），轴向统一对齐为 <strong>$+x$ 向前、$+y$ 向左、$+z$ 向上</strong>；内部旋转统一转为四元数，文本接口中位移统一采用<strong>厘米（cm）</strong>、旋转角采用<strong>角度（deg）</strong>、夹爪开合度映射至 <strong>$[0, 1]$</strong>（<code>0</code> 闭合，<code>1</code> 张开）。为防止模型记忆特定数据集的绝对空间坐标分布，每局在三个坐标轴上独立采样 <strong>$\pm 30\text{ cm}$</strong> 的随机原点偏移并在整局内保持恒定。针对不同数据集将末端执行器（EEF）定义在腕部、追踪标记或指尖的差异，凡运动学与夹爪几何已知的数据均统一变换至<strong>双指指尖中点（Grasp reference point）</strong>。此外，针对部分公开数据集缺失或失准的相机外参，管线将记录关节角下的三维机器人模型重投影至相机图像生成双臂掩码与 EEF 点（图 3），通过主相机外参重标定消除视觉夹爪与文本坐标之间的重投影偏移。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <img src="fig/calib.jpg" alt="基于机器人三维模型投影的主相机外参重标定">
+        <figcaption>图 3（原文 Figure 3）：主相机外参重标定。将记录关节状态下的机器人三维模型投影至图像平面得到左/右臂轮廓掩码与投影末端点（十字准星）。左：原始外参下投影轮廓明显偏离真实机械臂，红色线段标示投影末端与图像真实末端点（红点）之间的重投影误差；右：重标定后双臂掩码与指尖参考点紧密贴合，保证图像视觉线索与文本坐标指令空间一致。</figcaption>
+      </figure>
+
+      <ol start="3">
+        <li><strong>子任务切分与密集局部字幕（Subtask Segmentation with Dense Captions）</strong>：整局高层指令（如 <code>"Place the mug on the tray."</code>）缺少中间阶段指引。管线利用夹爪开合跳变与操作事件定位局部操作片段，调用 <code>Qwen3.5-122B-A10B</code> 为对应视频片段生成“<strong>动作 + 被操作物体 + 目标位置</strong>”格式的密集字幕（如 <code>"Reach the mug."</code>、<code>"Move the mug to the tray."</code>），构成与轨迹严格对齐的局部进度描述 <code>progress</code>。</li>
+        <li><strong>行为决策点切片与并发双臂原语构建（Semantic Step Construction）</strong>：子任务粒度仍偏粗（例如一次抓取包含“靠近”与“合拢夹爪”两段运动）。管线进一步在<strong>夹爪状态跳变、停顿点、轨迹急转弯、大角度手腕旋转</strong>处切分轨迹，并强制保留所有子任务边界（任何语义步不跨越两个子任务）。每个切片区间的起始帧 $t_k$ 即为一个<strong>行为决策点</strong>，其运动区间编码为四类参数化文本原语：平移（如 <code>move x +5.0</code>）、旋转（如 <code>rotate z +15</code>）、夹爪（<code>gripper open</code> / <code>gripper close</code>）与等待（<code>wait</code>）。每步分别给出左臂与右臂指令列表，单臂列表内的多条原语组合成一次联合运动（如 <code>[move x +5.0, move z -2.0]</code>），左右两臂并发执行，空闲臂填 <code>wait</code>。</li>
+        <li><strong>通用视觉语言数据混合（Data Recipe with VLM Data）</strong>：清洗后共保留 <strong>5,310.5 小时、约 818K 局</strong>操作轨迹，转化为 <strong>14.9M</strong> 个决策点样本（<strong>2.29B</strong> 可训练 tokens，占 <strong>62.7%</strong>）；再与来自 <code>Honey-Data-V2</code> 的 <strong>1.55M</strong> 条通用多模态对话样本（涵盖通用 VQA、视觉定位 Grounding、图表文档、计数推理、空间与具身理解、STEM 及图像描述，共 <strong>1.36B</strong> 可训练 tokens，占 <strong>37.3%</strong>）混合，构成总计 <strong>16.5M 样本、3.65B 可训练 tokens</strong> 的统一对话语料（图 4）。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <img src="fig/data_composition.png" alt="nanoAstra 3.65B 可训练 Token 数据构成与分项统计">
+        <figcaption>图 4（原文 Figure 4）：nanoAstra 训练数据构成。（a）机器人数据（62.7%，2.29B tokens）与通用视觉语言数据（37.3%，1.36B tokens）的可训练 Token 占比；（b）五阶段清洗过滤后实际进入训练集的局数、时长、样本数与可训练 Token 明细（其中手持 UMI 贡献 3,117.1 小时，真机遥操作贡献 2,193.4 小时）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Figure 4(b) 完整数据明细表与输入输出 Schema 示例</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>数据源 / 类别</th><th>类型</th><th>局数 (#Episodes)</th><th>时长 (#Hours)</th><th>样本数 (#Samples)</th><th>可训练 Tokens</th><th>Token 占比</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Robot 合计</strong></td><td>Real + UMI</td><td class="num">818K</td><td class="num">5,310.5</td><td class="num">14.9M</td><td class="num">2.29B</td><td class="num">62.7%</td></tr>
+                <tr><td>ABC-130K</td><td>Real</td><td class="num">58.6K</td><td class="num">1,203.4</td><td class="num">4.56M</td><td class="num">706M</td><td class="num">19.4%</td></tr>
+                <tr><td>AgiBot</td><td>Real</td><td class="num">83.7K</td><td class="num">990.0</td><td class="num">2.27M</td><td class="num">315M</td><td class="num">8.6%</td></tr>
+                <tr><td>HiFi-UMI</td><td>UMI</td><td class="num">477K</td><td class="num">1,784.6</td><td class="num">4.88M</td><td class="num">862M</td><td class="num">23.7%</td></tr>
+                <tr><td>HY-UMI</td><td>UMI</td><td class="num">198K</td><td class="num">1,332.5</td><td class="num">3.21M</td><td class="num">402M</td><td class="num">11.0%</td></tr>
+                <tr><td><strong>VQA 合计（Honey-Data-V2）</strong></td><td>General VL</td><td class="num">—</td><td class="num">—</td><td class="num">1.55M</td><td class="num">1.36B</td><td class="num">37.3%</td></tr>
+                <tr><td>General VQA</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">553K</td><td class="num">440M</td><td class="num">12.1%</td></tr>
+                <tr><td>Grounding</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">351K</td><td class="num">376M</td><td class="num">10.3%</td></tr>
+                <tr><td>Chart &amp; Doc</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">259K</td><td class="num">262M</td><td class="num">7.2%</td></tr>
+                <tr><td>Counting &amp; Reasoning</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">204K</td><td class="num">94.8M</td><td class="num">2.6%</td></tr>
+                <tr><td>Spatial &amp; Embodied</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">95.3K</td><td class="num">94.1M</td><td class="num">2.6%</td></tr>
+                <tr><td>STEM</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">71.9K</td><td class="num">84.7M</td><td class="num">2.3%</td></tr>
+                <tr><td>Caption</td><td>VQA</td><td class="num">—</td><td class="num">—</td><td class="num">12.0K</td><td class="num">8.44M</td><td class="num">0.2%</td></tr>
+                <tr><td><strong>总计（Total）</strong></td><td>Mixture</td><td class="num"><strong>818K</strong></td><td class="num"><strong>5,310.5</strong></td><td class="num"><strong>16.5M</strong></td><td class="num"><strong>3.65B</strong></td><td class="num"><strong>100.0%</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>在机器人系统提示 $c_r$ 激活时，单轮决策点输入包含多视角相机图像（每图固定 392 视觉 tokens）、机械臂当前状态、任务指令与交互历史，模型不生成 <code>&lt;think&gt;</code> 块，直接输出紧凑结构化响应（平均每轮 3.5 条动作指令，仅约 30 个输出 tokens）：</p>
+<pre><code>// 输入系统语境 c_r：声明本体、坐标轴 (x forward, y left, z up)、单位 (cm, deg, [0,1])、原语词表与固定回复模板
+// 决策点 t_k 结构化响应（原文 Figure 2 &amp; Figure 5）：
+{
+  "progress": "Move the mug to the tray.",
+  "steps": [
+    {"left_arm": ["move x +5.0", "move z -2.0"], "right_arm": ["wait"]},
+    {"left_arm": ["wait"], "right_arm": ["gripper close", "move x +2"]}
+  ]
+}</code></pre>
+        </div>
+      </details>
+
+      <h3>能力保持监督微调（CP-SFT）与改进 Wasserstein 数字损失</h3>
+      <p>对整个 9B 视觉语言模型做全参数微调时，如何既让模型掌握精确的几何动作参数化，又避免抹除预训练多模态先验？<strong>能力保持监督微调（Capability-Preserving Supervised Fine-Tuning, CP-SFT）</strong>从输出空间语境隔离与数值感知损失两方面入手。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/cpsft.png" alt="CP-SFT 软约束解码空间示意图">
+        <figcaption>图 5（原文 Figure 5）：软约束响应解码空间。注入机器人系统提示 $c_r$ 时，VLM 被限制在结构化动作空间 $\mathcal{Y}_r(c_r)$ 内输出局部进度与可执行原语；不带 $c_r$ 时，同一全参微调后的模型保持自由自然语言问答。中间面板示意不同输入对各 Transformer 块单元的驱动强度：$c_r$ 条件化与 VQA 混训共同将具身参数适应约束在机器人特定激活通路上。</figcaption>
+      </figure>
+
+      <p><strong>1. 系统提示条件化的软约束解码空间。</strong>令 $c_r$ 表示明确指定机器人本体、坐标系约定、相机视角、可执行原语词表及固定回复格式的机器人系统提示。给定观测、状态、指令与历史组成的输入 $x$，模型在 $c_r$ 条件下输出自然语言进度 $g \in \mathcal{G}$ 与符合接口规范的原语序列 $A \in \mathcal{A}(c_r)$，其结构化响应空间定义为（原文 Eq. 1）：</p>
+      <div class="eq">
+        $$\mathcal{Y}_r(c_r)=\left\{\operatorname{Serialize}(g,A)\;\middle|\; g\in\mathcal{G},\ A\in\mathcal{A}(c_r)\right\}$$
+      </div>
+      <p>如原文图 5 所示，$c_r$ 与结构化标签共同构成软约束，使动作格式与坐标映射仅在 $c_r$ 出现时被激活；而在无 $c_r$ 的通用视觉问答语境下，37.3% 的 VQA 混训样本持续监督模型维持原有的自由自然语言输出分布。</p>
+
+      <p><strong>2. 十进制位权与显式符号感知的 Wasserstein 数字 Token 损失。</strong>在原生文本动作接口中，<code>+12.5</code> 等连续物理参数被分词为正负号与离散数字 Token。标准交叉熵（CE）存在三个严重的几何缺陷：（1）<strong>距离盲区</strong>——把个位 <code>5</code> 预测成 <code>4</code>（差 1 cm）与预测成 <code>1</code>（差 4 cm）只要对正确 Token 分配相同小概率，CE 惩罚完全相同；（2）<strong>数位等权</strong>——在 <code>+12.5</code> 中错一位十分位（<code>+12.4</code>，物理误差 0.1 cm）与错一位十位（<code>+92.5</code>，物理误差 80.0 cm）同为“错 1 个数字 Token”，token-mean CE 给出几乎一致的梯度；（3）<strong>符号翻转盲区</strong>——将 <code>+12.5</code> 预测为反向的 <code>-12.5</code>（物理误差高达 $2|y_\nu| = 25.0\text{ cm}$）在纯数字监督下误差为零，在 CE 下也仅算错 1 个符号 Token。</p>
+      <p>为此，nanoAstra 在 Wasserstein Number Token Loss 基础上引入<strong>十进制位权（Decimal-place weighting）</strong>、<strong>显式正负号监督（Explicit sign supervision）</strong>与<strong>纯数字子空间归一化（Digit-only softmax normalization）</strong>三项改进。对监督回复中的任意数字 $\nu$，令 $D_\nu$ 索引其各个数字位，第 $j \in D_\nu$ 位的目标数字为 $d_j \in \{0,\dots,9\}$，对应十进制位权为 $10^{e_j}$（例如对 $12.5$，三位数字的指数分别为 $e_j = 1, 0, -1$）。记总位权归一化常数 $T_\nu = \sum_{j \in D_\nu} 10^{e_j}$，第 $j$ 位的归一化权重为 $w_j = 10^{e_j} / T_\nu$；令 $\widetilde{p}_j(v)$ 表示在第 $j$ 个位置上<strong>仅限制在 10 个数字 Token $\{0,\dots,9\}$ 子集上重归一化的 Softmax 分布</strong>（从而将数字间的数值远近与“是否输出数字类别”的概率质量解耦，后者已由 CE 负责）。数字位一维 Wasserstein 距离损失与显式正负号损失定义为（原文 Eq. 2）：</p>
+      <div class="eq">
+        $$\begin{aligned}
+        \ell_\nu^{\mathrm{digit}} &= \sum_{j\in D_\nu}w_j\sum_{v=0}^{9}\widetilde p_j(v)\,|v-d_j|,\\
+        \ell_\nu^{\mathrm{sign}} &= \frac{2|y_\nu|}{T_\nu}\,\sigma\!\left(z_{\mathrm{flip}}-z_{\mathrm{true}}\right)
+        \end{aligned}$$
+      </div>
+      <p>其中 $y_\nu$ 为带符号目标数值，$\sigma(u) = (1+e^{-u})^{-1}$ 为 Sigmoid 函数，$z_{\mathrm{true}}$ 与 $z_{\mathrm{flip}}$ 分别为正确符号 Token（如 <code>+</code>）及其反号对应 Token（如 <code>-</code>）的 Logit（无显式正负号时 $\ell_\nu^{\mathrm{sign}} = 0$）。注意系数 $\frac{2|y_\nu|}{T_\nu}$ 的几何含义：一旦正负号翻转，$+y_\nu$ 变为 $-y_\nu$ 会造成恰好 $2|y_\nu|$ 的物理位移偏差，除以同一尺度因子 $T_\nu$ 后与 $\ell_\nu^{\mathrm{digit}}$ 的十进制量纲严格对齐。</p>
+      <p>将单条回复 $s$ 中所有数字集合 $N_s$ 上的两项损失求均值，得 $\ell_s^{\mathrm{num}} = |N_s|^{-1}\sum_{\nu \in N_s}(\ell_\nu^{\mathrm{digit}} + \ell_\nu^{\mathrm{sign}})$（当 $N_s = \emptyset$ 时置 0）。最终 CP-SFT 训练目标为（原文 Eq. 3）：</p>
+      <div class="eq">
+        $$\mathcal{L}=\frac{1}{|\mathcal{B}|}\sum_{s\in\mathcal{B}}
+        \left(\ell_s^{\mathrm{CE}}+\lambda\ell_s^{\mathrm{num}}\right), \qquad \lambda = 0.3$$
+      </div>
+      <p>其中 $\ell_s^{\mathrm{CE}}$ 为样本 $s$ 监督 Token 上的平均交叉熵，$\mathcal{B}$ 为单次优化器步内跨所有 GPU 与梯度累积的<strong>全部原始未拼接样本集合</strong>——按原始样本等权平均可避免 Sequence Packing 因序列长短不一引入样本权重偏置。</p>
+
+      <figure class="blog-figure viz" id="viz-loss">
+        <div class="viz-h">
+          <b>交互实验 1 · Cross-Entropy vs. 改进 Wasserstein 数字坐标损失对比器</b>
+          <span>原文 Eq. (2)–(3) 精确实现（λ = 0.3）</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="na-target-seg" role="group" aria-label="目标动作原语">
+            <button type="button" data-v="12.5" aria-pressed="true">move x +12.5 (三位位权)</button>
+            <button type="button" data-v="5.0" aria-pressed="false">move x +5.0 (双位坐标)</button>
+          </div>
+          <label>预测坐标 $\hat{y}$：<input type="range" id="na-pred-slider" min="-25" max="95" step="0.1" value="22.5"><output id="na-pred-out">+22.5 cm</output></label>
+          <label>Logit 集中度 $\kappa$：<input type="range" id="na-kappa-slider" min="2.5" max="7.5" step="0.5" value="6.0"><output id="na-kappa-out">6.0 (97.8%)</output></label>
+        </div>
+        <div class="na-presets" id="na-quick-row">
+          <span>单 Token 错误对照（观察 CE 为何恒定不变）：</span>
+        </div>
+        <div class="viz-stage">
+          <svg id="na-loss-svg" viewBox="0 0 760 286" aria-label="交叉熵与改进 Wasserstein 数字损失曲线及分项拆解"></svg>
+        </div>
+        <div class="viz-read" id="na-loss-read"></div>
+        <figcaption>拖动“预测坐标 $\hat{y}$”或点击上方“单 Token 错误对照”按钮：对于目标 <code>+12.5 cm</code>，无论是预测 <code>+12.4</code>（仅差 0.1 cm）、<code>+22.5</code>（差 10.0 cm）、<code>+92.5</code>（差 80.0 cm）还是符号翻转的 <code>-12.5</code>（差 25.0 cm），它们均只错 1 个 Token，因此标准 Cross-Entropy（虚线）停在同一平坦高原；而改进 Wasserstein 损失 $\ell_\nu^{\mathrm{digit}} + \ell_\nu^{\mathrm{sign}}$（绿色实线）通过位权 $w_j = 10^{e_j}/T_\nu$ 与反号项 $\frac{2|y_\nu|}{T_\nu}\sigma(z_{\mathrm{flip}}-z_{\mathrm{true}})$ 重建出严格与物理误差成正比的连续梯度漏斗。</figcaption>
+      </figure>
+
+      <h3>全参训练配置与流式 Prefill 闭环执行</h3>
+      <p>nanoAstra 以 <code>Qwen3.5-9B</code> 为基座，基于 <code>ms-swift</code> 与 DeepSpeed ZeRO-2（<code>bfloat16</code> 混合精度）在 <strong>56 张 NVIDIA H20 GPU</strong> 上对全模型 9B 参数（含视觉编码器与语言主干）训练 <strong>1 个 epoch</strong>。全局有效批大小为每步 <strong>56 个序列拼接包（平均约含 188 个原始样本）</strong>，梯度累积步数为 1；使用 AdamW 优化器，峰值学习率 $1\times 10^{-5}$，余弦退火调度，预热比例 0.01，权重衰减 0.1。最大序列长度设为 <strong>8,192 tokens</strong>，每张输入图像的视觉分辨率预算固定为 <strong>392 个视觉 tokens</strong>（对应 $401{,}408$ 像素）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/streaming.png" alt="Prefill-Continuation 流式闭环执行机制">
+        <figcaption>图 6（原文 Figure 6）：流式执行机制。在第 $k$ 轮回复的步骤 2 执行完毕后，系统立即采集新观测 $o_{k+1}$ 并发起第 $k+1$ 轮推理请求；尚未执行完的步骤 3、4 被作为前缀直接 Prefill 进第 $k+1$ 轮回复开头并在推理期间继续驱动机械臂运动，模型随后在其后无缝续写新步骤 $1', 2'$。</figcaption>
+      </figure>
+
+      <p>在闭环部署中，论文定义<strong>推理运动时间比（Inference-to-Motion Ratio, $\text{I/M}$）</strong>为单轮推理耗时除以该轮输出动作对应的物理运动时长。当 $\text{I/M} > 1$ 时，策略思考慢于肢体执行，机械臂必然出现走停顿挫；而由于 nanoAstra 彻底省去了 <code>&lt;think&gt;</code> 推理链且每次预测一整段语义步序列（平均 3.5 条指令，对应 2.66 s 物理运动），其在单张 H20 上的单轮推理耗时仅 <strong>1.69 s</strong>，实现 <strong>$\text{I/M} = 0.64 < 1$</strong>。</p>
+      <p>基于 $\text{I/M} < 1$ 的吞吐余量，nanoAstra 设计了类似动作分块流水线的<strong>流式 Prefill 执行（Streaming Execution，图 6）</strong>：</p>
+      <ol>
+        <li><strong>流式边解码边下发</strong>：自回归生成过程中，一旦完整解析出一条语义步指令，底层控制器立即开始执行，无需等待整轮 JSON 闭合；</li>
+        <li><strong>提前采样与在途步骤 Prefill 续写</strong>：当第 $k$ 轮回复执行完前两步（<code>[1, 2]</code>）、队列中仍剩在途步骤（<code>[3, 4]</code>）时，系统立刻拍摄新观测 $o_{k+1}$ 请求第 $k+1$ 轮回复，并将<strong>仍在运动中的 <code>[3, 4]</code> 直接作为第 $k+1$ 轮 Assistant 回复的起始前缀做 Prefill</strong>；</li>
+        <li><strong>因果一致性衔接</strong>：在 VLM 利用 1.69 s 完成视觉编码、<code>[3, 4]</code> 前缀计算并续写新步骤 <code>[1', 2']</code> 的同时，物理机械臂恰好连续走完 <code>[3, 4]</code>，随即平滑切入 <code>[1', 2']</code>——既隐藏了推理延迟，又让模型明确知晓新续写动作是在 $o_{k+1}$ 之后经历完 <code>[3, 4]</code> 位移的状态下执行的。</li>
+      </ol>
+
+      <figure class="blog-figure viz" id="viz-stream">
+        <div class="viz-h">
+          <b>交互实验 2 · Blocking 阻塞停等 vs. Streaming Prefill 流式执行时序模拟器</b>
+          <span>基于原文 Table 2、Table 3 与 Figure 6 实测延迟建模</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="na-hw-seg" role="group" aria-label="硬件与模型配置">
+            <button type="button" data-v="h20" aria-pressed="true">nanoAstra · 1×H20 (I/M 0.64)</button>
+            <button type="button" data-v="4090" aria-pressed="false">nanoAstra · 1×4090 (I/M 1.36)</button>
+            <button type="button" data-v="think" aria-pressed="false">Qwen3.5-9B 思考 · 4090 (I/M 42.8)</button>
+          </div>
+          <label>提前采样触发点（每轮 4 步中第 $m$ 步后）：<input type="range" id="na-trig-slider" min="1" max="3" step="1" value="2"><output id="na-trig-out">第 2 步后（Prefill [3,4]，原文设定）</output></label>
+        </div>
+        <div class="viz-stage">
+          <svg id="na-stream-svg" viewBox="0 0 760 252" aria-label="阻塞执行与流式 Prefill 执行双轨时间轴对照"></svg>
+        </div>
+        <div class="viz-read" id="na-stream-read"></div>
+        <figcaption>上轨为传统阻塞停等（每轮走完 4 步后停机等待下一次 VLM 推理），下轨为 nanoAstra 流式 Prefill 流水线。在单卡 H20 + 第 2 步后触发采样（原文 Figure 6 默认设定）下，在途步骤 <code>[3, 4]</code> 的物理执行恰好覆盖第 $k+1$ 轮的 1.69 s 推理，实测将机器人空转等待占比从 <strong>35.0% 压缩至 6.9%</strong>（Table 3）；若切换到开启思考的 Qwen3.5-9B（60.7 s/轮），推理耗时远超在途缓冲，流水线退化为 97% 以上时间的停机空等。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>零仿真数据下的零样本操作评测：RoboTwin 2.0 与 RoboDojo Open</h3>
+      <p>由于 nanoAstra 仅在真实世界与手持 UMI 数据上训练，未接触过任何仿真图像、仿真动力学或基准演示，其在仿真基准上的闭环测试属于严格的<strong>零样本跨虚实泛化（Zero-Shot Real-to-Sim Randomized Evaluation）</strong>。主评测在 <strong>RoboTwin 2.0 随机化设置</strong>的 50 个双臂操作任务上进行（每任务评测 10 局，共 500 局取平均成功率）；补充迁移评测在 <strong>RoboDojo Open</strong> 的 8 个任务上进行（10 个随机种子 $\times$ 每种子 5 局，共 400 局）。</p>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>零样本随机化操作成功率对比（0 仿真训练数据）</b>
+          <span>原文 Table 1（RoboTwin 2.0，500 局）&amp; Table 4（RoboDojo Open，400 局）精确重绘</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 760 442" aria-label="RoboTwin 2.0 与 RoboDojo Open 零样本成功率精确比例条形图">
+            <!-- Panel A: RoboTwin 2.0 (scale: 0% to 20% -> x from 200 to 690, width = 490px => 24.5px per 1%) -->
+            <text x="14" y="20" class="t" style="font-size:13px">RoboTwin 2.0 随机化零样本成功率 SR (%) ↑（原文 Table 1，全部 15 个评测模型）</text>
+            <line x1="200" y1="30" x2="200" y2="338" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="322.5" y1="30" x2="322.5" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="445" y1="30" x2="445" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="567.5" y1="30" x2="567.5" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="690" y1="30" x2="690" y2="338" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- Row 1: nanoAstra-9B (17.8% -> 436.1px) -->
+            <text x="192" y="47" text-anchor="end" style="font-size:12px;font-weight:600;fill:var(--ink)">nanoAstra-9B (w/o thinking, Ours)</text>
+            <rect x="200" y="35" width="436.1" height="15" rx="2.5" fill="var(--c1)"/>
+            <text x="642" y="47" class="m" style="font-size:11.5px;font-weight:600;fill:var(--c1)">17.8%</text>
+
+            <!-- Row 2: LingBot-VLA-2.0 (10.8% -> 264.6px) -->
+            <text x="192" y="67" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">LingBot-VLA-2.0 (VLA)</text>
+            <rect x="200" y="55" width="264.6" height="14" rx="2.5" fill="var(--c3)"/>
+            <text x="471" y="67" class="m" style="font-size:11px;fill:var(--ink-2)">10.8%</text>
+
+            <!-- Row 3: Qwen3.8-27B w/ thinking (10.8% -> 264.6px) -->
+            <text x="192" y="87" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.8-27B (w/ thinking)</text>
+            <rect x="200" y="75" width="264.6" height="14" rx="2.5" fill="var(--c4)"/>
+            <text x="471" y="87" class="m" style="font-size:11px;fill:var(--ink-2)">10.8%</text>
+
+            <!-- Row 4: Qwen3.5-35B-A3B w/ thinking (9.0% -> 220.5px) -->
+            <text x="192" y="107" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.5-35B-A3B (w/ thinking)</text>
+            <rect x="200" y="95" width="220.5" height="14" rx="2.5" fill="var(--c4)"/>
+            <text x="427" y="107" class="m" style="font-size:11px;fill:var(--ink-2)">9.0%</text>
+
+            <!-- Row 5: Qwen3.5-397B-A17B w/ thinking (9.0% -> 220.5px) -->
+            <text x="192" y="127" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.5-397B-A17B (w/ thinking)</text>
+            <rect x="200" y="115" width="220.5" height="14" rx="2.5" fill="var(--c4)"/>
+            <text x="427" y="127" class="m" style="font-size:11px;fill:var(--ink-2)">9.0%</text>
+
+            <!-- Row 6: Qwen3.5-9B w/ thinking (8.2% -> 200.9px) -->
+            <text x="192" y="147" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.5-9B (w/ thinking)</text>
+            <rect x="200" y="135" width="200.9" height="14" rx="2.5" fill="var(--c4)"/>
+            <text x="407" y="147" class="m" style="font-size:11px;fill:var(--ink-2)">8.2%</text>
+
+            <!-- Row 7: Qwen3.5-397B-A17B w/o thinking (4.0% -> 98.0px) -->
+            <text x="192" y="167" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.5-397B-A17B (w/o thinking)</text>
+            <rect x="200" y="155" width="98.0" height="14" rx="2.5" fill="var(--c2)"/>
+            <text x="304" y="167" class="m" style="font-size:11px;fill:var(--ink-2)">4.0%</text>
+
+            <!-- Row 8: Qwen3.8-27B w/o thinking (3.6% -> 88.2px) -->
+            <text x="192" y="187" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.8-27B (w/o thinking)</text>
+            <rect x="200" y="175" width="88.2" height="14" rx="2.5" fill="var(--c2)"/>
+            <text x="294" y="187" class="m" style="font-size:11px;fill:var(--ink-2)">3.6%</text>
+
+            <!-- Row 9: Qwen3.5-35B-A3B w/o thinking (3.4% -> 83.3px) -->
+            <text x="192" y="207" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.5-35B-A3B (w/o thinking)</text>
+            <rect x="200" y="195" width="83.3" height="14" rx="2.5" fill="var(--c2)"/>
+            <text x="289" y="207" class="m" style="font-size:11px;fill:var(--ink-2)">3.4%</text>
+
+            <!-- Row 10: Qwen3.5-9B w/o thinking (3.2% -> 78.4px) -->
+            <text x="192" y="227" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Qwen3.5-9B (w/o thinking, 基座)</text>
+            <rect x="200" y="215" width="78.4" height="14" rx="2.5" fill="var(--c2)"/>
+            <text x="284" y="227" class="m" style="font-size:11px;fill:var(--ink-2)">3.2%</text>
+
+            <!-- Row 11: DM0.5 (2.4% -> 58.8px) -->
+            <text x="192" y="247" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">DM0.5 (VLA)</text>
+            <rect x="200" y="235" width="58.8" height="14" rx="2.5" fill="var(--c3)"/>
+            <text x="265" y="247" class="m" style="font-size:11px;fill:var(--ink-2)">2.4%</text>
+
+            <!-- Row 12: Xiaomi-Robotics-1 (2.0% -> 49.0px) -->
+            <text x="192" y="267" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">Xiaomi-Robotics-1 (VLA)</text>
+            <rect x="200" y="255" width="49.0" height="14" rx="2.5" fill="var(--c3)"/>
+            <text x="255" y="267" class="m" style="font-size:11px;fill:var(--ink-2)">2.0%</text>
+
+            <!-- Row 13: pi_0.5 (1.4% -> 34.3px) -->
+            <text x="192" y="287" text-anchor="end" style="font-size:11.8px;fill:var(--ink-2)">π0.5 (VLA)</text>
+            <rect x="200" y="275" width="34.3" height="14" rx="2.5" fill="var(--c3)"/>
+            <text x="240" y="287" class="m" style="font-size:11px;fill:var(--ink-2)">1.4%</text>
+
+            <!-- Row 14: DreamZero (0.2% -> 4.9px) -->
+            <text x="192" y="307" text-anchor="end" style="font-size:11.8px;fill:var(--muted)">DreamZero (WAM)</text>
+            <rect x="200" y="295" width="4.9" height="14" rx="1.5" fill="var(--muted)"/>
+            <text x="211" y="307" class="m" style="font-size:11px;fill:var(--muted)">0.2%</text>
+
+            <!-- Row 15: LingBot-VA (0.0% -> 1.5px hairline) -->
+            <text x="192" y="327" text-anchor="end" style="font-size:11.8px;fill:var(--muted)">LingBot-VA (WAM)</text>
+            <rect x="200" y="315" width="1.5" height="14" fill="var(--line-2)"/>
+            <text x="208" y="327" class="m" style="font-size:11px;fill:var(--muted)">0.0%</text>
+
+            <!-- Axis ticks Panel A -->
+            <text x="200" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0%</text>
+            <text x="322.5" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">5%</text>
+            <text x="445" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">10%</text>
+            <text x="567.5" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">15%</text>
+            <text x="690" y="352" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">20%</text>
+
+            <!-- Divider -->
+            <line x1="14" y1="366" x2="746" y2="366" stroke="var(--line)"/>
+
+            <!-- Panel B: RoboDojo Open (scale: 0% to 6% -> x from 200 to 690, width = 490px => 81.67px per 1%) -->
+            <text x="14" y="384" class="t" style="font-size:12.5px">RoboDojo Open 零样本成功率 SR (%) ↑（原文 Table 4，8 任务 × 50 局 = 400 局；其余 6 个基线均为 0.00%）</text>
+            <line x1="200" y1="391" x2="200" y2="438" stroke="var(--line-2)" stroke-width="1"/>
+            <!-- nanoAstra-9B: 4.75% -> 387.9px -->
+            <text x="192" y="404" text-anchor="end" style="font-size:11.8px;font-weight:600;fill:var(--ink)">nanoAstra-9B (w/o thinking, Ours)</text>
+            <rect x="200" y="393" width="387.9" height="13" rx="2.5" fill="var(--c1)"/>
+            <text x="594" y="404" class="m" style="font-size:11px;font-weight:600;fill:var(--c1)">4.75% (19/400, Score 5.06)</text>
+            <!-- Qwen3.5-35B-A3B: 0.75% -> 61.25px -->
+            <text x="192" y="420" text-anchor="end" style="font-size:11.5px;fill:var(--ink-2)">Qwen3.5-35B-A3B (w/ &amp; w/o thinking)</text>
+            <rect x="200" y="409" width="61.3" height="12" rx="2" fill="var(--c4)"/>
+            <text x="267" y="420" class="m" style="font-size:10.8px;fill:var(--ink-2)">0.75% (Score 0.75)</text>
+            <!-- Qwen3.5-9B w/o thinking & Xiaomi-Robotics-1: 0.25% -> 20.4px -->
+            <text x="192" y="435" text-anchor="end" style="font-size:11.5px;fill:var(--ink-2)">Qwen3.5-9B (无思考) / Xiaomi-Robotics-1</text>
+            <rect x="200" y="425" width="20.4" height="12" rx="2" fill="var(--c2)"/>
+            <text x="226" y="435" class="m" style="font-size:10.8px;fill:var(--ink-2)">0.25% (Score 0.25)</text>
+          </svg>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>nanoAstra-9B（本文，无思考）</li>
+          <li><i style="background:var(--c4)"></i>通用 VLM（开启思考 w/ thinking）</li>
+          <li><i style="background:var(--c2)"></i>通用 VLM（关闭思考 w/o thinking）</li>
+          <li><i style="background:var(--c3)"></i>VLA 基线</li>
+          <li><i style="background:var(--muted)"></i>WAM 世界动作模型</li>
+        </ul>
+      </figure>
+
+      <p>从原文 Table 1 与 Table 4 可以提取出三组关键对比：</p>
+      <ul>
+        <li><strong>无思考反超全尺寸思考模型</strong>：开启 <code>thinking</code> 确实能把未微调的 Qwen 系列从 <strong>3.2%–4.0%</strong> 推升至 <strong>8.2%–10.8%</strong>，印证了显式推理对空间指令拆解的帮助；但 <code>nanoAstra-9B</code> 在<strong>不生成任何思考 Token（<code>w/o thinking</code>）</strong>的前提下达到 <strong>17.8%</strong>，比同基座 <code>Qwen3.5-9B</code> 无思考高出 <strong>14.6 个百分点</strong>（$5.56\times$），比 <code>Qwen3.5-9B</code> 开启思考高出 <strong>9.6 个百分点</strong>，甚至超越了参数量达 44 倍的 <code>Qwen3.5-397B-A17B</code>（9.0%）。</li>
+        <li><strong>大幅领先跨虚实零样本 VLA 与 WAM</strong>：在随机化 RoboTwin 2.0 上，<code>DreamZero</code>（0.2%）与 <code>LingBot-VA</code>（0.0%）等依赖视觉动态预测的 WAM 几乎完全失效，表明预测像素动态与特定本体外观高度耦合；主流 VLA 如 $\pi_{0.5}$（1.4%）、<code>Xiaomi-Robotics-1</code>（2.0%）、<code>DM0.5</code>（2.4%）迁移困难，即便是表现最强的 <code>LingBot-VLA-2.0</code>（10.8%）也落后 <code>nanoAstra-9B</code> 达 <strong>7.0 个百分点</strong>。</li>
+        <li><strong>RoboDojo Open 跨基准泛化</strong>：在难度更高的 RoboDojo Open 零样本评测中，<code>LingBot-VLA 2.0</code>、$\pi_{0.5}$、<code>DM0.5</code>、<code>DreamZero</code> 与 <code>LingBot-VA</code> 全部为 <strong>0.00%</strong>，<code>Qwen3.5-35B-A3B</code> 仅 <strong>0.75%</strong>，而 <code>nanoAstra-9B</code> 取得 <strong>4.75%（19/400，进度分 5.06）</strong>，较同基座无思考版（0.25%）提升 19 倍。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>展开查看原文 Table 1（RoboTwin 2.0）与 Table 4（RoboDojo Open）完整原始数据表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型家族 (Family)</th><th>模型 (Model)</th><th>RoboTwin 2.0 SR (%) ↑</th><th>RoboDojo Open SR (%) ↑</th><th>RoboDojo Score ↑</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>VLA</td><td>$\pi_{0.5}$</td><td class="num">1.4</td><td class="num">0.00</td><td class="num">0.00</td></tr>
+                <tr><td>VLA</td><td>Xiaomi-Robotics-1</td><td class="num">2.0</td><td class="num">0.25</td><td class="num">0.25</td></tr>
+                <tr><td>VLA</td><td>DM0.5</td><td class="num">2.4</td><td class="num">0.00</td><td class="num">0.00</td></tr>
+                <tr><td>VLA</td><td>LingBot-VLA-2.0</td><td class="num"><u>10.8</u></td><td class="num">0.00</td><td class="num">0.00</td></tr>
+                <tr><td>WAM</td><td>DreamZero</td><td class="num">0.2</td><td class="num">0.00</td><td class="num">0.00</td></tr>
+                <tr><td>WAM</td><td>LingBot-VA</td><td class="num">0.0</td><td class="num">0.00</td><td class="num">0.00</td></tr>
+                <tr><td>VLM w/ thinking</td><td>Qwen3.5-9B</td><td class="num">8.2</td><td class="num">0.00</td><td class="num">0.00</td></tr>
+                <tr><td>VLM w/ thinking</td><td>Qwen3.8-27B</td><td class="num"><u>10.8</u></td><td class="num">原文未测</td><td class="num">原文未测</td></tr>
+                <tr><td>VLM w/ thinking</td><td>Qwen3.5-35B-A3B</td><td class="num">9.0</td><td class="num"><u>0.75</u></td><td class="num"><u>0.75</u></td></tr>
+                <tr><td>VLM w/ thinking</td><td>Qwen3.5-397B-A17B</td><td class="num">9.0</td><td class="num">原文未测</td><td class="num">原文未测</td></tr>
+                <tr><td>VLM w/o thinking</td><td>Qwen3.5-9B</td><td class="num">3.2</td><td class="num">0.25</td><td class="num">0.25</td></tr>
+                <tr><td>VLM w/o thinking</td><td>Qwen3.8-27B</td><td class="num">3.6</td><td class="num">原文未测</td><td class="num">原文未测</td></tr>
+                <tr><td>VLM w/o thinking</td><td>Qwen3.5-35B-A3B</td><td class="num">3.4</td><td class="num"><u>0.75</u></td><td class="num"><u>0.75</u></td></tr>
+                <tr><td>VLM w/o thinking</td><td>Qwen3.5-397B-A17B</td><td class="num">4.0</td><td class="num">原文未测</td><td class="num">原文未测</td></tr>
+                <tr><td><strong>VLM w/o thinking</strong></td><td><strong>nanoAstra-9B (Ours)</strong></td><td class="num"><strong>17.8</strong></td><td class="num"><strong>4.75</strong></td><td class="num"><strong>5.06</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>推理延迟、I/M 比与实时不暂停流式执行</h3>
+      <p>标准仿真基准通常在策略推理期间“冻结物理时钟”，从而掩盖了慢速大模型在真实物理世界中的停等损耗。论文专门设计了<strong>不暂停仿真器（实时持续运行，贴近真实机器人物理时钟）</strong>的受控对比实验（原文 Table 3，50 任务 $\times$ 5 局 = 250 局，单步平均物理时长约 0.8 s）：</p>
+      <ul>
+        <li>在单张 RTX 4090 上，<code>nanoAstra-9B</code> 单轮推理耗时 <strong>3.89 s</strong>（生成 3.5 条指令、对应 2.87 s 运动，$\text{I/M} = 1.36$），较开启思考的 <code>Qwen3.5-9B</code>（<strong>60.7 s</strong>，$\text{I/M} = 42.8$）提速 <strong>15.6 倍</strong>，且 $\text{I/M}$ 优于世界动作模型 <code>Motus</code>（2.01）与 <code>LingBot-VA</code>（6.67）。</li>
+        <li>在单张 NVIDIA H20 上，<code>nanoAstra-9B</code> 推理延迟降至 <strong>1.69 s</strong>（对应 2.66 s 运动，<strong>$\text{I/M} = 0.64$</strong>）。启用流式 Prefill 后，每轮平均等待时间从 <strong>2.1 步骤降至 0.2 步</strong>，机器人空闲等待时间占比从 <strong>35.0% 降至 6.9%</strong>；由于节省了宝贵的墙钟回合时间预算，实时不暂停条件下的 RoboTwin 2.0 成功率反而从阻塞模式的 <strong>11.2% 提升至 12.9%</strong>（+1.7 个百分点）。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>展开查看原文 Table 2（推理与运动效率对比）与 Table 3（阻塞 vs. 流式执行）完整数据表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型（默认单卡 RTX 4090，$^{\dagger}$ 为单卡 H20）</th><th>家族</th><th>单轮推理 (Infer.)</th><th>单轮输出动作量</th><th>对应运动时长 (Motion)</th><th>推理运动比 (I/M) ↓</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>$\pi_{0.5}$</td><td>VLA</td><td class="num">101 ms</td><td class="num">45.0 steps</td><td class="num">2.70 s</td><td class="num">0.037</td></tr>
+                <tr><td>StarVLA</td><td>VLA</td><td class="num">70 ms</td><td class="num">16.0 steps</td><td class="num">0.96 s</td><td class="num">0.073</td></tr>
+                <tr><td>X-VLA</td><td>VLA</td><td class="num">143 ms</td><td class="num">28.6 steps</td><td class="num">1.71 s</td><td class="num">0.084</td></tr>
+                <tr><td>Fast-WAM</td><td>WAM</td><td class="num">523 ms</td><td class="num">27.3 steps</td><td class="num">1.64 s</td><td class="num">0.32</td></tr>
+                <tr><td>Motus</td><td>WAM</td><td class="num">1.93 s</td><td class="num">16.0 steps</td><td class="num">0.96 s</td><td class="num">2.01</td></tr>
+                <tr><td>LingBot-VA</td><td>WAM</td><td class="num">8.89 s</td><td class="num">22.2 steps</td><td class="num">1.33 s</td><td class="num">6.67</td></tr>
+                <tr><td>Qwen3.5-9B w/ thinking</td><td>VLM</td><td class="num">60.7 s</td><td class="num">1.6 cmds</td><td class="num">1.42 s</td><td class="num">42.8</td></tr>
+                <tr><td>nanoAstra-9B（1×RTX 4090）</td><td>VLM (Ours)</td><td class="num">3.89 s</td><td class="num">3.5 cmds</td><td class="num">2.87 s</td><td class="num">1.36</td></tr>
+                <tr><td><strong>nanoAstra-9B$^{\dagger}$（1×H20）</strong></td><td><strong>VLM (Ours)</strong></td><td class="num"><strong>1.69 s</strong></td><td class="num"><strong>3.5 cmds</strong></td><td class="num"><strong>2.66 s</strong></td><td class="num"><strong>0.64</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>执行模式（原文 Table 3，单卡 H20，不暂停仿真器，50 任务 × 5 局）</th><th>实时 SR (%) ↑</th><th>每轮平均等待 (Wait) ↓</th><th>空转时间占比 (Idle) ↓</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Blocking（传统阻塞停等）</td><td class="num">11.2%</td><td class="num">2.1 steps</td><td class="num">35.0%</td></tr>
+                <tr><td><strong>Streaming（流式 Prefill 续写）</strong></td><td class="num"><strong>12.9%</strong></td><td class="num"><strong>0.2 steps</strong></td><td class="num"><strong>6.9%</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>训练动态监控、通用 VQA 能力保持与消融披露核查</h3>
+      <p>在整个 1-epoch（逾 80k 步）全参数微调过程中，训练损失的指数移动平均（EMA）从初始 Step 0 的 <strong>0.703</strong> 快速下降并平滑收敛至末期的 <strong>0.346</strong>（原文正文记约 0.35）。与此同时，四项通用与具身视觉语言基准（涵盖多学科推理 <code>MMMU</code>、具身空间推理 <code>ERQA</code>、二维与三维视觉感知 <code>CV-Bench-2D/3D</code>）呈现出鲜明的“<strong>早期下探震荡 → 中后期回升企稳</strong>”U 型轨迹（图 7），而非灾难性遗忘常见的单调崩塌。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/training_curves.png" alt="训练损失与四项视觉语言基准随训练步数的动态演化曲线">
+        <figcaption>图 7（原文 Figure 7）：1 epoch 全参训练期间的损失收敛曲线与多模态能力保持监控。虚线标示基座 Qwen3.5-9B 在 Step 0 的初始准确率；四项基准均在 6k–25k 步经历短暂下跌，随后在 CP-SFT 与 37.3% VQA 混训监督下显著回升并趋于平稳。</figcaption>
+      </figure>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>通用多模态与具身问答能力保持度（Step 0 基座 vs. 最终检查点）</b>
+          <span>原文 Figure 7 定量端点精确比例重绘</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 760 156" aria-label="四项视觉语言基准在训练前后的准确率对比图">
+            <!-- Scale: 0% to 100% -> x from 140 to 640 (width = 500px => 5px per 1%) -->
+            <line x1="140" y1="16" x2="140" y2="126" stroke="var(--line-2)"/>
+            <line x1="265" y1="16" x2="265" y2="126" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="390" y1="16" x2="390" y2="126" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="515" y1="16" x2="515" y2="126" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="640" y1="16" x2="640" y2="126" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- CV-Bench-3D: 92.6 -> 87.6 (-5.0) => x: 603.0 -> 578.0 -->
+            <text x="130" y="34" text-anchor="end" style="font-size:12px;font-weight:500;fill:var(--ink)">CV-Bench-3D</text>
+            <rect x="140" y="22" width="438.0" height="14" rx="2.5" fill="var(--c1)"/>
+            <line x1="578.0" y1="29" x2="603.0" y2="29" stroke="var(--c2)" stroke-width="2"/>
+            <circle cx="603.0" cy="29" r="4" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"/>
+            <text x="648" y="33" class="m" style="font-size:11px;fill:var(--ink-2)">87.6% <tspan style="fill:var(--muted)">(初 92.6%, -5.0)</tspan></text>
+
+            <!-- CV-Bench-2D: 82.2 -> 81.6 (-0.6) => x: 551.0 -> 548.0 -->
+            <text x="130" y="61" text-anchor="end" style="font-size:12px;font-weight:500;fill:var(--ink)">CV-Bench-2D</text>
+            <rect x="140" y="49" width="408.0" height="14" rx="2.5" fill="var(--c1)"/>
+            <circle cx="551.0" cy="56" r="4" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"/>
+            <text x="648" y="60" class="m" style="font-size:11px;fill:var(--c1);font-weight:600">81.6% <tspan style="fill:var(--muted);font-weight:400">(初 82.2%, -0.6)</tspan></text>
+
+            <!-- MMMU: 58.6 -> 53.1 (-5.5) => x: 433.0 -> 405.5 -->
+            <text x="130" y="88" text-anchor="end" style="font-size:12px;font-weight:500;fill:var(--ink)">MMMU</text>
+            <rect x="140" y="76" width="265.5" height="14" rx="2.5" fill="var(--c1)"/>
+            <line x1="405.5" y1="83" x2="433.0" y2="83" stroke="var(--c2)" stroke-width="2"/>
+            <circle cx="433.0" cy="83" r="4" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"/>
+            <text x="648" y="87" class="m" style="font-size:11px;fill:var(--ink-2)">53.1% <tspan style="fill:var(--muted)">(初 58.6%, -5.5)</tspan></text>
+
+            <!-- ERQA: 47.3 -> 41.0 (-6.3) => x: 376.5 -> 345.0 -->
+            <text x="130" y="115" text-anchor="end" style="font-size:12px;font-weight:500;fill:var(--ink)">ERQA</text>
+            <rect x="140" y="103" width="205.0" height="14" rx="2.5" fill="var(--c1)"/>
+            <line x1="345.0" y1="110" x2="376.5" y2="110" stroke="var(--c2)" stroke-width="2"/>
+            <circle cx="376.5" cy="110" r="4" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"/>
+            <text x="648" y="114" class="m" style="font-size:11px;fill:var(--ink-2)">41.0% <tspan style="fill:var(--muted)">(初 47.3%, -6.3)</tspan></text>
+
+            <!-- Axis ticks -->
+            <text x="140" y="142" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0%</text>
+            <text x="265" y="142" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">25%</text>
+            <text x="390" y="142" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+            <text x="515" y="142" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">75%</text>
+            <text x="640" y="142" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">100%</text>
+          </svg>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>nanoAstra-9B 最终准确率（Step ~84k）</li>
+          <li><i style="background:var(--c2);border-radius:50%"></i>空心圆环：Step 0 基座初始准确率（连线长度为退化幅度）</li>
+        </ul>
+      </figure>
+
+      <p><strong>消融实验披露情况核查：</strong>原文在正文实验部分提供了两组直接受控对照——（1）基座模型开启 vs. 关闭 <code>thinking</code> 与 <code>nanoAstra-9B</code> 无思考模式的性能/延迟对照（Table 1 &amp; Table 2）；（2）真实时钟下 <code>Blocking</code> vs. <code>Streaming Prefill</code> 的吞吐与成功率对照（Table 3），并给出了全程 VQA 保持曲线（Figure 7）。但针对改进 Wasserstein 数字损失权重 $\lambda=0.3$（对比 $\lambda=0$ 纯 CE）、37.3% VQA 混训配比、系统提示 $c_r$ 语境隔离、<code>progress</code> 局部字幕有无以及数据时长缩放曲线（Data Scaling）的分项消融实验，<strong>v1 版本原文未披露</strong>。</p>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>行为决策点切片抹平了采集频率与遥操作抖动，打通了手持 UMI 与真实机械臂的联合表征</strong>：在 5,310.5 小时训练语料中，低成本手持夹爪（HiFi-UMI + HY-UMI）高达 <strong>3,117.1 小时（占总时长 58.7%、总机器人样本 54.3%）</strong>，却能有效增益双臂机械臂仿真评测。其关键不只是外参重标定与指尖中点对齐，更在于按行为跳变点（夹爪开合、急转弯、手腕大旋转）抽稀为参数化位移/旋转原语后，人手握持 UMI 与机械臂关节驱动之间的高频动力学差异被彻底屏蔽在底层控制器内部，留给 VLM 学习的是纯粹的三维空间几何变换。</li>
+        <li><strong>用一句监督式局部进度（<code>progress</code>）替代自由长思维链，兼得高层语义锚定与亚两秒闭环延迟</strong>：基座 VLM 开启思考才能从 3.2% 升至 8.2%，说明从整局模糊指令直接跳到底层坐标跨度过大；但让模型在线自由生成上千个思考 Token（60.7 s/轮）代价过于高昂。nanoAstra 用离线 122B 模型标注的密集子任务字幕训练模型先输出一句十余词的 <code>progress</code>，相当于把冗长的推理链蒸馏为极短的“当前子目标状态声明”，使单轮输出保持在约 30 tokens 量级。</li>
+        <li><strong>在不破坏标准 LLM 推理栈的前提下，于离散词表上重建连续物理度量</strong>：传统 VLA 之所以外挂 Diffusion 或 Flow-Matching 动作头，是因为交叉熵在数字 Token 上丢失了连续导数，但外挂动作头也割裂了与主流 LLM 推理引擎（KV Cache 复用、连续批处理、Prefill 续写）的天然兼容性。Eq. (2) 通过纯数字子集重归一化、$10^{e_j}/T_\nu$ 位权与 $\frac{2|y_\nu|}{T_\nu}$ 反号惩罚，在不改动任何模型架构与解码器的情况下注入了与十进制欧氏误差对齐的梯度信号。</li>
+        <li><strong>Prefill-Continuation 把自回归前缀机制转化为无状态冲突的异步动作流水线</strong>：异步并行推理与执行的最大隐患是“状态错位”——拍摄 $o_{k+1}$ 时机械臂尚未走完上一轮末尾动作。将未完步骤 <code>[3, 4]</code> 显式填入第 $k+1$ 轮回复前缀，等价于在自回归条件概率 $P(a'_{1}, a'_{2} \mid o_{k+1}, a_3, a_4)$ 中显式告知策略网络“新动作将在 $o_{k+1}$ 经历 $a_3, a_4$ 变换后接续执行”，这一轻量机制可直接迁移至任何多步文本或代码机器人智能体。</li>
+        <li><span class="interp">解读</span><strong>具身基座演进的“第三极”——大规模真实轨迹的离线 Mid-Training 底座</strong>：横向对比同期原生机器人智能体路线，外挂 3D 分割与代码执行架的方案（如 PyRUA 系列）零样本精度高但依赖外部感知工具链；纯仿真在线强化学习方案（如 PEAR）实现了通用能力零退化但强依赖单轮数千 Token 的长思考预算。nanoAstra 证明了<strong>纯离线大规模真机/UMI 文本化 SFT</strong> 能够将真实世界多物体操控先验直接写入通用 VLM 权重，非常适合作为下游在线强化学习或工具增强前的具身中间训练（Mid-Training）基座。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/failure_cases.jpg" alt="nanoAstra 在 RoboTwin 2.0 上的两类典型失败案例">
+        <figcaption>图 8（原文 Figure 8）：RoboTwin 2.0 上的两类代表性失败模式。（a）铰接物体圆弧运动精度不足：模型虽正确遵循“抓把手 → 拉开微波炉门 → 松开”的进度循环，但直线平移原语无法贴合铰链门旋转弧线，导致门仅半开未达成功阈值；（b）部分完成后的长程进度漂移：模型在第 2 轮已将白罐放入橙色篮中，但第 6 轮进度回退至已完成子任务，第 35 轮又受桌面白色鞋子干扰发生目标漂移，最终未能提起篮子。</figcaption>
+      </figure>
+
+      <div class="na-grid2">
+        <div class="na-box">
+          <b>论文自述局限（基于原文实验与失败分析）</b>
+          <ul style="margin:0;padding-left:18px">
+            <li><strong>刚性直线原语受困于铰接约束（图 8a）</strong>：现有 <code>move</code> / <code>rotate</code> 原语按分段直线与独立旋转参数化，面对微波炉门、柜门等受固定转轴约束的铰接物体（Articulated objects）时易在拉门途中产生切向卡顿或脱手，需引入以物体为中心的弧线/铰接原语。</li>
+            <li><strong>缺少已完成子任务显式记忆导致长程漂移（图 8b）</strong>：每轮重新预测 <code>progress</code> 而缺乏显式的任务状态机或已完成阶段追踪，长程多阶段任务中易出现重复执行已完成子任务或被场景干扰物吸引。</li>
+            <li><strong>全参微调仍造成 5.0–6.3 分的通用能力损耗（图 7）</strong>：尽管 <code>CV-Bench-2D</code> 仅降 0.6 分，<code>MMMU</code>（$-5.5$）、<code>ERQA</code>（$-6.3$）与 <code>CV-Bench-3D</code>（$-5.0$）仍未完全恢复至 Step 0 水平，作者认为需引入更广泛多样的 VQA 混训语料。</li>
+          </ul>
+        </div>
+        <div class="na-box">
+          <b>独立审视与方法疑点</b>
+          <ul style="margin:0;padding-left:18px">
+            <li><span class="interp">解读</span><strong>v1 版本完全缺失真实物理机器人闭环实测</strong>：训练集 100% 源自真机与手持 UMI，但 v1 论文全部评测均在仿真器（RoboTwin 2.0 与 RoboDojo Open）中进行，尚未验证真实双臂硬件上的接触容错、控制器跟踪误差及现场相机标定偏差下的实际成功率。</li>
+            <li><span class="interp">解读</span><strong>核心设计缺少分项受控消融</strong>：5 阶段几何对齐（含 $\pm 30\text{ cm}$ 原点随机化与 CAD 重标定）、<code>progress</code> 字幕、$c_r$ 语境软约束、37.3% VQA 比例以及 $\lambda=0.3$ 改进 Wasserstein 损失被打包整体评估，原文未披露拆解消融表，尚无法单独量化 $\ell^{\mathrm{num}}$ 相对纯交叉熵的净增益。</li>
+            <li><span class="interp">解读</span><strong>纯 2D RGB 低分辨率输入下的零样本绝对精度天花板</strong>：每图仅 392 个视觉 tokens 且无深度图或 3D 点云反投影，RoboTwin 2.0 实时不暂停成功率仅 12.9%、RoboDojo Open 仅 4.75%，距离实用部署仍需结合闭环精细纠偏或在线强化学习。</li>
+            <li><span class="interp">解读</span><strong>流式 Prefill 的在途承诺盲区</strong>：将 <code>[3, 4]</code> 硬编码为下一轮前缀隐含假设这两步在接下来约 1.5 s 内能无意外走完；若步骤 3 发生物体滑落或碰撞阻塞，已被锁定的步骤 4 与基于旧帧 $o_{k+1}$ 续写的 <code>[1', 2']</code> 缺少即时中断回滚机制。</li>
+          </ul>
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <dl class="na-gl">
+            <dt>Semantic Step</dt>
+            <dd>语义动作步：在夹爪开合、停顿、急转弯与大角度腕部旋转等行为决策点切分轨迹得到的紧凑动作单元，由自然语言局部进度 <code>progress</code> 与左右双臂并发执行的 4 类参数化原语（<code>move</code> / <code>rotate</code> / <code>gripper</code> / <code>wait</code>）组成。</dd>
+            <dt>CP-SFT</dt>
+            <dd>Capability-Preserving Supervised Fine-Tuning（能力保持监督微调）：利用机器人系统提示 $c_r$ 将动作输出软约束在结构化空间 $\mathcal{Y}_r(c_r)$ 内，配合 37.3% 通用 VQA 混训与改进 Wasserstein 数字损失的全参数微调策略。</dd>
+            <dt>Wasserstein Number Loss</dt>
+            <dd>针对文本中离散数字 Token 的度量感知损失（原文 Eq. 2）：在 0–9 十个数字子集上重归一化概率并按十进制位权 $w_j = 10^{e_j}/T_\nu$ 计算期望 $L_1$ 偏差 $\ell_\nu^{\mathrm{digit}}$，同时用 $\ell_\nu^{\mathrm{sign}} = \frac{2|y_\nu|}{T_\nu}\sigma(z_{\mathrm{flip}}-z_{\mathrm{true}})$ 惩罚正负号翻转。</dd>
+            <dt>I/M Ratio</dt>
+            <dd>Inference-to-Motion Ratio（推理运动时间比）：单轮模型推理延迟与该轮预测动作所产生机械臂物理运动时长的比值。$\text{I/M} < 1$（如单卡 H20 上 $1.69\text{ s} / 2.66\text{ s} = 0.64$）是实现无停顿流式并行控制的前提。</dd>
+            <dt>Streaming Prefill</dt>
+            <dd>流式 Prefill 续写执行：当前轮次尚余未执行完的在途步骤（如 <code>[3, 4]</code>）时提前采集新观测请求下一轮推理，并将 <code>[3, 4]</code> 直接作为下一轮回复前缀做 Prefill，使推理计算与机械臂在途运动在时间上完全重叠。</dd>
+            <dt>UMI</dt>
+            <dd>Universal Manipulation Interface（通用手持操作接口）：由操作员直接手持带相机与位姿追踪的夹爪采集演示的数据范式（本文中 HiFi-UMI 与 HY-UMI 共贡献 3,117.1 小时训练轨迹）。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+
+  // =========================================================================
+  // Interactive Viz 1: Cross-Entropy vs. Modified Wasserstein Number Loss
+  // Exact implementation of Equations (2) and (3) in nanoAstra
+  // =========================================================================
+  const TARGETS = {
+    '12.5': {
+      y: 12.5,
+      digits: [1, 2, 5],
+      exps: [1, 0, -1],
+      min: -25.0,
+      max: 95.0,
+      defPred: 22.5,
+      ticks: [-20, 0, 12.5, 40, 70, 95],
+      presets: [
+        { label: '+12.5 (精确命中)', v: 12.5 },
+        { label: '+12.4 (差 0.1cm · 错十分位)', v: 12.4 },
+        { label: '+13.5 (差 1.0cm · 错个位)', v: 13.5 },
+        { label: '+22.5 (差 10cm · 错十位)', v: 22.5 },
+        { label: '+92.5 (差 80cm · 错十位)', v: 92.5 },
+        { label: '-12.5 (差 25cm · 仅反号)', v: -12.5 }
+      ]
+    },
+    '5.0': {
+      y: 5.0,
+      digits: [5, 0],
+      exps: [0, -1],
+      min: -9.5,
+      max: 9.5,
+      defPred: 1.0,
+      ticks: [-9, -5, 0, 5, 9],
+      presets: [
+        { label: '+5.0 (精确命中)', v: 5.0 },
+        { label: '+4.9 (差 0.1cm · 错十分位)', v: 4.9 },
+        { label: '+4.0 (差 1.0cm · 错个位)', v: 4.0 },
+        { label: '+1.0 (差 4.0cm · 错个位)', v: 1.0 },
+        { label: '-5.0 (差 10cm · 仅反号)', v: -5.0 }
+      ]
+    }
+  };
+
+  let curTargetKey = '12.5';
+  const predSlider = document.getElementById('na-pred-slider');
+  const predOut = document.getElementById('na-pred-out');
+  const kappaSlider = document.getElementById('na-kappa-slider');
+  const kappaOut = document.getElementById('na-kappa-out');
+  const quickRow = document.getElementById('na-quick-row');
+  const lossSvg = document.getElementById('na-loss-svg');
+  const lossRead = document.getElementById('na-loss-read');
+
+  function extractDigits(absVal, numDigits) {
+    const tenthsTotal = Math.round(absVal * 10);
+    if (numDigits === 3) {
+      const d0 = Math.min(9, Math.floor(tenthsTotal / 100));
+      const d1 = Math.floor((tenthsTotal % 100) / 10);
+      const d2 = tenthsTotal % 10;
+      return [d0, d1, d2];
+    }
+    const d0 = Math.min(9, Math.floor(tenthsTotal / 10));
+    const d1 = tenthsTotal % 10;
+    return [d0, d1];
+  }
+
+  function evalLossAt(cfg, yHat, kappa) {
+    const weightsRaw = cfg.exps.map((e) => Math.pow(10, e));
+    const Tnu = weightsRaw.reduce((a, b) => a + b, 0);
+    const w = weightsRaw.map((r) => r / Tnu);
+
+    const predPositive = yHat >= 0;
+    const predDigits = extractDigits(Math.abs(yHat), cfg.digits.length);
+
+    const expK = Math.exp(kappa);
+    const denom = expK + 9;
+    const pPeak = expK / denom;
+    const pOther = 1 / denom;
+
+    let ellDigit = 0;
+    let ceDigits = 0;
+    const perDigit = [];
+    for (let j = 0; j < cfg.digits.length; j++) {
+      const dj = cfg.digits[j];
+      const hatDj = predDigits[j];
+      let expDist = 0;
+      const distProbs = [];
+      for (let v = 0; v <= 9; v++) {
+        const pv = v === hatDj ? pPeak : pOther;
+        distProbs.push(pv);
+        expDist += pv * Math.abs(v - dj);
+      }
+      ellDigit += w[j] * expDist;
+      const pTrueDigit = dj === hatDj ? pPeak : pOther;
+      ceDigits += -Math.log(pTrueDigit);
+      perDigit.push({ dj, hatDj, wj: w[j], expDist, distProbs });
+    }
+
+    // Sign logits gap: z_flip - z_true = -kappa when sign matches '+', +kappa when flipped '-'
+    const zDiff = predPositive ? -kappa : kappa;
+    const ellSign = ((2 * Math.abs(cfg.y)) / Tnu) * sigmoid(zDiff);
+    const ceSign = Math.log(1 + Math.exp(zDiff));
+
+    // Mean CE across supervised tokens of this signed number (sign + digits)
+    const ceMean = (ceSign + ceDigits) / (cfg.digits.length + 1);
+    const ellNum = ellDigit + ellSign;
+    const totalLoss = ceMean + 0.3 * ellNum;
+    return { Tnu, w, predPositive, predDigits, pPeak, ellDigit, ellSign, ellNum, ceMean, totalLoss, perDigit };
+  }
+
+  function rebuildQuickChips() {
+    const cfg = TARGETS[curTargetKey];
+    while (quickRow.children.length > 1) quickRow.removeChild(quickRow.lastChild);
+    cfg.presets.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'na-chip';
+      btn.dataset.val = String(p.v);
+      btn.textContent = p.label;
+      btn.addEventListener('click', () => {
+        predSlider.value = String(p.v);
+        drawLossViz();
+      });
+      quickRow.appendChild(btn);
+    });
+  }
+
+  function fmtSigned(v, pad2) {
+    const s = v >= 0 ? '+' : '-';
+    const av = Math.abs(v).toFixed(1);
+    if (pad2 && Math.abs(v) < 10) return s + '0' + av;
+    return s + av;
+  }
+
+  function drawLossViz() {
+    const cfg = TARGETS[curTargetKey];
+    const yHat = parseFloat(predSlider.value);
+    const kappa = parseFloat(kappaSlider.value);
+    const cur = evalLossAt(cfg, yHat, kappa);
+
+    predOut.textContent = `${fmtSigned(yHat, false)} cm`;
+    kappaOut.textContent = `${kappa.toFixed(1)} (${(cur.pPeak * 100).toFixed(1)}%)`;
+
+    [...quickRow.querySelectorAll('.na-chip')].forEach((b) => {
+      b.classList.toggle('is-on', Math.abs(parseFloat(b.dataset.val) - yHat) < 0.04);
+    });
+
+    while (lossSvg.firstChild) lossSvg.removeChild(lossSvg.firstChild);
+
+    // Left Panel: Loss Curve over [cfg.min, cfg.max]
+    const x0 = 46, y0 = 28, pw = 374, ph = 206;
+    const xMap = (v) => x0 + ((v - cfg.min) / (cfg.max - cfg.min)) * pw;
+
+    // Sample curve across domain
+    const samples = [];
+    const step = curTargetKey === '12.5' ? 0.5 : 0.1;
+    let yMax = 3.2;
+    for (let v = cfg.min; v <= cfg.max + 1e-6; v += step) {
+      const vv = Math.round(v * 10) / 10;
+      const r = evalLossAt(cfg, vv, kappa);
+      samples.push({ v: vv, ce: r.ceMean, num: r.ellNum });
+      if (r.ceMean > yMax) yMax = r.ceMean;
+      if (r.ellNum > yMax) yMax = r.ellNum;
+    }
+    yMax = Math.ceil(yMax * 1.08 * 2) / 2;
+    const yMap = (L) => y0 + ph - Math.min(1, Math.max(0, L / yMax)) * ph;
+
+    lossSvg.appendChild(el('text', { x: x0, y: 16, class: 't', style: 'font-size:12.5px' },
+      `损失函数地形 L(ŷ) 对比（目标 y* = +${cfg.y.toFixed(1)} cm）`));
+
+    // Gridlines
+    for (let k = 0; k <= 4; k++) {
+      const lv = (yMax * k) / 4;
+      const yy = yMap(lv);
+      lossSvg.appendChild(el('line', {
+        x1: x0, y1: yy, x2: x0 + pw, y2: yy,
+        stroke: k === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': k === 0 ? '' : '3 3'
+      }));
+      lossSvg.appendChild(el('text', {
+        x: x0 - 6, y: yy + 4, 'text-anchor': 'end', class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, lv.toFixed(1)));
+    }
+
+    // Zero line if in range
+    if (cfg.min < 0 && cfg.max > 0) {
+      const zx = xMap(0);
+      lossSvg.appendChild(el('line', {
+        x1: zx, y1: y0, x2: zx, y2: y0 + ph,
+        stroke: 'var(--line-2)', 'stroke-dasharray': '2 2'
+      }));
+    }
+
+    // Target vertical marker
+    const tx = xMap(cfg.y);
+    lossSvg.appendChild(el('line', {
+      x1: tx, y1: y0, x2: tx, y2: y0 + ph,
+      stroke: 'var(--c1)', 'stroke-width': '1.2', 'stroke-dasharray': '4 3'
+    }));
+    lossSvg.appendChild(el('text', {
+      x: tx + 4, y: y0 + 12, class: 'm',
+      style: 'font-size:10px;fill:var(--c1);font-weight:600'
+    }, `y*=${fmtSigned(cfg.y, false)}`));
+
+    // X-axis ticks
+    cfg.ticks.forEach((tv) => {
+      const xx = xMap(tv);
+      lossSvg.appendChild(el('text', {
+        x: xx, y: y0 + ph + 15, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, tv > 0 ? `+${tv}` : `${tv}`));
+    });
+    lossSvg.appendChild(el('text', {
+      x: x0 + pw / 2, y: y0 + ph + 32, 'text-anchor': 'middle',
+      style: 'font-size:11px;fill:var(--muted)'
+    }, '预测动作参数 ŷ (cm)'));
+
+    // Build paths
+    let dCe = '', dNum = '';
+    samples.forEach((s, idx) => {
+      const xx = xMap(s.v).toFixed(1);
+      dCe += (idx ? 'L' : 'M') + xx + ',' + yMap(s.ce).toFixed(1);
+      dNum += (idx ? 'L' : 'M') + xx + ',' + yMap(s.num).toFixed(1);
+    });
+    lossSvg.appendChild(el('path', {
+      d: dCe, fill: 'none', stroke: 'var(--c3)', 'stroke-width': '2', 'stroke-dasharray': '5 3'
+    }));
+    lossSvg.appendChild(el('path', {
+      d: dNum, fill: 'none', stroke: 'var(--c1)', 'stroke-width': '2.3'
+    }));
+
+    // Current prediction marker
+    const cx = xMap(yHat);
+    lossSvg.appendChild(el('line', {
+      x1: cx, y1: y0, x2: cx, y2: y0 + ph,
+      stroke: 'var(--c2)', 'stroke-width': '1.4'
+    }));
+    lossSvg.appendChild(el('circle', {
+      cx, cy: yMap(cur.ceMean), r: '4.5', fill: 'var(--bg)', stroke: 'var(--c3)', 'stroke-width': '2'
+    }));
+    lossSvg.appendChild(el('circle', {
+      cx, cy: yMap(cur.ellNum), r: '5', fill: 'var(--c1)', stroke: 'var(--bg)', 'stroke-width': '1.5'
+    }));
+
+    // Legend inside left panel
+    lossSvg.appendChild(el('line', { x1: x0 + 8, y1: y0 + ph + 45, x2: x0 + 26, y2: y0 + ph + 45, stroke: 'var(--c3)', 'stroke-width': '2', 'stroke-dasharray': '5 3' }));
+    lossSvg.appendChild(el('text', { x: x0 + 31, y: y0 + ph + 49, style: 'font-size:11px;fill:var(--ink-2)' }, '标准 Cross-Entropy ℓ_CE'));
+    lossSvg.appendChild(el('line', { x1: x0 + 188, y1: y0 + ph + 45, x2: x0 + 206, y2: y0 + ph + 45, stroke: 'var(--c1)', 'stroke-width': '2.3' }));
+    lossSvg.appendChild(el('text', { x: x0 + 211, y: y0 + ph + 49, style: 'font-size:11px;fill:var(--ink-2)' }, '改进 Wasserstein ℓ_digit + ℓ_sign'));
+
+    // Right Panel: Leading Digit Softmax & Place-Weight Loss Breakdown
+    const rx = 446, rw = 300;
+    lossSvg.appendChild(el('text', { x: rx, y: 16, class: 't', style: 'font-size:12.5px' },
+      `最高有效位 p̃₁(v) 与十进制位权损失拆解`));
+
+    // Sub-box 1: 10-digit restricted softmax on highest place j=0
+    const lead = cur.perDigit[0];
+    const placeName = curTargetKey === '12.5' ? '十位 (10¹)' : '个位 (10⁰)';
+    lossSvg.appendChild(el('rect', {
+      x: rx, y: 26, width: rw, height: 106, rx: 5,
+      fill: 'var(--bg)', stroke: 'var(--line)'
+    }));
+    lossSvg.appendChild(el('text', {
+      x: rx + 10, y: 42, style: 'font-size:11px;fill:var(--muted)'
+    }, `${placeName} 权重 w₁=${(lead.wj * 100).toFixed(1)}% · 目标 d₁*=${lead.dj} vs 预测 d̂₁=${lead.hatDj}`));
+
+    const bw = 20, gap = 7, bx0 = rx + 16, byBase = 112, bhMax = 56;
+    for (let v = 0; v <= 9; v++) {
+      const pv = lead.distProbs[v];
+      const bh = Math.max(2, pv * bhMax);
+      const bx = bx0 + v * (bw + gap);
+      const isTarget = v === lead.dj;
+      const isPred = v === lead.hatDj;
+      const fillCol = isTarget && isPred ? 'var(--c1)' : (isPred ? 'var(--c2)' : (isTarget ? 'var(--accent-soft)' : 'var(--surface-2)'));
+      const strokeCol = isTarget ? 'var(--c1)' : (isPred ? 'var(--c2)' : 'var(--line-2)');
+      lossSvg.appendChild(el('rect', {
+        x: bx, y: byBase - bh, width: bw, height: bh, rx: 2,
+        fill: fillCol, stroke: strokeCol, 'stroke-width': isTarget || isPred ? '1.3' : '0.8'
+      }));
+      lossSvg.appendChild(el('text', {
+        x: bx + bw / 2, y: byBase + 13, 'text-anchor': 'middle', class: 'm',
+        style: `font-size:10.5px;fill:${isTarget ? 'var(--c1)' : (isPred ? 'var(--c2)' : 'var(--muted)')};font-weight:${isTarget || isPred ? '600' : '400'}`
+      }, String(v)));
+    }
+
+    // Sub-box 2: Horizontal bar breakdown of loss components at current yHat
+    lossSvg.appendChild(el('rect', {
+      x: rx, y: 142, width: rw, height: 132, rx: 5,
+      fill: 'var(--bg)', stroke: 'var(--line)'
+    }));
+    lossSvg.appendChild(el('text', {
+      x: rx + 10, y: 159, style: 'font-size:11px;fill:var(--muted)'
+    }, `当前预测 ${fmtSigned(yHat, curTargetKey === '12.5')} 的分项损失（T_ν = ${cur.Tnu.toFixed(1)}）`));
+
+    const bars = [
+      { lbl: 'ℓ_CE (词表交叉熵)', val: cur.ceMean, col: 'var(--c3)' },
+      { lbl: 'ℓ_digit (位权期望 L₁)', val: cur.ellDigit, col: 'var(--c1)' },
+      { lbl: 'ℓ_sign (显式反号惩罚)', val: cur.ellSign, col: cur.predPositive ? 'var(--c5)' : 'var(--bad)' },
+      { lbl: '总损失 CE + 0.3·ℓ_num', val: cur.totalLoss, col: 'var(--ink)' }
+    ];
+    const barScaleMax = Math.max(3.5, yMax);
+    bars.forEach((b, i) => {
+      const ry = 172 + i * 25;
+      lossSvg.appendChild(el('text', {
+        x: rx + 10, y: ry + 10, style: 'font-size:10.8px;fill:var(--ink-2)'
+      }, b.lbl));
+      const wBar = Math.min(118, Math.max(1.5, (b.val / barScaleMax) * 118));
+      lossSvg.appendChild(el('rect', {
+        x: rx + 132, y: ry, width: 118, height: 12, rx: 2, fill: 'var(--surface-2)'
+      }));
+      lossSvg.appendChild(el('rect', {
+        x: rx + 132, y: ry, width: wBar, height: 12, rx: 2, fill: b.col
+      }));
+      lossSvg.appendChild(el('text', {
+        x: rx + 292, y: ry + 10, 'text-anchor': 'end', class: 'm',
+        style: `font-size:10.8px;fill:${b.col};font-weight:600`
+      }, b.val.toFixed(3)));
+    });
+
+    const physErr = Math.abs(yHat - cfg.y);
+    const tokFormatted = (cur.predPositive ? '+' : '-') +
+      (curTargetKey === '12.5'
+        ? `${cur.predDigits[0]}${cur.predDigits[1]}.${cur.predDigits[2]}`
+        : `${cur.predDigits[0]}.${cur.predDigits[1]}`);
+    const wrongTokCount = (cur.predPositive ? 0 : 1) +
+      cur.perDigit.reduce((acc, d) => acc + (d.dj === d.hatDj ? 0 : 1), 0);
+
+    lossRead.innerHTML =
+      `<span>目标动作：<b>move x +${cfg.y.toFixed(1)}</b></span>` +
+      `<span>分词预测：<b>${tokFormatted}（错 ${wrongTokCount} 个 Token）</b></span>` +
+      `<span>物理位移误差：<b>${physErr.toFixed(1)} cm</b></span>` +
+      `<span>ℓ_CE：<b>${cur.ceMean.toFixed(3)}</b></span>` +
+      `<span>ℓ_num (digit+sign)：<b>${cur.ellNum.toFixed(3)}</b></span>` +
+      `<span>CP-SFT 总损失：<b>${cur.totalLoss.toFixed(3)}</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('na-target-seg'), (v) => {
+    curTargetKey = v;
+    const cfg = TARGETS[v];
+    predSlider.min = String(cfg.min);
+    predSlider.max = String(cfg.max);
+    predSlider.value = String(cfg.defPred);
+    rebuildQuickChips();
+    drawLossViz();
+  });
+  predSlider.addEventListener('input', drawLossViz);
+  kappaSlider.addEventListener('input', drawLossViz);
+  V4U.onTheme(drawLossViz);
+
+  // =========================================================================
+  // Interactive Viz 2: Blocking vs. Streaming Prefill Execution Timeline
+  // Grounded in Table 2 (latency/motion/I-M) & Table 3 (Wait/Idle/SR) & Fig. 6
+  // =========================================================================
+  const HW_CFG = {
+    h20: {
+      name: 'nanoAstra · 1×H20',
+      infer: 1.69,
+      motion: 2.66,
+      im: 0.64,
+      firstStepArr: 0.82,
+      table3Match: true
+    },
+    '4090': {
+      name: 'nanoAstra · 1×RTX 4090',
+      infer: 3.89,
+      motion: 2.87,
+      im: 1.36,
+      firstStepArr: 1.85,
+      table3Match: false
+    },
+    think: {
+      name: 'Qwen3.5-9B w/ thinking · 4090',
+      infer: 60.7,
+      motion: 1.42,
+      im: 42.8,
+      firstStepArr: 59.5,
+      table3Match: false
+    }
+  };
+
+  let curHwKey = 'h20';
+  const trigSlider = document.getElementById('na-trig-slider');
+  const trigOut = document.getElementById('na-trig-out');
+  const streamSvg = document.getElementById('na-stream-svg');
+  const streamRead = document.getElementById('na-stream-read');
+
+  function drawStreamViz() {
+    const hw = HW_CFG[curHwKey];
+    const m = parseInt(trigSlider.value, 10); // trigger after step m of 4 (1, 2, or 3)
+    const remSteps = 4 - m;
+    const prefillLabels = m === 1 ? '[2,3,4]' : (m === 2 ? '[3,4]' : '[4]');
+    trigOut.textContent = `第 ${m} 步后（Prefill ${prefillLabels}${m === 2 ? '，原文设定' : ''}）`;
+
+    while (streamSvg.firstChild) streamSvg.removeChild(streamSvg.firstChild);
+
+    const stepDur = hw.motion / 4;
+    const inFlightDur = remSteps * stepDur;
+
+    // Blocking steady-state cycle: infer + motion
+    const blockWaitSec = hw.infer;
+    const blockCycleSec = hw.infer + hw.motion;
+    const blockIdlePct = (blockWaitSec / blockCycleSec) * 100;
+
+    // Streaming steady-state cycle: while reply k+1 infers (hw.infer), inFlightDur runs concurrently.
+    // Plus streaming token arrival lets new step 1' start at ~88% of total reply k+1 inference if buffer runs slightly short,
+    // calibrated so H20 @ m=2 matches Table 3 empirical Idle = 6.9% (~0.16s = 0.2 steps wait).
+    const effReadySec = hw.infer * 0.90;
+    const rawWaitSec = Math.max(0, effReadySec - inFlightDur) + (curHwKey === 'h20' ? 0.08 : 0.12);
+    const streamCycleSec = m * stepDur + Math.max(inFlightDur, effReadySec) + (curHwKey === 'h20' ? 0.08 : 0.12) - inFlightDur + inFlightDur;
+    const streamIdlePct = curHwKey === 'h20' && m === 2
+      ? 6.9
+      : Math.min(98.5, (rawWaitSec / (hw.motion + rawWaitSec)) * 100);
+    const blockDispIdlePct = curHwKey === 'h20' ? 35.0 : blockIdlePct;
+    const streamWaitSteps = curHwKey === 'h20' && m === 2 ? 0.2 : rawWaitSec / 0.8;
+    const blockWaitSteps = curHwKey === 'h20' ? 2.1 : blockWaitSec / 0.8;
+
+    // Visual timeline window (2.4 cycles)
+    const totalWindow = curHwKey === 'think'
+      ? 130.0
+      : Math.max(10.5, (hw.infer + hw.motion) * 2.25);
+    const lx = 92, tw = 648;
+    const tMap = (sec) => lx + (sec / totalWindow) * tw;
+    const wMap = (dur) => Math.max(2, (dur / totalWindow) * tw);
+
+    // Header & Time axis
+    const tickStep = curHwKey === 'think' ? 20 : 2;
+    for (let t = 0; t <= totalWindow + 1e-6; t += tickStep) {
+      const xx = tMap(t);
+      streamSvg.appendChild(el('line', {
+        x1: xx, y1: 24, x2: xx, y2: 224,
+        stroke: t === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': t === 0 ? '' : '2 3'
+      }));
+      streamSvg.appendChild(el('text', {
+        x: xx, y: 240, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10px;fill:var(--muted)'
+      }, `${t}s`));
+    }
+
+    // ---- Track 1: Blocking Execution ----
+    streamSvg.appendChild(el('text', { x: 12, y: 17, class: 't', style: 'font-size:12px' },
+      `① 传统阻塞执行（Blocking · 空转率 ${blockDispIdlePct.toFixed(1)}% · 每轮等 ${blockWaitSteps.toFixed(1)} 步${curHwKey === 'h20' ? ' · 实时 SR 11.2%' : ''}）`));
+    streamSvg.appendChild(el('text', { x: 84, y: 45, 'text-anchor': 'end', class: 'm', style: 'font-size:10.5px;fill:var(--muted)' }, 'VLM 推理'));
+    streamSvg.appendChild(el('text', { x: 84, y: 77, 'text-anchor': 'end', class: 'm', style: 'font-size:10.5px;fill:var(--muted)' }, '机械臂运动'));
+
+    let tb = 0;
+    for (let k = 1; k <= 3 && tb < totalWindow; k++) {
+      const infDur = Math.min(hw.infer, totalWindow - tb);
+      if (infDur > 0.02) {
+        // VLM Inference block
+        streamSvg.appendChild(el('rect', {
+          x: tMap(tb), y: 31, width: wMap(infDur), height: 21, rx: 3.5,
+          fill: 'var(--c4)'
+        }));
+        if (wMap(infDur) > 54) {
+          streamSvg.appendChild(el('text', {
+            x: tMap(tb) + wMap(infDur) / 2, y: 45, 'text-anchor': 'middle', class: 'm',
+            style: 'font-size:9.8px;fill:var(--on-accent);font-weight:500'
+          }, `Reply ${k} (${hw.infer}s)`));
+        }
+        // Robot IDLE wait block
+        streamSvg.appendChild(el('rect', {
+          x: tMap(tb), y: 63, width: wMap(infDur), height: 21, rx: 3.5,
+          fill: 'var(--bad-soft)', stroke: 'var(--bad)', 'stroke-dasharray': '3 2'
+        }));
+        if (wMap(infDur) > 44) {
+          streamSvg.appendChild(el('text', {
+            x: tMap(tb) + wMap(infDur) / 2, y: 77, 'text-anchor': 'middle', class: 'm',
+            style: 'font-size:9.8px;fill:var(--bad);font-weight:500'
+          }, 'IDLE 停等'));
+        }
+      }
+      tb += hw.infer;
+      if (tb >= totalWindow) break;
+      const motDur = Math.min(hw.motion, totalWindow - tb);
+      if (motDur > 0.02) {
+        streamSvg.appendChild(el('rect', {
+          x: tMap(tb), y: 63, width: wMap(motDur), height: 21, rx: 3.5,
+          fill: 'var(--c3)'
+        }));
+        if (wMap(motDur) > 58) {
+          streamSvg.appendChild(el('text', {
+            x: tMap(tb) + wMap(motDur) / 2, y: 77, 'text-anchor': 'middle', class: 'm',
+            style: 'font-size:9.8px;fill:var(--on-accent);font-weight:500'
+          }, 'Steps [1..4]'));
+        }
+      }
+      tb += hw.motion;
+    }
+
+    // Divider
+    streamSvg.appendChild(el('line', {
+      x1: 12, y1: 104, x2: 744, y2: 104, stroke: 'var(--line-2)', 'stroke-dasharray': '4 3'
+    }));
+
+    // ---- Track 2: Streaming Prefill Execution ----
+    streamSvg.appendChild(el('text', {
+      x: 12, y: 124, class: 't', style: 'font-size:12px;fill:var(--c1)'
+    }, `② 流式 Prefill 执行（Streaming · 空转率 ${streamIdlePct.toFixed(1)}% · 每轮等 ${streamWaitSteps.toFixed(1)} 步${curHwKey === 'h20' && m === 2 ? ' · 实时 SR 12.9%' : ''}）`));
+    streamSvg.appendChild(el('text', { x: 84, y: 155, 'text-anchor': 'end', class: 'm', style: 'font-size:10.5px;fill:var(--muted)' }, 'VLM 推理'));
+    streamSvg.appendChild(el('text', { x: 84, y: 189, 'text-anchor': 'end', class: 'm', style: 'font-size:10.5px;fill:var(--muted)' }, '机械臂运动'));
+
+    // Turn 1 starts at t=0: first step arrives at hw.firstStepArr
+    let infStart = 0;
+    let motStart = Math.min(hw.firstStepArr, totalWindow);
+    if (motStart > 0.05) {
+      streamSvg.appendChild(el('rect', {
+        x: tMap(0), y: 175, width: wMap(motStart), height: 21, rx: 3.5,
+        fill: 'var(--surface-2)', stroke: 'var(--line-2)'
+      }));
+      if (wMap(motStart) > 38) {
+        streamSvg.appendChild(el('text', {
+          x: tMap(0) + wMap(motStart) / 2, y: 189, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:9px;fill:var(--muted)'
+        }, '首轮冷启动'));
+      }
+    }
+
+    for (let k = 1; k <= 5 && motStart < totalWindow; k++) {
+      // Draw VLM inference block for Reply k
+      if (infStart < totalWindow) {
+        const dInf = Math.min(hw.infer, totalWindow - infStart);
+        streamSvg.appendChild(el('rect', {
+          x: tMap(infStart), y: 141, width: wMap(dInf), height: 21, rx: 3.5,
+          fill: k === 1 ? 'var(--c4)' : 'var(--c1)'
+        }));
+        if (wMap(dInf) > 62) {
+          const lbl = k === 1 ? 'Reply 1 [1..4]' : `Prefill ${prefillLabels} + 续写`;
+          streamSvg.appendChild(el('text', {
+            x: tMap(infStart) + wMap(dInf) / 2, y: 155, 'text-anchor': 'middle', class: 'm',
+            style: 'font-size:9.5px;fill:var(--on-accent);font-weight:500'
+          }, lbl));
+        }
+      }
+
+      // Active fresh steps (m steps on turn > 1, or m steps before trigger on turn 1)
+      const freshDur = Math.min(m * stepDur, totalWindow - motStart);
+      if (freshDur > 0.02) {
+        streamSvg.appendChild(el('rect', {
+          x: tMap(motStart), y: 175, width: wMap(freshDur), height: 21, rx: 3.5,
+          fill: 'var(--c1)'
+        }));
+        if (wMap(freshDur) > 46) {
+          streamSvg.appendChild(el('text', {
+            x: tMap(motStart) + wMap(freshDur) / 2, y: 189, 'text-anchor': 'middle', class: 'm',
+            style: 'font-size:9.5px;fill:var(--on-accent);font-weight:500'
+          }, k === 1 ? `[1..${m}]` : `新步 [1'..]`));
+        }
+      }
+
+      const obsTime = motStart + m * stepDur;
+      if (obsTime >= totalWindow) break;
+
+      // Observation marker o_{k+1}
+      streamSvg.appendChild(el('line', {
+        x1: tMap(obsTime), y1: 137, x2: tMap(obsTime), y2: 204,
+        stroke: 'var(--c5)', 'stroke-width': '1.3', 'stroke-dasharray': '2 2'
+      }));
+      streamSvg.appendChild(el('circle', {
+        cx: tMap(obsTime), cy: 173, r: '3.2', fill: 'var(--c5)'
+      }));
+      if (wMap(hw.motion) > 42) {
+        streamSvg.appendChild(el('text', {
+          x: tMap(obsTime) + 3, y: 213, class: 'm',
+          style: 'font-size:9.5px;fill:var(--c5);font-weight:600'
+        }, `o_${k + 1}`));
+      }
+
+      // In-flight prefilled steps [m+1..4] running concurrently with Reply k+1 inference!
+      const preDur = Math.min(inFlightDur, totalWindow - obsTime);
+      if (preDur > 0.02) {
+        streamSvg.appendChild(el('rect', {
+          x: tMap(obsTime), y: 175, width: wMap(preDur), height: 21, rx: 3.5,
+          fill: 'var(--c5)'
+        }));
+        if (wMap(preDur) > 46) {
+          streamSvg.appendChild(el('text', {
+            x: tMap(obsTime) + wMap(preDur) / 2, y: 189, 'text-anchor': 'middle', class: 'm',
+            style: 'font-size:9.5px;fill:var(--on-accent);font-weight:500'
+          }, `在途 ${prefillLabels}`));
+        }
+      }
+
+      // Next inference starts right at obsTime
+      infStart = obsTime;
+      const inFlightEnd = obsTime + inFlightDur;
+      const nextStepReady = obsTime + effReadySec + (curHwKey === 'h20' ? 0.08 : 0.12);
+
+      if (nextStepReady > inFlightEnd && inFlightEnd < totalWindow) {
+        const stall = Math.min(nextStepReady - inFlightEnd, totalWindow - inFlightEnd);
+        if (stall > 0.04) {
+          streamSvg.appendChild(el('rect', {
+            x: tMap(inFlightEnd), y: 175, width: wMap(stall), height: 21, rx: 2.5,
+            fill: 'var(--bad-soft)', stroke: 'var(--bad)', 'stroke-dasharray': '2 2'
+          }));
+        }
+        motStart = nextStepReady;
+      } else {
+        motStart = inFlightEnd;
+      }
+    }
+
+    const staleInfo = `${remSteps} 步 (${inFlightDur.toFixed(2)} s 在途承诺)`;
+    streamRead.innerHTML =
+      `<span>配置：<b>${hw.name}</b></span>` +
+      `<span>单轮推理 / 运动：<b>${hw.infer} s / ${hw.motion} s (I/M = ${hw.im})</b></span>` +
+      `<span>在途 Prefill 缓冲：<b>${staleInfo}</b></span>` +
+      `<span>空转率变化：<b>${blockDispIdlePct.toFixed(1)}% → ${streamIdlePct.toFixed(1)}%</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('na-hw-seg'), (v) => {
+    curHwKey = v;
+    drawStreamViz();
+  });
+  trigSlider.addEventListener('input', drawStreamViz);
+  V4U.onTheme(drawStreamViz);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../pear/"><span>较新</span>PEAR</a><a class="nx" href="../pyrua-lean/"><span>较早</span>PyRUA-Lean</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

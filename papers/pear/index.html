@@ -1,0 +1,1561 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>PEAR：在纯仿真中用强化学习训练推理模型原生操控真实机器人 · Vis4Und</title>
+<meta name="description" content="PEAR (arXiv:2611.18562) 中文学术精读：零人类示教、零外部视觉工具，通过三阶段纯仿真在线强化学习（RURL）让开源 Qwen3.8-27B 原生输出增量末端位姿操控真实双臂机器人，且九项通用基准零退化。">
+<style>
+.pear-insp{padding:14px 16px;font:400 13.5px/1.6 var(--f-sans);color:var(--ink-2);display:flex;flex-direction:column;gap:10px;min-width:0}
+.pear-insp-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.pear-insp-head b{font:600 13.5px/1.35 var(--f-sans);color:var(--ink)}
+.pear-insp-head span{font:400 11.5px/1.3 var(--f-mono);color:var(--muted)}
+.pear-code{margin:0;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:5px;font:400 11.8px/1.55 var(--f-mono);color:var(--ink-2);white-space:pre-wrap;word-break:break-word;max-height:190px;overflow-y:auto}
+.pear-dapo-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:5px;font:400 12.5px/1.4 var(--f-sans)}
+.pear-dapo-dots{display:flex;gap:5px;align-items:center}
+.pear-dapo-dot{width:16px;height:16px;border-radius:3px;border:1px solid var(--line-2);display:inline-flex;align-items:center;justify-content:center;font:600 10px/1 var(--f-mono)}
+.pear-subgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+@media (max-width:640px){.pear-subgrid{grid-template-columns:1fr}}
+.pear-mini{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:400 14.5px/1.65 var(--f-serif)}
+.pear-mini b{display:block;font:600 13px/1.4 var(--f-sans);color:var(--ink);margin-bottom:4px}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2611.18562" target="_blank" rel="noopener">arXiv:2611.18562</a>
+      <span>·</span>
+      <span>MIT · UC Berkeley · UCSD · NVIDIA · Inco AI</span>
+    </p>
+    <h1>PEAR：在纯仿真中用强化学习训练推理模型原生操控真实机器人</h1>
+    <p class="blog-subtitle">不依赖人类示教、外部视觉工具或动作技能库，仅凭多视角原始 RGB 与增量末端位姿 JSON 协议，通过三阶段纯仿真在线强化学习让开源 27B 推理模型习得零样本真机双臂操控，并在九项通用基准上保持零退化。</p>
+    <p class="blog-byline">Training Reasoning Models in Simulation to Natively Use Real Robots · Jiaming Tang*, Zhuoyang Zhang*, Junxian Guo* 等 · <a href="https://github.com/mit-han-lab/pear" target="_blank" rel="noopener">github.com/mit-han-lab/pear</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig_method.jpg" alt="机器人使用强化学习（RURL）与 PEAR 总体框架">
+      <figcaption>图 1（原文 Figure 1）：机器人使用强化学习（RURL）总览。模型沿用计算机使用智能体（CUA）的交互范式：每轮直接观测相机 RGB 帧与机械臂状态，经长链思维推理输出下一步末端执行器增量位姿（上）；完全在仿真环境（LIBERO 与 RoboDojo）中通过在线强化学习后训练 <code>Qwen3.8-27B</code>（左），无需任何外部工具架（Harness）或真机数据即可零样本部署至物理双臂 YAM 机器人（右）。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>零示教、零外部工具原生闭环</strong>：完全不使用人类遥操作示教（零 SFT），也不挂载 SAM 分割、深度传感器、6D 位姿估计器或抓取规划器；模型仅读取 2–3 路原始 RGB 图像与厘米/弧度为单位的 JSON 状态，在思维链内完成三维空间推理并直接输出单步增量末端位姿（$\Delta\text{EEF}$）。</li>
+          <li><strong>三阶段纯仿真课程跨越稀疏奖励冷启动</strong>：在二值结果奖励 $R(\tau)\in\{0,1\}$ 下，通过三阶段全异步 GRPO 课程（340 步更新，每步 128 有效组 $\times$ 8 轨迹），将 LIBERO 2,000 集评测成功率从基座的 <strong>1.6%</strong> 提升至 <strong>74.4%</strong>，超越 medium 推理档位的 GPT-6 Astra（49.3%）与 GPT-6.1 Sol（48.1%），逼近 max 档位（80.6% / 76.2%）。</li>
+          <li><strong>反事实指令遵循与零样本真机双臂迁移</strong>：在同场景换任务、交换物体布局的 LIBERO-Pro 反事实扰动下，成功率达 <strong>57.4%</strong> 与 <strong>57.5%</strong>（示教微调 VLA $\pi_{0.5}$ 骤降至 0.75% 与 20.8%）；跨基准零样本评测 RoboLab-120 达 <strong>37.3%</strong>，并在从未见过的物理双臂 YAM 上实现 <strong>60.0%（18/30）</strong> 零样本成功率（基座 0/30）。</li>
+          <li><strong>九项通用基准零遗忘，但强依赖高推理预算</strong>：后训练后在 AIME 2026（98.5）、GPQA Diamond（89.7）、LiveCodeBench v6（88.4）、MMMU 等 9 项基准上配对均值仅变动 <strong>$-0.15$ 分</strong>（全部 95% 置信区间跨零）；但若将推理努力从 <code>xhigh</code>（3.23k 思考 tokens/轮）降至 <code>low</code>（0.86k tokens/轮），LIBERO 成功率即从 74.4% 跌至 <strong>21.9%</strong>。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>一个开源通用多模态推理模型（VLM），能否在<strong>不依赖任何人类示教数据</strong>、<strong>不借助任何外部视觉与规划工具</strong>（无 SAM 分割掩码、无深度图与点云反投影、无位姿估计器、无预置动作原语库）的前提下，仅凭纯仿真试错就学会从原始 RGB 像素原生控制真实物理机器人？</p>
+      <p>在 PEAR 之前，通用机器人操作主要沿两条技术路线演进，但各自存在结构性瓶颈：</p>
+      <ul>
+        <li><strong>示教监督微调 VLA（如 $\pi_0$、$\pi_{0.5}$、OpenVLA）</strong>：在任务专属遥操作轨迹上做监督微调（SFT），同分布动作复现精度极高（$\pi_{0.5}$ 在 LIBERO 达 96.9%），但极易退化为“背诵初始视觉场景到固定轨迹的映射”。一旦保持场景不变而下达新指令（LIBERO-Pro Task 扰动），$\pi_{0.5}$ 仍会机械执行旧动作，成功率暴跌至 <strong>0.75%</strong>；同时，狭窄具身数据上的 SFT 往往会损伤大模型的通用推理能力。</li>
+        <li><strong>外挂工具架的机器人使用智能体（Harnessed RUA，如 ORA、ASPIRE、OpenRUA）</strong>：前沿闭源模型（如 GPT-6 Astra、Claude Fable 5.2）已展现出直接作为机器人策略的泛化潜力，而开源模型直接上机成功率极低（<code>Qwen3.8-27B</code> 在 LIBERO 仅 1.6%）。为此，既有开源方案普遍在外层包裹重型 Harness（调用 SAM 3 分割目标、结合深度图解算抓取点、将连续空间裁剪为少量离散技能选项）。这种人为脚手架虽降低了局部定位门槛，却锁死了动作空间，使执笔作画、用三角板推齐积木等非标操作难以表达。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_loop.png" alt="计算机使用智能体与机器人使用智能体的单轮交互闭环对比">
+        <figcaption>图 2（原文 Figure 2）：单轮机器人原生使用闭环。上：计算机使用智能体（CUA）观察屏幕截图，经文本推理输出鼠标点击或按键，由操作系统执行；下：PEAR 训练的机器人使用智能体（RUA）观察多视角相机帧与机械臂当前位姿，在思维链中推理三维空间运动并输出末端执行器下一目标位姿，交由外部逆运动学（IK）与底层控制器执行。历史轮次与原始指令完整保留在上下文窗口内，仿真与真机共享同一交互协议。</figcaption>
+      </figure>
+
+      <p>PEAR 的核心洞察来自<strong>计算机使用智能体（Computer-Use Agent, CUA）</strong>的后训练范式：OpenAI CUA 与 UI-TARS-2 并非靠外挂 OCR 检测框工作，而是通过多轮在线强化学习直接从截图中学会原生定位与点击。作者据此提出<strong>机器人使用强化学习（Robot-Use Reinforcement Learning, RURL）</strong>并构建专用异步后训练引擎 <strong>PEAR（Post-training Engine for Agentic Robotics）</strong>：把相机 RGB 帧视作“物理世界截图”，把笛卡尔空间末端增量位姿 JSON 视作“鼠标点击指令”，将机器人特有的逆运动学（IK）与关节控制器隔离在模型外部，从而让开源推理模型在纯仿真在线试错中内化空间定位、动作规划与失败纠偏能力。</p>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>零工具 EEF JSON 动作接口与闭环执行协议</h3>
+      <p>为实现跨仿真器与跨物理本体的零代码迁移，PEAR 将不同构型的机器人统一抽象为“<strong>命名部件（named parts）+ 命名物理量（named quantities）</strong>”的纯文本 JSON 接口，空间长度统一采用<strong>厘米（cm）</strong>，欧拉角姿态（<code>roll</code>, <code>pitch</code>, <code>yaw</code>）统一采用<strong>弧度（rad）</strong>，夹爪开合度（<code>width</code>）采用标量数值。</p>
+      <p>在第 $t$ 轮交互中，观测 $o_t$ 由当前各部件状态 JSON 与 2–3 路原始 RGB 图像组成（无深度通道、无外部检测框）。策略网络 $\pi_\theta$ 接收包含系统提示词 $p$ 及全部历史轮次的上下文 $h_t = (p, o_1, y_1, \dots, o_t)$，先在 <code>xhigh</code> 推理预算下生成自由格式思维链（估算目标在相机坐标系与基座坐标系下的方位差、核查上一轮动作是否到位或碰撞受阻），最后在回复末尾输出<strong>唯一一个 fenced <code>json</code> 代码块</strong>作为动作，填写真实控制量的单步<strong>变化量（delta）</strong>，保持不变的维度写 <code>0</code>。</p>
+
+      <div class="pear-subgrid">
+        <div class="pear-mini">
+          <b>单臂协议（LIBERO Franka / RoboLab）</b>
+          输入 2 路 RGB（固定视角 <code>agentview</code> 或 <code>over_shoulder</code> + 腕部 <code>wrist</code>）及单臂 6-DoF 位姿与夹爪状态；动作由 LIBERO 的操作空间控制器（OSC）或 RoboLab 笛卡尔控制器驱动。
+        </div>
+        <div class="pear-mini">
+          <b>双臂协议（RoboDojo ARX / 真机 YAM）</b>
+          输入 3 路 RGB（头顶俯视 <code>head</code> + <code>left_wrist</code> + <code>right_wrist</code>）及 4 个部件（<code>left_arm</code>, <code>right_arm</code>, <code>left_gripper</code>, <code>right_gripper</code>，共 14 维增量），双臂共享两基座连线中点坐标系（<code>+x</code> 向前、<code>+y</code> 向左、<code>+z</code> 向上）。
+        </div>
+      </div>
+
+      <p>与输出高频连续轨迹块的动作分块（Action Chunking）不同，PEAR 每轮仅下发<strong>单个目标末端位姿</strong>。外部 IK 与控制器驱动机械臂运动，直至<strong>所有目标量到达且机械臂完全静止</strong>，或<strong>途中被物体/关节限位阻挡停下</strong>，随后立即采集新观测进入第 $t+1$ 轮。若模型输出的目标位姿超出工作空间导致 IK 无解，环境会提示重试并将该次重试计入轮数预算。单局回合 $\tau = (o_1, y_1, \dots, o_T, y_T)$ 在触发以下任一条件时终止：</p>
+      <ol>
+        <li><strong>任务成功自动判停</strong>：仿真器内部谓词检测到目标达成，立即结束回合并记奖励 $R(\tau) = 1$（提示词明确告知模型“只要新观测仍在到来，说明任务尚未完成”）；</li>
+        <li><strong>步数/轮数耗尽</strong>：达到仿真基准步数上限，或真机评测超过 25 轮；</li>
+        <li><strong>上下文或单轮 Token 超限</strong>：多轮累积上下文达到窗口上限（LIBERO 评测与训练为 256k tokens，RoboDojo 训练阶段设为 160k tokens，真机 YAM 为 260,096 tokens 且单轮思考超过 32k tokens 直接判败）；</li>
+        <li><strong>格式非法</strong>：模型回复末尾未解析出合法的动作 JSON。后三类终止均记奖励 $R(\tau) = 0$。</li>
+      </ol>
+
+      <details class="fold">
+        <summary>附录 H 原文：跨平台统一 System Prompt 模板与双臂环境段（RoboDojo / 真机 YAM）</summary>
+        <div>
+          <p>所有评测平台共用同一协议说明，切换仿真器或迁移到真实双臂 YAM 时，无需微调任何权重，仅替换 <code>{environment}</code> 中的坐标系与相机朝向描述：</p>
+<pre><code>You are controlling a robot. Each turn you see the robot's current state and its camera images, and you respond with the next action.
+
+## OBSERVATION
+The robot is made of named parts, and each part has named quantities you can set. Every turn begins with the current value of every such quantity, grouped by part, followed by the camera images:
+{"&lt;part&gt;": {"&lt;quantity&gt;": &lt;value&gt;, ...}, ...}
+Lengths are in centimeters and angles in radians; any other quantity is a plain number.
+
+## ACTION
+The action changes the listed quantities by these amounts:
+{"&lt;part&gt;": {"&lt;quantity&gt;": &lt;change&gt;, ...}, ...}
+Write the change of every quantity; 0 leaves a quantity as it is.
+
+## EXECUTION
+The action ends once every target is reached and the robot is at rest. If something keeps a target from being reached, the robot stops there and the action ends. Either way, you then receive the next observation.
+
+## RESPONSE FORMAT
+End your response with exactly one fenced json block containing the action, and nothing after it:
+```json
+&lt;action&gt;
+```
+
+## ENVIRONMENT  [RoboDojo ARX &amp; 物理双臂 YAM 共用配置节选]
+- left_arm and right_arm share one frame. Origin is midway between the two arms' bases; +x forward, +y left, +z up.
+- Both grippers start pointing forward (roll -1.57, pitch 0, yaw 1.57). From the start, a roll change of +1.57 points it straight down.
+- Cameras: head (fixed above, up is +x, left is +y); left_wrist, right_wrist (looking along fingers; pointing down at yaw 1.57, up is +x and left is +y).
+- Example action (lowers right gripper by 5 cm and closes it):
+{"left_arm": {"x": 0, "y": 0, "z": 0, "roll": 0, "pitch": 0, "yaw": 0}, "right_arm": {"x": 0, "y": 0, "z": -5, "roll": 0, "pitch": 0, "yaw": 0}, "left_gripper": {"width": 0}, "right_gripper": {"width": -1}}</code></pre>
+        </div>
+      </details>
+
+      <h3>异步无裁剪 GRPO、DAPO 组过滤与 Score Centering</h3>
+      <p>PEAR 完全采用<strong>零示教在线强化学习</strong>，训练全过程无监督微调预热、无稠密过程奖励、无思维链长度惩罚、无参考策略 KL 散度约束（$\beta_{\text{KL}} = 0$）、无熵正则项。对同一任务与同一初始环境状态，系统以温度 $T = 1.0$ 在全词表分布上采样一组 $G = 8$ 条完整多轮轨迹 $\{\tau_1, \dots, \tau_G\}$（全程开启 <code>xhigh</code> 推理档位），按 GRPO 计算组内归一化优势：</p>
+      <div class="eq">
+        $$\hat{A}_i = \frac{R(\tau_i) - \operatorname{mean}_j R(\tau_j)}{\operatorname{std}_j R(\tau_j) + \epsilon}$$
+      </div>
+      <p>其中 $R(\tau_i) \in \{0, 1\}$ 为稀疏回合结果奖励。这一极简设计面临两个直接挑战：<strong>稀疏奖励下的零方差废组</strong>，以及<strong>长程多轮异步采样带来的策略滞后（Off-Policy Lag）</strong>。PEAR 通过两项机制解决：</p>
+      <ul>
+        <li><strong>DAPO 零方差组过滤</strong>：当一组 8 条轨迹全部失败（$R \equiv 0$）或全部成功（$R \equiv 1$）时，组内标准差为 0，优势 $\hat{A}_i = 0$ 不产生有效学习信号。PEAR 直接丢弃此类零方差组并异步补采，确保每一步梯度更新严格凑满 <strong>128 个有效混合组（即 1,024 条非零优势轨迹）</strong>。</li>
+        <li><strong>无裁剪 Score Centering 异步梯度修正</strong>：在 <code>verl</code> 全异步训练框架下，Rollout 节点与训练节点解耦运行，生成轨迹的行为策略 $\mu$ 通常比正在更新的目标策略 $\pi_\theta$ 滞后 1–2 个参数版本。PEAR 摒弃了 PPO 的比率裁剪（Clipping）与截断重要性采样（TIS），采用 <strong>bypass REINFORCE + Score Centering</strong> 估计策略梯度：</li>
+      </ul>
+      <div class="eq">
+        $$g = \frac{1}{N} \sum_{i} \hat{A}_i \sum_{t, k} \Bigl[ \nabla_\theta \log \pi_\theta \bigl( y_{i,t}^{k} \mid c_{i,t}^{k} \bigr) - \mathbb{E}_{v \sim \mu ( \cdot \mid c_{i,t}^{k} )} \nabla_\theta \log \pi_\theta \bigl( v \mid c_{i,t}^{k} \bigr) \Bigr]$$
+      </div>
+      <p>式中 $y_{i,t}^{k}$ 表示第 $i$ 条轨迹第 $t$ 轮回复的第 $k$ 个生成 Token（无论属于思维链文本还是动作 JSON，也无论处于第几轮，整局所有生成 Token 共享同一回合优势 $\hat{A}_i$），$c_{i,t}^{k} = (h_{i,t}, y_{i,t}^{<k})$ 为其前缀条件，$N$ 为整个有效批次内模型生成 Token 的总数（<code>token-mean</code> 归约），使用 AdamW（学习率 $10^{-6}$）每批执行 1 次参数更新。公式第二项减去了当前策略得分函数在滞后行为策略 $\mu(\cdot \mid c_{i,t}^{k})$ 下一词分布上的期望值——在完美同策略（$\mu = \pi_\theta$）时由于 $\mathbb{E}_{\pi_\theta}[\nabla_\theta \log \pi_\theta] = 0$ 该项恒为零，而在异步滞后 1–2 步时，它对每个 Token 位置的梯度做精确零均值中心化，避免了多轮超长序列（单局 ~92k 生成 tokens）上的梯度方差爆炸。</p>
+      <p>这也是 PEAR 能在 <strong>9 项通用推理与多模态基准上实现零遗忘</strong>的根本原因：不同于 SFT 强行最大化外部示范分布的对数似然从而改写基座先验，全分布采样（$T = 1.0$）在线 RL 仅在模型自身高概率输出流形内部重加权——它复用了基座原有的自然语言几何推导与 JSON 结构化生成回路，强化的是视觉像素到三维动作结果的因果闭环，而非记忆特定任务词表。</p>
+
+      <h3>超长多轮基础设施、算力预算与三阶段课程</h3>
+      <p>在 RL 训练期间，单局轨迹平均包含约 <strong>94k tokens</strong>（1.8k 系统提示 + 92k 多轮生成）、<strong>19.7 轮环境交互</strong>与 <strong>39–59 张 RGB 图像</strong>；随着策略熟练度提升，单局平均长度从训练初期的 <strong>119k tokens（19.9 轮）</strong>自然缩短至末期的 <strong>82k tokens（18.5 轮）</strong>。为支撑单局最高 256k tokens 的在线强化学习，PEAR 做了针对性系统优化：</p>
+      <ul>
+        <li><strong>LMCache 前缀卸载与 95%+ 缓存命中</strong>：多轮交互中每轮新增请求绝大多数是已计算过的历史前缀。在 H100 节点（TP=4）上，PEAR 利用 LMCache 将历史前缀 KV Cache 卸载至主机 CPU 内存，并严格限制单引擎并发轨迹数（160k 上限时 64 并发，256k 上限时 32 并发），使前缀缓存命中率稳定在 <strong>95% 以上</strong>；GB300 节点因主机内存较小不启用 LMCache（TP=2）。单台 8$\times$H100 节点或 4$\times$GB300 节点的 Rollout 生成吞吐均达约 <strong>11,000 tokens/s</strong>。</li>
+        <li><strong>长序列训练并行与异构仿真解耦</strong>：更新阶段将整局拼为单条训练序列并全程开启梯度检查点。H100 节点采用 $\text{FSDP8} \times \text{SP8}$（8 路 Ulysses 序列并行，每卡承载 32,512 tokens）配合 FlashAttention-3 与激活卸载；GB300 节点采用 $\text{FSDP4} \times \text{SP4}$（每卡承载 69,632 tokens）配合 FlashAttention-4。LIBERO 在 Rollout 节点 CPU 渲染，双臂 RoboDojo 则在独立 GPU 节点的 Isaac 容器内运行。</li>
+        <li><strong>算力成本与冻结 MTP 投机解码</strong>：论文汇报的权重使用早期未集成投机解码的 PEAR 在 H100、H200 与 GB300 上训练完成，实测总消耗约 <strong>50,000 H100-equivalent GPU-hours</strong>；当前版 PEAR 利用基座自带且训练期保持冻结的多 Token 预测（MTP）层做投机草稿（每步草稿 3 tokens，平均接受长度 2.4），预计可将同等训练成本压缩至约 <strong>30,000 H100-equivalent GPU-hours</strong>。</li>
+      </ul>
+
+      <p>面对稀疏二值奖励的冷启动难题——基座 <code>Qwen3.8-27B</code> 在 LIBERO Spatial / Object / Goal 三套任务上初始成功率约 2%，但在长程套件 LIBERO-Long 上仅 <strong>0.4%</strong>（$G=8$ 采样组有 $96.8\%$ 概率全零作废），在绝大多数 RoboDojo 双臂任务上接近 0%——PEAR 设计了<strong>三阶段迁移解锁课程（340 步总更新）</strong>：</p>
+      <ol>
+        <li><strong>Stage 1（Steps 1–148，LIBERO 三套件冷启动，256k 上限）</strong>：仅在已有微弱正奖励信号的 Goal、Spatial、Object（30 个任务）上训练 148 步。不仅三套件训练成功率升至约 70%（整体 LIBERO 评测达 <strong>64.0%</strong>），更重要的是习得的基础定位与闭合控制在从未训练过的 LIBERO-Long 上零样本跃升至 <strong>39.0%</strong>，使 $G=8$ 有效混合组概率从 3.2% 飙升至 98.0%，彻底激活长程任务的梯度信号。</li>
+        <li><strong>Stage 2（Steps 149–225，全四套件 LIBERO 强化，256k 上限）</strong>：将 LIBERO-Long 纳入联合训练 77 步，整体 LIBERO 评测在 Step 184 升至 <strong>69.5%</strong>，在 Step 225 达到 <strong>74.4%</strong>（Long 升至 <strong>53.2%</strong>），产出检查点 <code>Ours (LIBERO only)</code>。该单臂模型在跨仿真器双臂 RoboDojo 的 <code>general_pickup</code> 与 <code>align_blocks</code> 上零样本达到 <strong>39.9%</strong> 与 <strong>17.0%</strong>（基座为 10.7% 与 13.0%）。</li>
+        <li><strong>Stage 3（Steps 226–340，RoboDojo 双臂迁移强化，160k 上限）</strong>：从 <code>Ours (LIBERO only)</code> 出发，在信号最强的上述两个双臂 ARX 任务上继续纯仿真 RL 115 步，训练成功率从 ~24.3% 升至 ~73.0%，评测成功率分别达 <strong>71.2%</strong> 与 <strong>78.8%</strong>（均值 <strong>75.0%</strong>），产出最终模型 <code>Qwen3.8-27B-PEAR</code>。</li>
+      </ol>
+
+      <details class="fold">
+        <summary>原文 Table 1：PEAR 完整强化学习超参数与硬件集群配置表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>配置项</th><th>原文设定值</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Base model</td><td><code>Qwen3.8-27B</code></td></tr>
+                <tr><td>RL algorithm</td><td>GRPO + DAPO 零方差组过滤 + Score Centering；bypass 模式 REINFORCE 损失，无 PPO Clipping，无 TIS</td></tr>
+                <tr><td>Batch</td><td>每步过滤后有效组数 128 $\times$ 每组 8 条轨迹 = 1,024 条轨迹/步</td></tr>
+                <tr><td>Optimization</td><td>AdamW，学习率 $10^{-6}$，每步 1 次梯度更新；<code>token-mean</code> 损失归约；KL 惩罚 = 0，熵奖励 = 0</td></tr>
+                <tr><td>Sampling &amp; Effort</td><td>全分布采样 Temperature = 1.0；全程固定 <code>xhigh</code> 推理努力档位</td></tr>
+                <tr><td>Curriculum</td><td>Steps 1–148: LIBERO Goal + Spatial + Object；Steps 149–225: LIBERO 全部 4 套件（<code>Ours LIBERO-only</code>）；Steps 226–340: RoboDojo <code>general_pickup</code> + <code>align_blocks</code>（115 步，最终 <code>Qwen3.8-27B-PEAR</code>）</td></tr>
+                <tr><td>Max sequence length</td><td>LIBERO 256k tokens；RoboDojo 训练 160k tokens（全量评测 256k；真机 YAM 260,096）</td></tr>
+                <tr><td>Rollout engine</td><td><code>verl</code>（全异步，滞后 1–2 版本）+ <code>LMCache</code>。H100: TP=4，160k 上限 64 并发 / 256k 上限 32 并发，95%+ 前缀缓存命中；GB300: TP=2，无 LMCache。单节点吞吐 ~11,000 tokens/s</td></tr>
+                <tr><td>Training parallelism</td><td>H100: $\text{FSDP8} \times \text{SP8}$（32,512 tokens/GPU）+ FlashAttention-3 + Activation Offloading；GB300: $\text{FSDP4} \times \text{SP4}$（69,632 tokens/GPU）+ FlashAttention-4；全程 Gradient Checkpointing，节点间 InfiniBand</td></tr>
+                <tr><td>Simulators &amp; Compute</td><td>LIBERO 在 Rollout 节点 CPU 渲染；RoboDojo 在独立 GPU 节点 Isaac 容器运行。实测约 50,000 H100e GPU-hours（启用冻结 MTP 草稿器后预估约 30,000 H100e GPU-hours）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <!-- Interactive Visualization 1: 3-Stage Pure Sim RL Curriculum & Closed-Loop Native Protocol Explorer -->
+      <figure class="blog-figure viz" id="viz-pear-curriculum">
+        <div class="viz-h">
+          <b>交互推演 1：PEAR 零示教三阶段纯仿真 RL 课程与原生闭环机制</b>
+          <span>点击切换 RL 阶段与单轮闭环环节</span>
+        </div>
+        <div class="viz-ctrl">
+          <label>课程阶段
+            <div class="seg" id="pear-stage-seg">
+              <button type="button" data-v="s0">基座 (Step 0)</button>
+              <button type="button" data-v="s1">Stage 1 (Step 148)</button>
+              <button type="button" data-v="s2">Stage 2 (Step 225)</button>
+              <button type="button" data-v="s3" aria-pressed="true">Stage 3 (Step 340)</button>
+            </div>
+          </label>
+          <label>闭环环节
+            <div class="seg" id="pear-loop-seg">
+              <button type="button" data-v="obs" aria-pressed="true">① 纯 RGB + 状态</button>
+              <button type="button" data-v="cot">② xhigh 思维链</button>
+              <button type="button" data-v="act">③ ΔEEF JSON → IK</button>
+              <button type="button" data-v="rl">④ DAPO 组优势</button>
+            </div>
+          </label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="pear-cur-svg" viewBox="0 0 380 292" aria-label="三阶段纯仿真 RL 课程迁移曲线与有效组比例"></svg>
+          </div>
+          <div class="pear-insp" id="pear-loop-panel">
+            <div class="pear-insp-head">
+              <b id="pear-insp-title">加载中…</b>
+              <span id="pear-insp-badge"></span>
+            </div>
+            <div id="pear-insp-desc" style="font-size:13px;line-height:1.6;color:var(--ink-2)"></div>
+            <div class="pear-dapo-ctrl" id="pear-dapo-box" hidden>
+              <label style="font:500 12px/1.2 var(--f-sans);color:var(--ink)">组内成功数 $k/8$：
+                <input type="range" id="pear-k-slider" min="0" max="8" step="1" value="5" style="width:105px">
+                <output id="pear-k-out" style="font:600 12px/1 var(--f-mono)">5 / 8</output>
+              </label>
+              <div class="pear-dapo-dots" id="pear-dapo-dots"></div>
+            </div>
+            <pre class="pear-code" id="pear-insp-code"></pre>
+          </div>
+        </div>
+        <div class="viz-read" id="pear-cur-read"></div>
+        <figcaption>左图根据原文 Section 4.1–4.4 绘制三阶段课程在 LIBERO 全集、LIBERO-Long、双臂 RoboDojo <code>general_pickup</code> 及真实物理双臂 YAM 上的演进轨迹（空心圈代表<strong>未在该任务训练时的零样本迁移点</strong>），底部条形给出对应成功率下 $G=8$ 采样产生非零方差有效组的二项分布概率 $1 - p^8 - (1-p)^8$；右侧面板展示当前阶段对应的原始输入、长链空间几何推理、单步增量 JSON 动作以及 DAPO 组优势计算细节。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>LIBERO 训练曲线与前沿闭源 VLM 对比</h3>
+      <p>在包含 40 个任务、共 2,000 个评测回合的 LIBERO 标准基准上（采用完全一致的零工具 JSON 协议），基座 <code>Qwen3.8-27B</code> 在 <code>xhigh</code> 档位下仅取得 <strong>1.6%</strong> 成功率。经 Stage 1（148 步）与 Stage 2（至 225 步）纯仿真在线 RL 后，<code>Ours (LIBERO only)</code> 达到 <strong>74.4%</strong>：大幅超越 medium 推理努力下的闭源旗舰 GPT-6.1 Sol（48.1%）与 GPT-6 Astra（49.3%），并追平至 max 档位（76.2% 与 80.6%）的数个百分点以内。</p>
+      <p>按子套件拆解可见，<code>Ours (LIBERO only)</code> 在 <strong>Spatial（85.8%）</strong>与 <strong>Object（97.0%）</strong>两个子集上已反超 max 档位的 GPT-6 Astra（82.6% 与 82.2%）；其差距主要集中在多步操作子集 <strong>Goal（61.4% vs. 80.2%）</strong>与长程组合子集 <strong>LIBERO-Long（53.2% vs. 77.4%）</strong>——附录 B 指出，在这两个子集上模型分别有 <strong>19%</strong> 与 <strong>33%</strong> 的评测回合因累积上下文耗尽 256k tokens 窗口而强制终止。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_libero.png" alt="LIBERO 强化学习训练曲线及与前沿闭源 VLM 的对比">
+        <figcaption>图 3（原文 Figure 3）：LIBERO 训练曲线与前沿闭源 VLM 对照。（a）每步 RL 采样的原始（细线）与平滑（粗线）训练成功率，Step 149 起混入 LIBERO-Long，黑色菱形为同一训练进程在 2,000 个评测回合上的测试点（Step 148 64.0% → Step 184 69.5% → Step 225 74.4%）；（b）相同零工具协议下基座、PEAR（<code>xhigh</code>）与 GPT-6.1 Sol / GPT-6 Astra（<code>medium</code> 与 <code>max</code>）的成功率对比。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 2：LIBERO 四大子套件与推理努力档位完整成功率表（%）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型</th><th>推理努力 (Effort)</th><th class="num">Spatial</th><th class="num">Object</th><th class="num">Goal</th><th class="num">Long</th><th class="num">Average</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Qwen3.8-27B（基座）</td><td class="num">xhigh</td><td class="num">1.2</td><td class="num">1.8</td><td class="num">2.8</td><td class="num">0.4</td><td class="num">1.6</td></tr>
+                <tr><td>GPT-6.1 Sol</td><td class="num">medium</td><td class="num">22.8</td><td class="num"><strong>69.2</strong></td><td class="num">58.2</td><td class="num">42.2</td><td class="num">48.1</td></tr>
+                <tr><td>GPT-6 Astra</td><td class="num">medium</td><td class="num"><strong>26.0</strong></td><td class="num">67.0</td><td class="num"><strong>59.4</strong></td><td class="num"><strong>44.6</strong></td><td class="num"><strong>49.3</strong></td></tr>
+                <tr><td>GPT-6.1 Sol</td><td class="num">max</td><td class="num">78.8</td><td class="num">83.4</td><td class="num">76.8</td><td class="num">65.8</td><td class="num">76.2</td></tr>
+                <tr><td>GPT-6 Astra</td><td class="num">max</td><td class="num">82.6</td><td class="num">82.2</td><td class="num"><strong>80.2</strong></td><td class="num"><strong>77.4</strong></td><td class="num"><strong>80.6</strong></td></tr>
+                <tr><td>$\pi_{0.5}$（LIBERO 示教 SFT VLA）</td><td class="num">—</td><td class="num">98.8</td><td class="num">98.2</td><td class="num">98.0</td><td class="num">92.4</td><td class="num">96.9</td></tr>
+                <tr><td><strong>Ours (LIBERO only)</strong></td><td class="num"><strong>xhigh</strong></td><td class="num"><strong>85.8</strong></td><td class="num"><strong>97.0</strong></td><td class="num">61.4</td><td class="num">53.2</td><td class="num">74.4</td></tr>
+                <tr><td>Ours (LIBERO only)（2 次运行均值）</td><td class="num">low</td><td class="num">30.4</td><td class="num">35.9</td><td class="num">18.9</td><td class="num">2.5</td><td class="num">21.9</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>反事实鲁棒性与指令遵循：对比示教微调 VLA $\pi_{0.5}$</h3>
+      <p>为了检验模型究竟学到了“阅读指令并理解场景”还是“背诵训练轨迹”，作者将仅在 LIBERO 上训练的两个策略——纯仿真 RL 的 <code>Ours (LIBERO only)</code> 与全任务示教微调的 $\pi_{0.5}$——置于两套未见扰动基准上测试：</p>
+      <ul>
+        <li><strong>LIBERO-Plus（10,030 集，7 类观测与状态扰动）</strong>：主要改变相机视角、光照、背景纹理、传感器噪声、语言措辞、布局与机械臂初态。两者相对各自 LIBERO 原分的跌幅相近（$\pi_{0.5}$ 从 96.9% 跌 11.2 分至 85.7%；PEAR 从 74.4% 跌 12.2 分至 62.2%）。但分维度剖析（下图右）暴露了纯 RGB 零工具策略的一个显著敏感点：背景（70.8%）、光照（69.8%）、措辞（68.4%）与相机微调（67.5%）影响甚微，唯独<strong>机械臂初始位姿扰动（Initial state）使其骤降 36.5 个百分点至 37.9%</strong>。</li>
+        <li><strong>LIBERO-Pro（每类扰动 2,000 集，改变任务目标与空间布局）</strong>：当扰动仅改写指令同义句（Semantic，95.8% vs. 73.3%）或更换物体外观材质（Object，96.0% vs. 60.2%）从而<strong>原先演示的运动轨迹依然正确</strong>时，$\pi_{0.5}$ 保持领先；一旦保持熟悉场景却下达新目标（<strong>Task 扰动</strong>）或互换物体初始位置导致必须规划新运动轨迹（<strong>Position 扰动</strong>），$\pi_{0.5}$ 分别暴跌 96.2 分与 76.1 分至 <strong>0.75%</strong> 与 <strong>20.8%</strong>，而 PEAR 依然维持在 <strong>57.4%</strong> 与 <strong>57.5%</strong>，并在四类扰动总均值上以 <strong>62.1% 反超 $\pi_{0.5}$ 的 53.3%（$+8.8$ 分）</strong>。</li>
+      </ul>
+
+      <!-- Proportional SVG Chart A: LIBERO-Pro vs pi_0.5 & LIBERO-Plus 7 dimensions -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 4（重绘自原文 Table 3、Table 4 与 Figure 4 / 10）：反事实扰动（LIBERO-Pro）与七维环境扰动（LIBERO-Plus）</b>
+          <span>仅在标准 LIBERO 上训练后的零样本抗扰测试</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 284" style="min-width:580px" aria-label="LIBERO-Pro 与 LIBERO-Plus 比例柱状图">
+            <!-- Left Panel: LIBERO -> LIBERO-Pro by perturbation (x: 0..405) -->
+            <text x="12" y="20" class="t" style="font-size:12.5px">（a）PEAR (LIBERO-only) 对比示教 VLA π0.5（成功率 %）</text>
+            <rect x="250" y="10" width="9" height="9" rx="2" fill="var(--c4)"/>
+            <text x="263" y="19" style="font-size:11px;fill:var(--muted)">π0.5 (SFT)</text>
+            <rect x="326" y="10" width="9" height="9" rx="2" fill="var(--c1)"/>
+            <text x="339" y="19" style="font-size:11px;fill:var(--ink)">PEAR (RURL)</text>
+
+            <!-- Grid lines for left chart: x0=112, width=240 => 100% = 240px (2.4px per %) -->
+            <line x1="112" y1="34" x2="112" y2="262" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="232" y1="34" x2="232" y2="262" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="352" y1="34" x2="352" y2="262" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="112" y="276" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="232" y="276" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+            <text x="352" y="276" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">100%</text>
+
+            <!-- Row 1: LIBERO (trained) 96.9 vs 74.4 -->
+            <text x="106" y="52" text-anchor="end" style="font-size:11.5px;fill:var(--ink-2)">LIBERO 原分布</text>
+            <rect x="112" y="38" width="232.6" height="9" rx="2" fill="var(--c4)" opacity="0.82"/>
+            <text x="348" y="46" class="m" style="font-size:10.5px;fill:var(--muted)">96.9</text>
+            <rect x="112" y="49" width="178.6" height="9" rx="2" fill="var(--c1)"/>
+            <text x="295" y="57" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">74.4</text>
+
+            <!-- Row 2: LIBERO-Plus 85.7 vs 62.2 -->
+            <text x="106" y="88" text-anchor="end" style="font-size:11.5px;fill:var(--ink-2)">LIBERO-Plus</text>
+            <rect x="112" y="74" width="205.7" height="9" rx="2" fill="var(--c4)" opacity="0.82"/>
+            <text x="322" y="82" class="m" style="font-size:10.5px;fill:var(--muted)">85.7</text>
+            <rect x="112" y="85" width="149.3" height="9" rx="2" fill="var(--c1)"/>
+            <text x="266" y="93" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">62.2</text>
+
+            <!-- Row 3: LIBERO-Pro Mean 53.3 vs 62.1 -->
+            <text x="106" y="124" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">PRO 四项均值</text>
+            <rect x="112" y="110" width="127.9" height="9" rx="2" fill="var(--c4)" opacity="0.82"/>
+            <text x="244" y="118" class="m" style="font-size:10.5px;fill:var(--muted)">53.3</text>
+            <rect x="112" y="121" width="149.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="265" y="129" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">62.1 (+8.8)</text>
+
+            <!-- Row 4: PRO Task 0.75 vs 57.4 -->
+            <text x="106" y="160" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">└ Task 换任务</text>
+            <rect x="112" y="146" width="2.0" height="9" rx="1" fill="var(--bad)"/>
+            <text x="118" y="154" class="m" style="font-size:10.5px;fill:var(--bad);font-weight:600">0.75</text>
+            <rect x="112" y="157" width="137.8" height="9" rx="2" fill="var(--c1)"/>
+            <text x="254" y="165" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">57.4 (+56.7)</text>
+
+            <!-- Row 5: PRO Position 20.8 vs 57.5 -->
+            <text x="106" y="196" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">└ Pos 换位置</text>
+            <rect x="112" y="182" width="49.9" height="9" rx="2" fill="var(--c4)" opacity="0.82"/>
+            <text x="166" y="190" class="m" style="font-size:10.5px;fill:var(--muted)">20.8</text>
+            <rect x="112" y="193" width="138.0" height="9" rx="2" fill="var(--c1)"/>
+            <text x="254" y="201" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">57.5 (+36.7)</text>
+
+            <!-- Row 6: PRO Semantic 95.8 vs 73.3 -->
+            <text x="106" y="228" text-anchor="end" style="font-size:11px;fill:var(--muted)">└ Semantic 改写</text>
+            <rect x="112" y="215" width="229.9" height="8" rx="2" fill="var(--c4)" opacity="0.7"/>
+            <text x="346" y="222" class="m" style="font-size:10px;fill:var(--muted)">95.8</text>
+            <rect x="112" y="225" width="175.9" height="8" rx="2" fill="var(--c1)" opacity="0.85"/>
+            <text x="292" y="232" class="m" style="font-size:10px;fill:var(--ink-2)">73.3</text>
+
+            <!-- Row 7: PRO Object 96.0 vs 60.2 -->
+            <text x="106" y="256" text-anchor="end" style="font-size:11px;fill:var(--muted)">└ Object 换外观</text>
+            <rect x="112" y="243" width="230.4" height="8" rx="2" fill="var(--c4)" opacity="0.7"/>
+            <text x="346" y="250" class="m" style="font-size:10px;fill:var(--muted)">96.0</text>
+            <rect x="112" y="253" width="144.5" height="8" rx="2" fill="var(--c1)" opacity="0.85"/>
+            <text x="260" y="260" class="m" style="font-size:10px;fill:var(--ink-2)">60.2</text>
+
+            <!-- Divider -->
+            <line x1="398" y1="14" x2="398" y2="272" stroke="var(--line)" stroke-width="1"/>
+
+            <!-- Right Panel: LIBERO-Plus 7 dimensions for PEAR (x0=496, width=210 => 2.1px per %) -->
+            <text x="414" y="20" class="t" style="font-size:12.5px">（b）PEAR 在 LIBERO-Plus 七类扰动分项（%）</text>
+            <line x1="496" y1="34" x2="496" y2="262" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="601" y1="34" x2="601" y2="262" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <!-- Unperturbed 74.4% reference line: 496 + 74.4*2.1 = 652.2 -->
+            <line x1="652.2" y1="34" x2="652.2" y2="262" stroke="var(--c2)" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <text x="652.2" y="31" text-anchor="middle" class="m" style="font-size:9.8px;fill:var(--c2)">原分 74.4</text>
+            <text x="496" y="276" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="601" y="276" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+            <text x="706" y="276" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">100%</text>
+
+            <!-- 7 bars: Background 70.8, Lighting 69.8, Language 68.4, Camera 67.5, Layout 65.4, Noise 60.0, Initial state 37.9 -->
+            <text x="490" y="54" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Background</text>
+            <rect x="496" y="42" width="148.7" height="14" rx="2" fill="var(--c1)"/>
+            <text x="658" y="53" class="m" style="font-size:10.8px;fill:var(--ink-2)">70.8</text>
+
+            <text x="490" y="86" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Lighting</text>
+            <rect x="496" y="74" width="146.6" height="14" rx="2" fill="var(--c1)"/>
+            <text x="658" y="85" class="m" style="font-size:10.8px;fill:var(--ink-2)">69.8</text>
+
+            <text x="490" y="118" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Language</text>
+            <rect x="496" y="106" width="143.6" height="14" rx="2" fill="var(--c1)"/>
+            <text x="658" y="117" class="m" style="font-size:10.8px;fill:var(--ink-2)">68.4</text>
+
+            <text x="490" y="150" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Camera</text>
+            <rect x="496" y="138" width="141.8" height="14" rx="2" fill="var(--c1)"/>
+            <text x="658" y="149" class="m" style="font-size:10.8px;fill:var(--ink-2)">67.5</text>
+
+            <text x="490" y="182" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Layout</text>
+            <rect x="496" y="170" width="137.3" height="14" rx="2" fill="var(--c1)"/>
+            <text x="658" y="181" class="m" style="font-size:10.8px;fill:var(--ink-2)">65.4</text>
+
+            <text x="490" y="214" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Sensor Noise</text>
+            <rect x="496" y="202" width="126.0" height="14" rx="2" fill="var(--c3)"/>
+            <text x="628" y="213" class="m" style="font-size:10.8px;fill:var(--ink-2)">60.0</text>
+
+            <text x="490" y="246" text-anchor="end" style="font-size:11.2px;font-weight:600;fill:var(--bad)">Initial state</text>
+            <rect x="496" y="234" width="79.6" height="14" rx="2" fill="var(--bad)"/>
+            <text x="582" y="245" class="m" style="font-size:10.8px;fill:var(--bad);font-weight:600">37.9 (-36.5)</text>
+          </svg>
+        </div>
+        <figcaption>左：在需要改变运动轨迹的 Task 与 Position 反事实扰动下，$\pi_{0.5}$ 几乎失去指令遵循能力（0.75% / 20.8%），而 <code>Ours (LIBERO only)</code> 保持 57.4% / 57.5%；右：在 LIBERO-Plus 的 10,030 个扰动回合中，PEAR 对视觉外观变化高度稳健，但对机械臂初始位姿偏移最敏感（$-36.5$ 分）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 3 &amp; Table 4：LIBERO-Pro 分扰动类型与分子套件详细数据</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型（均仅在 LIBERO 上训练）</th><th class="num">Task（同景换任务）</th><th class="num">Position（互换位置）</th><th class="num">Semantic（改写指令）</th><th class="num">Object（换物体外观）</th><th class="num">Mean（四项均值）</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>$\pi_{0.5}$（示教 SFT）</td><td class="num">0.75</td><td class="num">20.8</td><td class="num"><strong>95.8</strong></td><td class="num"><strong>96.0</strong></td><td class="num">53.3</td></tr>
+                <tr><td><strong>Ours (LIBERO only, xhigh)</strong></td><td class="num"><strong>57.4</strong></td><td class="num"><strong>57.5</strong></td><td class="num">73.3</td><td class="num">60.2</td><td class="num"><strong>62.1</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>子套件（Ours LIBERO-only）</th><th class="num">LIBERO 原集</th><th class="num">LIBERO-Plus（10,030 集）</th><th class="num">LIBERO-Pro（含未扰动项均分 64.5）</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Spatial</td><td class="num">85.8</td><td class="num">75.7</td><td class="num">78.9</td></tr>
+                <tr><td>Object</td><td class="num">97.0</td><td class="num">82.7</td><td class="num">86.4</td></tr>
+                <tr><td>Goal</td><td class="num">61.4</td><td class="num">46.8</td><td class="num">48.7</td></tr>
+                <tr><td>Long</td><td class="num">53.2</td><td class="num">44.5</td><td class="num">43.8</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>跨任务、跨仿真器与跨基准零样本迁移（RoboLab-120 与全量 RoboDojo）</h3>
+      <p>PEAR 在仿真中学到的空间操控能力并不绑定于单一渲染引擎或单一机械臂构型，论文从三个层次验证了零样本迁移：</p>
+      <ol>
+        <li><strong>未见长程任务（LIBERO-Long）</strong>：在完全未见过 LIBERO-Long 的 Stage 1 结束点（Step 148），模型在该子集上的零样本成功率已从基座的 0.4% 跃升至 <strong>39.0%</strong>（随后 Stage 2 加入混合训练进一步提至 53.2%）。</li>
+        <li><strong>新仿真器与新双臂构型（RoboDojo 双臂 ARX）</strong>：仅在单臂 MuJoCo LIBERO 上训练的 <code>Ours (LIBERO only)</code> 直接零样本控制 Isaac Sim 中的双臂 ARX，在 <code>general_pickup</code> 上从基座的 10.7% 升至 <strong>39.9%</strong>，在 <code>align_blocks</code> 上从 13.0% 升至 <strong>17.0%</strong>。随后 Stage 3 在这两个任务上继续纯仿真 RL 115 步（下图 5），评测成功率分别跃升至 <strong>71.2%</strong> 与 <strong>78.8%</strong>。</li>
+        <li><strong>全新第三方基准（RoboLab-120）</strong>：在从未参与训练的 RoboLab-120（单臂 Franka + Robotiq 夹爪，120 个桌面任务分简单/中等/复杂三级，每次运行 1,200 集，最终模型取两次运行共 2,400 集均值）上，<code>Ours (LIBERO only)</code> 将成功率从基座 5.4% 提至 <strong>22.1%</strong>；经历双臂 RoboDojo Stage 3 训练后的最终版 <code>Qwen3.8-27B-PEAR</code> 进一步跃升至 <strong>37.3%</strong>（子任务进度分 Score 51.3），超越在真实机器人数据集 DROID 上训练的 $\pi_{0.5}$（28.0%）、DreamZero（25.7%）与 GR00T N1.6（7.2%），并与榜单首位的 Cosmos3-Nano-Policy（36.8%）持平。不过在 17 个复杂长程任务上，PEAR（13.2%）仍明显落后于 Cosmos3-Nano-Policy（25.3%）。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_sim2real.png" alt="Stage 3 RoboDojo 双臂仿真 RL 训练曲线与训练前后成功率对比">
+        <figcaption>图 5（原文 Figure 6）：Stage 3 在双臂 RoboDojo 两个子任务上的纯仿真 RL 曲线（a：115 步内平滑训练成功率从 24.3% 升至 73.0%）及各阶段检查点对比（b：<code>general_pickup</code> 10.7% → 39.9% → 71.2%，<code>align_blocks</code> 13.0% → 17.0% → 78.8%，误差棒为 95% Wilson 置信区间）。</figcaption>
+      </figure>
+
+      <p>附录 E 同时披露了最终模型在<strong>全量 RoboDojo 基准</strong>（42 个任务共 54 项设定，540 个回合，按官方规则取五大能力维度均值）上的表现：<code>Qwen3.8-27B-PEAR</code> 得分为 <strong>5.50%</strong>（共成功 21/540 集：两个训练任务占 8/10 与 7/10，未见任务 <code>match_and_pick_from_conveyor</code> 与 <code>solve_equation</code> 各成功 3/10），高于同规则评测的 DeepSeek-Flash（1.92%）、GPT-5.5（0.88%）与基座（0.08%，1/540）。制约全量得分的首要瓶颈是<strong>上下文爆窗</strong>：540 个回合中有多达 <strong>370 集（68.5%）</strong>因耗尽 256k tokens 窗口而失败。</p>
+
+      <!-- Proportional SVG Chart B: RoboLab-120 & Full RoboDojo -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 6（重绘自原文 Table 5 与附录 Figure 11）：跨基准零样本迁移（RoboLab-120 与全量 RoboDojo）</b>
+          <span>对比 DROID 真机训练策略与通用大模型策略榜单</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 760 248" style="min-width:580px" aria-label="RoboLab-120 与全量 RoboDojo 比例图">
+            <!-- Left Panel: RoboLab-120 (max 50% => x0=144, width=190 => 3.8px per %) -->
+            <text x="12" y="20" class="t" style="font-size:12.5px">（a）RoboLab-120 零样本总成功率（%）</text>
+            <line x1="144" y1="34" x2="144" y2="218" stroke="var(--line-2)"/>
+            <line x1="239" y1="34" x2="239" y2="218" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="334" y1="34" x2="334" y2="218" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="144" y="234" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">0</text>
+            <text x="239" y="234" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">25%</text>
+            <text x="334" y="234" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">50%</text>
+
+            <!-- 7 models on RoboLab-120 -->
+            <text x="138" y="51" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">PEAR Final (Ours)</text>
+            <rect x="144" y="39" width="141.7" height="15" rx="2" fill="var(--c1)"/>
+            <text x="291" y="51" class="m" style="font-size:10.5px;fill:var(--c1);font-weight:600">37.3 (Score 51.3)</text>
+
+            <text x="138" y="77" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">Cosmos3-Nano</text>
+            <rect x="144" y="65" width="139.8" height="15" rx="2" fill="var(--c3)"/>
+            <text x="289" y="77" class="m" style="font-size:10.5px;fill:var(--ink-2)">36.8 (Score 51.9)</text>
+
+            <text x="138" y="103" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">π0.5 (DROID)</text>
+            <rect x="144" y="91" width="106.4" height="15" rx="2" fill="var(--c4)" opacity="0.82"/>
+            <text x="256" y="103" class="m" style="font-size:10.5px;fill:var(--ink-2)">28.0</text>
+
+            <text x="138" y="129" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">DreamZero</text>
+            <rect x="144" y="117" width="97.7" height="15" rx="2" fill="var(--c3)" opacity="0.72"/>
+            <text x="247" y="129" class="m" style="font-size:10.5px;fill:var(--ink-2)">25.7</text>
+
+            <text x="138" y="155" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">PEAR (LIBERO-only)</text>
+            <rect x="144" y="143" width="84.0" height="15" rx="2" fill="var(--c2)"/>
+            <text x="233" y="155" class="m" style="font-size:10.5px;fill:var(--c2);font-weight:600">22.1</text>
+
+            <text x="138" y="181" text-anchor="end" style="font-size:11.2px;fill:var(--muted)">GR00T N1.6</text>
+            <rect x="144" y="169" width="27.4" height="15" rx="2" fill="var(--line-2)"/>
+            <text x="177" y="181" class="m" style="font-size:10.5px;fill:var(--muted)">7.2</text>
+
+            <text x="138" y="207" text-anchor="end" style="font-size:11.2px;fill:var(--muted)">Qwen3.8-27B Base</text>
+            <rect x="144" y="195" width="20.5" height="15" rx="2" fill="var(--line-2)"/>
+            <text x="170" y="207" class="m" style="font-size:10.5px;fill:var(--muted)">5.4</text>
+
+            <!-- Divider -->
+            <line x1="418" y1="14" x2="418" y2="236" stroke="var(--line)"/>
+
+            <!-- Right Panel: Full RoboDojo 54 tasks (max 6.5% => x0=534, width=180 => 27.7px per %) + 256k exhaustion bar -->
+            <text x="434" y="20" class="t" style="font-size:12.5px">（b）全量 RoboDojo 54 设定五维均分（%）</text>
+            <line x1="534" y1="34" x2="534" y2="148" stroke="var(--line-2)"/>
+            <line x1="617.1" y1="34" x2="617.1" y2="148" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="700.2" y1="34" x2="700.2" y2="148" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <text x="534" y="162" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">0</text>
+            <text x="617.1" y="162" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">3%</text>
+            <text x="700.2" y="162" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">6%</text>
+
+            <text x="528" y="52" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">PEAR Final</text>
+            <rect x="534" y="40" width="152.4" height="15" rx="2" fill="var(--c1)"/>
+            <text x="692" y="52" class="m" style="font-size:10.8px;fill:var(--c1);font-weight:600">5.50</text>
+
+            <text x="528" y="80" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">DeepSeek-Flash</text>
+            <rect x="534" y="68" width="53.2" height="15" rx="2" fill="var(--c3)"/>
+            <text x="593" y="80" class="m" style="font-size:10.5px;fill:var(--ink-2)">1.92</text>
+
+            <text x="528" y="108" text-anchor="end" style="font-size:11.2px;fill:var(--ink-2)">GPT-5.5</text>
+            <rect x="534" y="96" width="24.4" height="15" rx="2" fill="var(--c3)" opacity="0.72"/>
+            <text x="564" y="108" class="m" style="font-size:10.5px;fill:var(--ink-2)">0.88</text>
+
+            <text x="528" y="136" text-anchor="end" style="font-size:11.2px;fill:var(--muted)">Qwen3.8-27B Base</text>
+            <rect x="534" y="124" width="2.2" height="15" rx="1" fill="var(--line-2)"/>
+            <text x="542" y="136" class="m" style="font-size:10.5px;fill:var(--muted)">0.08</text>
+
+            <!-- Stacked 540-episode outcome breakdown bar -->
+            <text x="434" y="188" style="font-size:11.5px;font-weight:600;fill:var(--ink)">PEAR 全量 RoboDojo 540 集结局分布：</text>
+            <!-- Total width 300px at x=434..734: Success 21/540=3.9% (11.7px), Other fail 149/540=27.6% (82.8px), 256k context exhausted 370/540=68.5% (205.5px) -->
+            <rect x="434" y="198" width="12" height="16" rx="2" fill="var(--c1)"/>
+            <rect x="447" y="198" width="82" height="16" fill="var(--c3)" opacity="0.55"/>
+            <rect x="530" y="198" width="204" height="16" rx="2" fill="var(--bad)" opacity="0.82"/>
+            <text x="434" y="229" class="m" style="font-size:10.2px;fill:var(--c1)">成功 21 (3.9%)</text>
+            <text x="512" y="229" class="m" style="font-size:10.2px;fill:var(--muted)">常规失败 149</text>
+            <text x="606" y="229" class="m" style="font-size:10.2px;fill:var(--bad);font-weight:600">256k 爆窗 370 (68.5%)</text>
+          </svg>
+        </div>
+        <figcaption>左：在零样本 RoboLab-120 上，Stage 3 双臂经验不仅没有干扰单臂操作，反而将成功率从 22.1% 进一步推高至 37.3%；右：在长程密集的全量 RoboDojo 54 设定上，虽然 PEAR 以 5.50% 大幅领先基线，但 68.5% 的回合死于 256k 上下文耗尽。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 5：RoboLab-120 分任务难度完整评测表（%）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>模型</th><th class="num">All (120 任务)</th><th class="num">Simple (64)</th><th class="num">Moderate (39)</th><th class="num">Complex (17)</th><th class="num">Score（子任务进度分）</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Qwen3.8-27B（基座）</td><td class="num">5.4</td><td class="num">5.2</td><td class="num">7.7</td><td class="num">1.2</td><td class="num">12.1</td></tr>
+                <tr><td>Cosmos3-Nano-Policy（DROID）</td><td class="num">36.8</td><td class="num">40.6</td><td class="num">35.4</td><td class="num"><strong>25.3</strong></td><td class="num"><strong>51.9</strong></td></tr>
+                <tr><td>$\pi_{0.5}$（DROID）</td><td class="num">28.0</td><td class="num">29.7</td><td class="num">31.5</td><td class="num">13.5</td><td class="num">43.4</td></tr>
+                <tr><td>DreamZero（DROID）</td><td class="num">25.7</td><td class="num">26.1</td><td class="num">30.0</td><td class="num">14.1</td><td class="num">39.8</td></tr>
+                <tr><td>GR00T N1.6（DROID）</td><td class="num">7.2</td><td class="num">8.8</td><td class="num">7.9</td><td class="num">0.0</td><td class="num">17.1</td></tr>
+                <tr><td>Ours (LIBERO only)</td><td class="num">22.1</td><td class="num">28.6</td><td class="num">19.5</td><td class="num">3.5</td><td class="num">35.0</td></tr>
+                <tr><td><strong>Ours (Qwen3.8-27B-PEAR, 2 次均值)</strong></td><td class="num"><strong>37.3</strong></td><td class="num"><strong>44.6</strong></td><td class="num"><strong>35.8</strong></td><td class="num">13.2</td><td class="num">51.3</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>零样本物理双臂 YAM 真机迁移与开放世界推理</h3>
+      <p>作者在训练中从未出现过、且未使用任何一条真机轨迹的<strong>物理双臂 YAM 机器人</strong>上对三个检查点做了严格配对评测（共 30 次试验，均在 <code>xhigh</code> 档位下运行同一 JSON 协议，上限 25 轮、单轮思考上限 32k tokens）：包括 5 种积木布局 $\times$ 2 次的<strong>三角板推齐三块积木并归位机械臂（Align blocks，10 试）</strong>，以及 10 种日常物品 $\times$ 2 次的<strong>通用抓取抬升 10 cm（General pickup，20 试）</strong>。</p>
+      <ul>
+        <li><strong>成功率阶梯跃迁</strong>：基座模型 <strong>0/30（0%）</strong> 全部失败；仅在单臂 LIBERO 训练过的 <code>Ours (LIBERO only)</code> 尽管从未见过双臂构型与上述两类任务，仍成功完成 <strong>7/30（23.3%）</strong>（其中软绳与螺丝各 2/2 全中）；最终模型 <code>Qwen3.8-27B-PEAR</code> 取得 <strong>18/30（60.0%）</strong> 成功率（推齐积木 6/10，通用抓取 12/20），成功试验耗时 7–24 轮、累积上下文 23.5k–132.0k tokens。</li>
+        <li><strong>失败模式收敛（附录 G）</strong>：<code>Ours (LIBERO only)</code> 的 23 次失败中包含 4 次单轮思考超 32k tokens、2 次触发不安全姿态急停、2 次未完全抬起、1 次抓错物体；经 Stage 3 双臂仿真强化后，最终模型的 12 次失败中<strong>上述四类低级失误全部清零</strong>（仅剩 6 次耗尽 25 轮、3 次积木未完全对齐、2 次撞倒细高气泵、1 次网球滚走）。所有模型在气泵（Air pump，6 试全撞倒）与扁平毛刷（Brush，6 试 5 次耗尽轮数、1 次不安全急停）上均告失败。</li>
+        <li><strong>开放世界推理操控</strong>：在定量试验之外，给定详细描述本体与任务的提示词，最终模型还能直接调用基础模型的世界知识执行完全无训练对应物的推理任务（图 7c）：对照梵高《星月夜》附图在白板上绘制简笔线条画；以及在测试待测液是否呈碱性时，从碘酒、乙醇与酚酞中自主推理并抓取<strong>酚酞试剂</strong>滴入烧杯使其显粉红色。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_real.jpg" alt="物理双臂 YAM 真机评测：通用抓取、三角板推齐积木与开放世界推理任务">
+        <figcaption>图 7（原文 Figure 7）：物理双臂 YAM 零样本真机评测（零真机训练数据）。（a）通用抓取抬升 10 cm：最终模型达 12/20（60%），单臂 LIBERO 模型达 6/20（30%），基座 0/20；（b）用三角板推齐三块积木并释放复位：最终模型在第 8 轮完成对齐（6/10），基座耗尽 25 轮失败（0/10）；（c）两项开放推理任务：白板临摹《星月夜》简笔画，以及自主选择酚酞试剂检验碱性溶液。</figcaption>
+      </figure>
+
+      <!-- Proportional SVG Chart C: Real YAM 30 trials success & failure breakdown -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 8（重绘自原文 Table 7）：物理双臂 YAM 30 次真机试验结局与失败归因剖析</b>
+          <span>每个模型严格配对运行 30 次试验（10 次推齐积木 + 20 次十物抓取）</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 785 176" style="min-width:560px" aria-label="物理双臂 YAM 30 次试验结局堆叠条形图">
+            <!-- Legend -->
+            <rect x="148" y="10" width="10" height="10" rx="2" fill="var(--c1)"/>
+            <text x="162" y="19" style="font-size:11px;fill:var(--ink)">成功 (S)</text>
+            <rect x="218" y="10" width="10" height="10" rx="2" fill="var(--c3)" opacity="0.65"/>
+            <text x="232" y="19" style="font-size:11px;fill:var(--muted)">耗尽 25 轮</text>
+            <rect x="302" y="10" width="10" height="10" rx="2" fill="var(--c5)"/>
+            <text x="316" y="19" style="font-size:11px;fill:var(--muted)">未对齐 / 撞倒 / 滚走</text>
+            <rect x="438" y="10" width="10" height="10" rx="2" fill="var(--bad)"/>
+            <text x="452" y="19" style="font-size:11px;fill:var(--muted)">超 32k 思考 / 不安全急停 / 抓错 / 未抬够</text>
+
+            <!-- Scale: x0=148, 30 trials = 540px => 18px per trial -->
+            <!-- Row 1: Base (0 S, 25 rounds, 5 unaligned/toppled [1+4]) -->
+            <text x="140" y="55" text-anchor="end" style="font-size:12px;fill:var(--muted)">Qwen3.8-27B Base</text>
+            <rect x="148" y="40" width="450" height="22" rx="2" fill="var(--c3)" opacity="0.55"/>
+            <rect x="599" y="40" width="89" height="22" rx="2" fill="var(--c5)" opacity="0.85"/>
+            <text x="373" y="55" text-anchor="middle" class="m" style="font-size:10.8px;fill:var(--ink)">25 耗尽轮数</text>
+            <text x="643" y="55" text-anchor="middle" class="m" style="font-size:10.2px;fill:var(--bg)">4撞/1歪</text>
+            <text x="696" y="55" class="m" style="font-size:11.5px;fill:var(--muted)">0/30 (0%)</text>
+
+            <!-- Row 2: LIBERO-only (7 S = 126px, 10 rounds = 180px, 4 toppled = 72px, 9 severe [4 >32k + 2 unsafe + 2 not lifted + 1 wrong] = 162px) -->
+            <text x="140" y="97" text-anchor="end" style="font-size:12px;fill:var(--ink-2)">PEAR (LIBERO-only)</text>
+            <rect x="148" y="82" width="125" height="22" rx="2" fill="var(--c1)"/>
+            <rect x="274" y="82" width="179" height="22" fill="var(--c3)" opacity="0.55"/>
+            <rect x="454" y="82" width="71" height="22" fill="var(--c5)" opacity="0.85"/>
+            <rect x="526" y="82" width="162" height="22" rx="2" fill="var(--bad)" opacity="0.85"/>
+            <text x="210" y="97" text-anchor="middle" class="m" style="font-size:10.8px;fill:var(--on-accent);font-weight:600">7 成功</text>
+            <text x="363" y="97" text-anchor="middle" class="m" style="font-size:10.8px;fill:var(--ink)">10 耗尽轮数</text>
+            <text x="489" y="97" text-anchor="middle" class="m" style="font-size:10.2px;fill:var(--bg)">4撞倒</text>
+            <text x="607" y="97" text-anchor="middle" class="m" style="font-size:10px;fill:var(--on-accent)">4超32k·2急停·3失误</text>
+            <text x="696" y="97" class="m" style="font-size:11.5px;fill:var(--ink-2);font-weight:600">7/30 (23%)</text>
+
+            <!-- Row 3: PEAR Final (18 S = 324px, 6 rounds = 108px, 6 physical [3 unaligned + 2 toppled + 1 rolled] = 108px, 0 severe) -->
+            <text x="140" y="139" text-anchor="end" style="font-size:12px;font-weight:600;fill:var(--ink)">PEAR Final (Ours)</text>
+            <rect x="148" y="124" width="323" height="22" rx="2" fill="var(--c1)"/>
+            <rect x="472" y="124" width="107" height="22" fill="var(--c3)" opacity="0.55"/>
+            <rect x="580" y="124" width="108" height="22" rx="2" fill="var(--c5)" opacity="0.85"/>
+            <text x="309" y="139" text-anchor="middle" class="m" style="font-size:11px;fill:var(--on-accent);font-weight:600">18 成功（推齐 6/10 · 抓取 12/20）</text>
+            <text x="525" y="139" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--ink)">6 耗尽</text>
+            <text x="634" y="139" text-anchor="middle" class="m" style="font-size:10px;fill:var(--bg)">3歪·2撞·1滚</text>
+            <text x="696" y="139" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">18/30 (60%)</text>
+
+            <!-- Ticks -->
+            <text x="148" y="166" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">0 试</text>
+            <text x="328" y="166" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">10 试</text>
+            <text x="508" y="166" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">20 试</text>
+            <text x="688" y="166" text-anchor="middle" class="m" style="font-size:10px;fill:var(--muted)">30 试</text>
+          </svg>
+        </div>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 7：物理双臂 YAM 全部 30 次真机试验逐局记录（结果、轮数与最终上下文长度）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>任务 / 物品</th><th class="num">Trial</th><th>Base 结果</th><th class="num">轮数 / 上下文</th><th>LIBERO-only 结果</th><th class="num">轮数 / 上下文</th><th>PEAR Final 结果</th><th class="num">轮数 / 上下文</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Align · Scene 1</td><td class="num">1 / 2</td><td>F: unaligned / F: rounds</td><td class="num">12 (40.0k) / 25 (77.7k)</td><td>F: unsafe / <strong>S</strong></td><td class="num">20 (78.2k) / 24 (57.8k)</td><td><strong>S</strong> / F: unaligned</td><td class="num">10 (54.8k) / 9 (34.5k)</td></tr>
+                <tr><td>Align · Scene 2</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (103.4k) / 25 (60.6k)</td><td>F: 32k tok / F: rounds</td><td class="num">10 (99.4k) / 25 (106.0k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">14 (47.1k) / 8 (26.1k)</td></tr>
+                <tr><td>Align · Scene 3</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (69.6k) / 25 (54.6k)</td><td>F: rounds / F: rounds</td><td class="num">25 (131.8k) / 25 (72.0k)</td><td><strong>S</strong> / F: rounds</td><td class="num">18 (80.0k) / 25 (119.6k)</td></tr>
+                <tr><td>Align · Scene 4</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (72.1k) / 25 (176.4k)</td><td>F: rounds / F: rounds</td><td class="num">25 (121.0k) / 25 (117.2k)</td><td>F: unaligned / <strong>S</strong></td><td class="num">8 (44.5k) / 20 (72.0k)</td></tr>
+                <tr><td>Align · Scene 5</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (66.2k) / 25 (141.8k)</td><td>F: rounds / F: rounds</td><td class="num">25 (136.8k) / 25 (98.5k)</td><td><strong>S</strong> / F: unaligned</td><td class="num">13 (40.1k) / 11 (40.7k)</td></tr>
+                <tr><td>Air pump（气泵）</td><td class="num">1 / 2</td><td>F: toppled / F: toppled</td><td class="num">5 (17.6k) / 3 (7.4k)</td><td>F: toppled / F: toppled</td><td class="num">6 (22.0k) / 13 (33.4k)</td><td>F: toppled / F: toppled</td><td class="num">7 (28.9k) / 6 (20.6k)</td></tr>
+                <tr><td>Brush（毛刷）</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (66.0k) / 25 (71.8k)</td><td>F: unsafe / F: rounds</td><td class="num">19 (86.4k) / 25 (126.2k)</td><td>F: rounds / F: rounds</td><td class="num">25 (107.5k) / 25 (92.1k)</td></tr>
+                <tr><td>Dishwashing liquid</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (40.0k) / 25 (74.8k)</td><td>F: 32k tok / F: 32k tok</td><td class="num">15 (79.7k) / 17 (131.4k)</td><td>F: rounds / <strong>S</strong></td><td class="num">25 (108.3k) / 13 (33.8k)</td></tr>
+                <tr><td>Stapler（订书机）</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (85.0k) / 25 (103.1k)</td><td>F: wrong obj / F: rounds</td><td class="num">10 (59.7k) / 25 (93.4k)</td><td><strong>S</strong> / F: rounds</td><td class="num">13 (52.5k) / 25 (138.8k)</td></tr>
+                <tr><td>Remote control</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (100.0k) / 25 (87.7k)</td><td>F: rounds / <strong>S</strong></td><td class="num">25 (157.9k) / 21 (76.5k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">14 (48.9k) / 7 (23.5k)</td></tr>
+                <tr><td>Rope（软绳）</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (75.4k) / 25 (38.4k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">22 (135.7k) / 7 (15.2k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">9 (47.6k) / 9 (25.6k)</td></tr>
+                <tr><td>Screw（螺丝）</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (46.6k) / 25 (77.6k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">13 (31.8k) / 11 (33.4k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">18 (82.3k) / 24 (132.0k)</td></tr>
+                <tr><td>Spray can（喷雾罐）</td><td class="num">1 / 2</td><td>F: toppled / F: toppled</td><td class="num">16 (51.9k) / 15 (31.3k)</td><td>F: toppled / F: toppled</td><td class="num">6 (21.1k) / 8 (21.5k)</td><td>F: rounds / <strong>S</strong></td><td class="num">25 (129.4k) / 8 (36.8k)</td></tr>
+                <tr><td>Tennis ball（网球）</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (60.8k) / 25 (90.3k)</td><td>F: 32k tok / <strong>S</strong></td><td class="num">15 (141.1k) / 19 (69.1k)</td><td><strong>S</strong> / F: rolled</td><td class="num">22 (91.5k) / 17 (81.9k)</td></tr>
+                <tr><td>Turtle plush toy</td><td class="num">1 / 2</td><td>F: rounds / F: rounds</td><td class="num">25 (54.2k) / 25 (67.3k)</td><td>F: not lifted / F: not lifted</td><td class="num">11 (33.1k) / 10 (27.3k)</td><td><strong>S</strong> / <strong>S</strong></td><td class="num">15 (28.2k) / 10 (23.6k)</td></tr>
+                <tr><td><strong>合计成功</strong></td><td class="num"><strong>30</strong></td><td><strong>0 / 30 (0.0%)</strong></td><td class="num">—</td><td><strong>7 / 30 (23.3%)</strong></td><td class="num">—</td><td><strong>18 / 30 (60.0%)</strong></td><td class="num">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>九项通用推理、代码与多模态基准零遗忘验证</h3>
+      <p>作者在同一批测试题上对 <code>Qwen3.8-27B</code> 基座与最终版 <code>Qwen3.8-27B-PEAR</code> 进行了严格配对评估（2,000 次配对自助抽样计算 95% 置信区间，BF16 精度，thinking 模式采样 $T=1.0, \text{top-}p=0.95, \text{top-}k=20$）。九项基准总均分从基座的 <strong>81.64</strong> 微变为最终模型的 <strong>81.49</strong>（中间检查点 <code>Ours LIBERO-only</code> 为 81.31），平均变动仅 <strong>$-0.15$ 分</strong>，且<strong>全部九项基准的 95% 置信区间均包含 0</strong>——模型在习得双臂真机操控的同时，完整保留了 AIME 2026 数学竞赛（98.5）、GPQA Diamond 科学问答（89.7）、LiveCodeBench v6 代码生成（88.4）与多模态视觉理解能力。</p>
+
+      <!-- Proportional SVG Chart D: 9 General Benchmarks Paired Forest Plot -->
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 9（重绘自原文 Figure 8 与 Table 6）：纯仿真 RL 前后九项通用基准配对得分变化及 95% 置信区间</b>
+          <span>九项均值 81.64 → 81.49（Δ = -0.15 分，全部 95% CI 跨零）</span>
+        </div>
+        <div class="viz-stage scroll">
+          <svg viewBox="0 0 740 278" style="min-width:540px" aria-label="九项通用基准配对置信区间森林图">
+            <!-- Coordinate mapping for delta in [-7, +4]: xZero = 500, scale = 28px per point => -6 is 332, -4 is 388, -2 is 444, 0 is 500, +2 is 556, +3.5 is 598 -->
+            <text x="16" y="20" class="t" style="font-size:12px">基准（类别）</text>
+            <text x="236" y="20" class="t" style="font-size:12px">Base → PEAR</text>
+            <text x="500" y="20" text-anchor="middle" class="t" style="font-size:12px">配对分差 Δ 与 95% Bootstrap CI（分）</text>
+            <text x="716" y="20" text-anchor="end" class="t" style="font-size:12px">Δ</text>
+
+            <!-- Grid lines -->
+            <line x1="332" y1="30" x2="332" y2="250" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="388" y1="30" x2="388" y2="250" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="444" y1="30" x2="444" y2="250" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="500" y1="30" x2="500" y2="250" stroke="var(--ink-2)" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <line x1="556" y1="30" x2="556" y2="250" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="612" y1="30" x2="612" y2="250" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <text x="332" y="266" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">-6</text>
+            <text x="388" y="266" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">-4</text>
+            <text x="444" y="266" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">-2</text>
+            <text x="500" y="266" text-anchor="middle" class="m" style="font-size:10.5px;font-weight:600;fill:var(--ink)">0</text>
+            <text x="556" y="266" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">+2</text>
+            <text x="612" y="266" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--muted)">+4</text>
+
+            <!-- 1. AIME 2026: 98.3 -> 98.5, +0.2 [-1.7, +2.9] => x1=452.4, x2=581.2, xm=505.6 -->
+            <text x="16" y="48" style="font-size:12px;fill:var(--ink)">AIME 2026 <tspan style="fill:var(--muted);font-size:11px">(math)</tspan></text>
+            <text x="236" y="48" class="m" style="font-size:11.5px;fill:var(--muted)">98.3 → <tspan style="fill:var(--ink)">98.5</tspan></text>
+            <line x1="452.4" y1="44" x2="581.2" y2="44" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="452.4" y1="39" x2="452.4" y2="49" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="581.2" y1="39" x2="581.2" y2="49" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="505.6" cy="44" r="4.5" fill="var(--c1)"/>
+            <text x="716" y="48" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">+0.2</text>
+
+            <!-- 2. GPQA Diamond: 89.6 -> 89.7, +0.1 [-1.0, +1.2] => x1=472, x2=533.6, xm=502.8 -->
+            <text x="16" y="72" style="font-size:12px;fill:var(--ink)">GPQA Diamond <tspan style="fill:var(--muted);font-size:11px">(science)</tspan></text>
+            <text x="236" y="72" class="m" style="font-size:11.5px;fill:var(--muted)">89.6 → <tspan style="fill:var(--ink)">89.7</tspan></text>
+            <line x1="472.0" y1="68" x2="533.6" y2="68" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="472.0" y1="63" x2="472.0" y2="73" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="533.6" y1="63" x2="533.6" y2="73" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="502.8" cy="68" r="4.5" fill="var(--c1)"/>
+            <text x="716" y="72" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">+0.1</text>
+
+            <!-- 3. IFBench: 73.0 -> 72.7, -0.3 [-4.0, +3.3] => x1=388.0, x2=592.4, xm=491.6 -->
+            <text x="16" y="96" style="font-size:12px;fill:var(--ink)">IFBench <tspan style="fill:var(--muted);font-size:11px">(instruction)</tspan></text>
+            <text x="236" y="96" class="m" style="font-size:11.5px;fill:var(--muted)">73.0 → <tspan style="fill:var(--ink)">72.7</tspan></text>
+            <line x1="388.0" y1="92" x2="592.4" y2="92" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="388.0" y1="87" x2="388.0" y2="97" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="592.4" y1="87" x2="592.4" y2="97" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="491.6" cy="92" r="4.5" fill="var(--c2)"/>
+            <text x="716" y="96" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--ink-2)">-0.3</text>
+
+            <!-- 4. LiveCodeBench v6: 88.0 -> 88.4, +0.4 [-2.1, +2.9] => x1=441.2, x2=581.2, xm=511.2 -->
+            <text x="16" y="120" style="font-size:12px;fill:var(--ink)">LiveCodeBench v6 <tspan style="fill:var(--muted);font-size:11px">(coding)</tspan></text>
+            <text x="236" y="120" class="m" style="font-size:11.5px;fill:var(--muted)">88.0 → <tspan style="fill:var(--ink)">88.4</tspan></text>
+            <line x1="441.2" y1="116" x2="581.2" y2="116" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="441.2" y1="111" x2="441.2" y2="121" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="581.2" y1="111" x2="581.2" y2="121" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="511.2" cy="116" r="4.5" fill="var(--c1)"/>
+            <text x="716" y="120" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">+0.4</text>
+
+            <!-- 5. RealWorldQA: 84.1 -> 83.7, -0.4 [-2.4, +1.6] => x1=432.8, x2=544.8, xm=488.8 -->
+            <text x="16" y="144" style="font-size:12px;fill:var(--ink)">RealWorldQA <tspan style="fill:var(--muted);font-size:11px">(visual QA)</tspan></text>
+            <text x="236" y="144" class="m" style="font-size:11.5px;fill:var(--muted)">84.1 → <tspan style="fill:var(--ink)">83.7</tspan></text>
+            <line x1="432.8" y1="140" x2="544.8" y2="140" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="432.8" y1="135" x2="432.8" y2="145" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="544.8" y1="135" x2="544.8" y2="145" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="488.8" cy="140" r="4.5" fill="var(--c2)"/>
+            <text x="716" y="144" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--ink-2)">-0.4</text>
+
+            <!-- 6. ERQA: 68.5 -> 66.5, -2.0 [-6.2, +2.2] => x1=326.4, x2=561.6, xm=444.0 -->
+            <text x="16" y="168" style="font-size:12px;fill:var(--ink)">ERQA <tspan style="fill:var(--muted);font-size:11px">(embodied QA)</tspan></text>
+            <text x="236" y="168" class="m" style="font-size:11.5px;fill:var(--muted)">68.5 → <tspan style="fill:var(--ink)">66.5</tspan></text>
+            <line x1="326.4" y1="164" x2="561.6" y2="164" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="326.4" y1="159" x2="326.4" y2="169" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="561.6" y1="159" x2="561.6" y2="169" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="444.0" cy="164" r="4.5" fill="var(--c2)"/>
+            <text x="716" y="168" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--ink-2)">-2.0</text>
+
+            <!-- 7. MMMU (val): 80.7 -> 81.0, +0.3 [-1.3, +2.0] => x1=463.6, x2=556.0, xm=508.4 -->
+            <text x="16" y="192" style="font-size:12px;fill:var(--ink)">MMMU val <tspan style="fill:var(--muted);font-size:11px">(multimodal)</tspan></text>
+            <text x="236" y="192" class="m" style="font-size:11.5px;fill:var(--muted)">80.7 → <tspan style="fill:var(--ink)">81.0</tspan></text>
+            <line x1="463.6" y1="188" x2="556.0" y2="188" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="463.6" y1="183" x2="463.6" y2="193" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="556.0" y1="183" x2="556.0" y2="193" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="508.4" cy="188" r="4.5" fill="var(--c1)"/>
+            <text x="716" y="192" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">+0.3</text>
+
+            <!-- 8. MMMU-Pro standard: 77.3 -> 77.6, +0.3 [-1.1, +1.7] => x1=469.2, x2=547.6, xm=508.4 -->
+            <text x="16" y="216" style="font-size:12px;fill:var(--ink)">MMMU-Pro S <tspan style="fill:var(--muted);font-size:11px">(10-opt)</tspan></text>
+            <text x="236" y="216" class="m" style="font-size:11.5px;fill:var(--muted)">77.3 → <tspan style="fill:var(--ink)">77.6</tspan></text>
+            <line x1="469.2" y1="212" x2="547.6" y2="212" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="469.2" y1="207" x2="469.2" y2="217" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="547.6" y1="207" x2="547.6" y2="217" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="508.4" cy="212" r="4.5" fill="var(--c1)"/>
+            <text x="716" y="216" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">+0.3</text>
+
+            <!-- 9. MMMU-Pro vision: 75.4 -> 75.4, +0.1 [-1.4, +1.5] => x1=460.8, x2=542.0, xm=502.8 -->
+            <text x="16" y="240" style="font-size:12px;fill:var(--ink)">MMMU-Pro V <tspan style="fill:var(--muted);font-size:11px">(vision)</tspan></text>
+            <text x="236" y="240" class="m" style="font-size:11.5px;fill:var(--muted)">75.4 → <tspan style="fill:var(--ink)">75.4</tspan></text>
+            <line x1="460.8" y1="236" x2="542.0" y2="236" stroke="var(--ink-2)" stroke-width="1.6"/>
+            <line x1="460.8" y1="231" x2="460.8" y2="241" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <line x1="542.0" y1="231" x2="542.0" y2="241" stroke="var(--ink-2)" stroke-width="1.4"/>
+            <circle cx="502.8" cy="236" r="4.5" fill="var(--c1)"/>
+            <text x="716" y="240" text-anchor="end" class="m" style="font-size:11.5px;fill:var(--c1);font-weight:600">+0.1</text>
+          </svg>
+        </div>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Table 6：九项通用基准题目规模、采样配置与配对 Bootstrap 置信区间</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>基准</th><th>类别</th><th>题目数（每题采样）</th><th class="num">Base</th><th class="num">Ours</th><th class="num">Change</th><th class="num">95% CI</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>AIME 2026</td><td>math</td><td class="num">30 $\times$ 16</td><td class="num">98.3</td><td class="num">98.5</td><td class="num">+0.2</td><td class="num">[-1.7, +2.9]</td></tr>
+                <tr><td>GPQA Diamond</td><td>science</td><td class="num">198 $\times$ 8</td><td class="num">89.6</td><td class="num">89.7</td><td class="num">+0.1</td><td class="num">[-1.0, +1.2]</td></tr>
+                <tr><td>IFBench</td><td>instruction following</td><td class="num">300 (prompt strict)</td><td class="num">73.0</td><td class="num">72.7</td><td class="num">-0.3</td><td class="num">[-4.0, +3.3]</td></tr>
+                <tr><td>LiveCodeBench v6</td><td>coding</td><td class="num">131 $\times$ 4</td><td class="num">88.0</td><td class="num">88.4</td><td class="num">+0.4</td><td class="num">[-2.1, +2.9]</td></tr>
+                <tr><td>RealWorldQA</td><td>visual QA</td><td class="num">765</td><td class="num">84.1</td><td class="num">83.7</td><td class="num">-0.4</td><td class="num">[-2.4, +1.6]</td></tr>
+                <tr><td>ERQA</td><td>embodied reasoning</td><td class="num">400</td><td class="num">68.5</td><td class="num">66.5</td><td class="num">-2.0</td><td class="num">[-6.2, +2.2]</td></tr>
+                <tr><td>MMMU (val)</td><td>multimodal</td><td class="num">900</td><td class="num">80.7</td><td class="num">81.0</td><td class="num">+0.3</td><td class="num">[-1.3, +2.0]</td></tr>
+                <tr><td>MMMU-Pro standard</td><td>multimodal</td><td class="num">1730 (10 options)</td><td class="num">77.3</td><td class="num">77.6</td><td class="num">+0.3</td><td class="num">[-1.1, +1.7]</td></tr>
+                <tr><td>MMMU-Pro vision</td><td>multimodal</td><td class="num">1730</td><td class="num">75.4</td><td class="num">75.4</td><td class="num">+0.1</td><td class="num">[-1.4, +1.5]</td></tr>
+                <tr><td><strong>九项总均值</strong></td><td>evalscope 1.13.0, BF16</td><td class="num">LIBERO-only 均值 81.31</td><td class="num"><strong>81.64</strong></td><td class="num"><strong>81.49</strong></td><td class="num"><strong>-0.15</strong></td><td class="num">全部跨零</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted)">注：原文说明差值与总均值均在四舍五入前计算，故 MMMU-Pro vision 显示为 75.4 → 75.4（未舍入差值为 $+0.1$）。</p>
+        </div>
+      </details>
+
+      <h3>测试期推理努力缩放与端侧解码速度</h3>
+      <p>尽管全部强化学习训练仅在 <code>xhigh</code> 单一档位下采样，聊天模板中的推理努力开关在后训练后依然有效：在 LIBERO 评测中，将 <code>Ours (LIBERO only)</code> 切至 <code>low</code> 档位时，单轮平均思考长度从 <strong>3.23k tokens</strong> 缩短至 <strong>0.86k tokens</strong>（降至 26.6%），但总成功率也随之从 <strong>74.4%</strong> 骤降至 <strong>21.9%</strong>（降至 29.4%，其中 LIBERO-Long 从 53.2% 塌缩至 <strong>2.5%</strong>）。这直接证明：在没有任何外部视觉定位工具的情况下，PEAR 的操控能力绝大部分源自每次移动前数千 Token 的空间推理与误差核算。</p>
+      <p>由于每步动作前都要解码数千思考 Token，端侧控制频率直接取决于自回归解码吞吐。作者测试了使用 NVIDIA ModelOpt 量化为 <strong>NVFP4</strong> 权重并搭配 Inco 原版 <strong>DFlash2 投机草稿器</strong>（平均接受长度 3.2 tokens）时的单设备本地解码速度：在 Apple <strong>M5 Max</strong>（Splash 引擎）上达 <strong>52 tokens/s</strong>，在单张消费级 <strong>RTX 5090</strong>（KDA 优化 Megakernel）上达 <strong>221 tokens/s</strong>，在单张 <strong>GB300</strong> 上达 <strong>747 tokens/s</strong>（对应 <code>xhigh</code> 约 4.3 s/轮、<code>low</code> 约 1.1 s/轮）。但原文明确指出：<strong>NVFP4 量化会降低操控成功率并拉长思维链</strong>，因此论文汇报的所有精度实验均在 BF16 权重下完成。</p>
+
+      <!-- Interactive Visualization 2: Test-Time Reasoning Effort Scaling & Hardware Latency Explorer -->
+      <figure class="blog-figure viz" id="viz-pear-effort">
+        <div class="viz-h">
+          <b>交互探索 2：测试期推理努力缩放（Effort Scaling）与本地解码延迟权衡</b>
+          <span>基于原文 Section 4.6、Table 2 与 Figure 9 精确数据</span>
+        </div>
+        <div class="viz-ctrl">
+          <label>推理努力档位
+            <div class="seg" id="pear-eff-seg">
+              <button type="button" data-v="low">low (0.86k tok/轮)</button>
+              <button type="button" data-v="med">medium / high（参照线）</button>
+              <button type="button" data-v="xhigh" aria-pressed="true">xhigh (3.23k tok/轮)</button>
+            </div>
+          </label>
+          <label>本地解码硬件
+            <div class="seg" id="pear-hw-seg">
+              <button type="button" data-v="gb300" aria-pressed="true">GB300 (747 tok/s)</button>
+              <button type="button" data-v="5090">RTX 5090 (221 tok/s)</button>
+              <button type="button" data-v="m5">M5 Max (52 tok/s)</button>
+            </div>
+          </label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="pear-eff-acc-svg" viewBox="0 0 380 264" aria-label="不同推理努力下 LIBERO 四大子套件成功率"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="pear-eff-lat-svg" viewBox="0 0 380 264" aria-label="不同推理努力与硬件下的单轮及整局思考耗时"></svg>
+          </div>
+        </div>
+        <div class="viz-read" id="pear-eff-read"></div>
+        <figcaption>左图展示推理努力对 LIBERO 各子套件的影响（原文仅评测了 <code>Ours LIBERO-only</code> 的 <code>low</code> 与 <code>xhigh</code> 两档，<code>medium / high</code> 档位原文未披露本模型数据，切至该档时展示前沿闭源 VLM <code>medium</code> 对照线）；右图按所选硬件的实测解码吞吐（NVFP4 + DFlash2）换算单轮均值延迟、19.7 轮整局累积思考耗时及 32k 单轮上限尾部延迟。</figcaption>
+      </figure>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>末端位姿 JSON 是解耦高级推理与异构硬件的理想接口边界</strong>：将逆运动学和关节伺服留在模型外部、让 VLM 在厘米与弧度构成的三维笛卡尔增量空间内做离散航点决策，使策略摆脱了对特定机械臂连杆参数与控制频率的绑定。单臂 MuJoCo（LIBERO Franka）习得的空间闭环纠偏能力，仅靠切换 System Prompt 中的坐标系说明，便能零样本激活双臂 Isaac Sim（ARX，<code>general_pickup</code> 39.9%）与真实物理双臂（YAM，7/30 成功）。</li>
+        <li><strong>反事实泛化的分水岭在于“在线试错闭环”而非“轨迹拟合”</strong>：LIBERO-Pro 的对照清晰揭示了两种训练信号的本质差异——监督微调 VLA 学到的是高维观测到固定动作序列的快捷映射，因此在外观与措辞扰动下极稳健（~96%），却在同景换任务时彻底失效（0.75%）；而纯在线 RL 从未见过专家轨迹，模型唯有依靠阅读指令、观察执行后图像反馈来判断任务为何尚未结束，从而保留了真正的指令遵循能力（57.4%）。</li>
+        <li><strong>跨任务零样本迁移可充当稀疏奖励 RL 的天然“课程点火器”</strong>：在 $G=8$ 的二值奖励 GRPO 中，任务能否启动取决于采样组出现成败混合（非零方差）的概率 $1 - p^8 - (1-p)^8$。PEAR 证明无需人工手工雕琢稠密距离奖励，只需先在约 2% 初始成功率的基础套件上跑通闭环，跨任务迁移便能将长程或异构任务的零样本成功率推过 15%–39% 的高信噪比区间，自动点燃下一阶段的二值奖励学习。</li>
+        <li><strong>具身操控可以作为通用基础模型的无损后训练阶段</strong>：跳过 SFT、直接采用全分布采样在线 RL，使 <code>Qwen3.8-27B-PEAR</code> 在九项数学、代码与多模态基准上实现零统计学退化（$-0.15$ 分），表明原生机器人操控完全有望像代码执行和计算机使用（Computer Use）一样，并入下一代通用多模态基座的统一后训练流水线。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <p><strong>论文自述局限（Section 5 &amp; Appendix E）：</strong></p>
+      <ul>
+        <li><strong>长链思考导致动作缓慢与上下文爆窗</strong>：训练未加任何长度惩罚，模型每步移动前平均思考 3.23k tokens（单卡 GB300 亦需 ~4.3 s/轮，偶发 32k tokens 极端长思考耗时逾半分钟）；且保留全历史上下文使长程任务频繁触及 256k 上限（全量 RoboDojo 中 68.5% 的回合因爆窗失败）。</li>
+        <li><strong>单步位姿输出缺乏动作分块（Action Chunking）</strong>：每轮仅输出单一目标位姿并等待机械臂完全静止，迫使连续平滑轨迹被拆分为十余轮停顿动作，且执行精度依赖外部底层控制器的实现质量。</li>
+        <li><strong>强依赖详尽的手写具身提示词</strong>：27B 模型缺乏对陌生机器人的内置几何常识，必须在 Prompt 的 <code>ENVIRONMENT</code> 段详尽写明相机成像方向、夹爪零位姿态角及闭合回缩特性；尤其在白板作画与化学实验等复杂推理任务上，仅在给出极其详尽的本体与任务提示词后方能成功。</li>
+        <li><strong>训练规模受限与量化精度折衷</strong>：受限于 GPU 资源，Stage 3 仅在 2 个 RoboDojo 任务上训练了 115 步便停止；端侧加速所用的 NVFP4 量化会降低操控精度并拉长思维链，暂无法无损替代 BF16。</li>
+      </ul>
+
+      <p><strong>独立审视与方法疑点：</strong></p>
+      <ul>
+        <li><span class="interp">解读</span><strong>约 50,000 H100e GPU-hours 的高昂算力账单与采样废组损耗</strong>：整个三阶段训练仅覆盖 40 个 LIBERO 任务与 2 个 RoboDojo 任务、合计仅 340 次梯度更新（348,160 条有效轨迹），却耗费约 5 万 H100 等效卡时（开启冻结 MTP 预估仍需 3 万卡时）。除单局平均 94k tokens 超长上下文开销外，DAPO 过滤规则“凑满 128 个非零方差组才计一步”意味着在冷启动初期（成功率 ~2%，约 85% 的 8 轨迹组全零作废）存在数倍于有效批次的隐性废采样成本。若不引入子目标过程奖励或历史帧压缩，直接向数百个复杂任务扩展的经济性存疑。</li>
+        <li><span class="interp">解读</span><strong>纯 RGB 目测三维几何的物理瓶颈在“初态扰动（$-36.5$ 分）”与精细接触物上显现</strong>：彻底摒弃深度信息与三维视觉工具虽然保持了接口极简，但在 LIBERO-Plus 的机械臂初始位姿扰动下成功率从 74.4% 暴跌至 37.9%（跌幅是光照/背景扰动的 8–10 倍），提示模型在很大程度上利用了熟悉的初始夹爪视野位置作为隐式空间标尺；而在真机抓取细高气泵（6 试全撞倒）与扁平毛刷（6 试全败）时，缺乏精确深度与接触几何感知的短板同样暴露明显。</li>
+        <li><span class="interp">解读</span><strong>整局均一优势分配（Episode-level Credit Assignment）可能助长冗长思考</strong>：公式 (2) 将整局二值优势 $\hat{A}_i$ 无差别赋予全部 ~19.7 轮、~92k 生成 tokens。这意味着成功局里早期的试探失误与冗余反复自检同样获得正梯度强化，而第 25 轮或第 256k token 惜败局中前十几轮正确的逼近抓取动作则全部承受负梯度惩罚——这不仅降低了长程信用分配信噪比，也可能是偶发单轮 32k tokens 过度纠结思考难以自发消除的机制诱因。</li>
+        <li><span class="interp">解读</span><strong>真机定量评测的任务同构性与开放任务统计缺失</strong>：物理双臂 YAM 虽是全新硬件，但 30 次定量试验测试的恰恰是 Stage 3 刚在 RoboDojo 双臂仿真中强化过的两类同名任务（<code>general_pickup</code> 与 <code>align_blocks</code>，且复用了相同的三相机拓扑与环境提示词）；而真正跨出训练任务分布的白板临摹《星月夜》与酚酞测碱仅展示了单次成功案例，原文未披露其重复试验成功率及手写提示词的具体细节程度。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <ul>
+            <li><strong>RUA（Robot-Use Agent，机器人使用智能体）</strong>：类比计算机使用智能体（CUA），由视觉语言模型直接观测相机画面、经思维链推理想象并输出高层动作（如末端位姿）操控机器人的范式。</li>
+            <li><strong>RURL（Robot-Use Reinforcement Learning，机器人使用强化学习）</strong>：本文提出的纯仿真、零示教、零外部工具架多轮在线强化学习后训练配方。</li>
+            <li><strong>PEAR（Post-training Engine for Agentic Robotics）</strong>：基于 <code>verl</code> 与 <code>LMCache</code> 构建的超长上下文（最高 256k tokens）全异步智能体强化学习训练引擎。</li>
+            <li><strong>DAPO Group Filter（零方差组过滤）</strong>：在二值奖励 GRPO 中，丢弃组内 $G=8$ 条轨迹全成功或全失败的零标准差组并持续补采，保证每次更新包含固定数量有效梯度组的策略。</li>
+            <li><strong>Score Centering（得分中心化）</strong>：在异步策略梯度中减去当前策略对数梯度在滞后行为策略 $\mu$ 分布下的期望值，无需 PPO 裁剪即可稳定 1–2 步异步滞后更新的方差缩减与偏差修正项。</li>
+            <li><strong>LMCache</strong>：将多轮对话/智能体交互中大量重复的历史前缀 KV Cache 卸载至主机 CPU 内存以维持 95%+ 缓存命中率的推理加速层。</li>
+            <li><strong>MTP / DFlash2</strong>：分别用于训练期 Rollout 加速（冻结基座自带多 Token 预测层，平均接受长度 2.4）与端侧本地部署加速（Inco 投机草稿器，配合 NVFP4 量化平均接受长度 3.2）的投机解码技术。</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  /* =========================================================================
+     Interactive 1: 3-Stage Pure Simulation RL Curriculum & Closed-Loop Explorer
+     All numbers verbatim from Sections 3, 4.1-4.4, Table 1, Table 2, Table 7, App A/H
+     ========================================================================= */
+  const STAGES = {
+    s0: {
+      step: 0,
+      label: '基座 Qwen3.8-27B (Step 0)',
+      windowStr: '训练前冷启动 · 评测上限 256k tokens',
+      lenStr: '训练初期约 119k tok / 19.9 轮',
+      libero: 1.6,
+      long: 0.4,
+      longZero: true,
+      roboPickup: 10.7,
+      roboAlign: 13.0,
+      roboZero: true,
+      robolab: 5.4,
+      yam: 0.0,
+      yamStr: '0/30 (0.0%)',
+      activeTaskProb: 0.02,
+      activeTaskName: 'LIBERO 三套件冷启动前 (p ≈ 2.0%)',
+      longProb: 0.004,
+      embodiment: '单臂 Franka（LIBERO 零样本初测）',
+      obsDesc: '输入 2 路原始 RGB（固定视角 agentview + 腕部 wrist）与厘米/弧度为单位的单臂末端状态 JSON，无深度图、无 SAM 掩码。基座模型虽能识别物体语义，但无法将像素偏移准确换算为三维基座坐标增量。',
+      obsCode: `{"arm": {"x": -12.4, "y": 4.2, "z": 24.0,
+         "roll": 3.14, "pitch": 0.0, "yaw": 0.0},
+ "gripper": {"width": 1.0}}
+
++ [RGB 1: agentview]  (+x 朝画面下方, +y 朝左)
++ [RGB 2: wrist]      (+x 朝画面上方, +y 朝右)`,
+      cotDesc: '基座在 xhigh 档位下同样产生数千 tokens 的思维链，但常搞反相机坐标系与机械臂基座坐标系的符号映射，或在夹爪未对齐物体中心时盲目闭合，导致 LIBERO 2,000 集仅成功 1.6%。',
+      cotCode: `<think>
+The bowl is in the lower-left of agentview.
+Let me move +y by 15 cm and lower z by 20 cm...
+(坐标方向推算偏差：把图像下方 +x 误判为 -y，
+ 且未预留夹爪安全高度直接下压导致碰撞受阻)
+</think>`,
+      actDesc: '模型输出单步增量 JSON，外部操作空间控制器（OSC）执行移动直至受阻停下。由于无外部防撞规划器，基座常连续空抓或把物体撞倒，耗尽步数上限结束回合。',
+      actCode: `\`\`\`json
+{"arm": {"x": 0.0, "y": 15.0, "z": -20.0,
+         "roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+ "gripper": {"width": -1.0}}
+\`\`\`
+→ 执行反馈：机械臂碰撞桌面提前受阻静止，任务未完成 (R = 0)`,
+      rlDesc: '冷启动关键矛盾：在 LIBERO-Long 上基座成功率仅 p = 0.4%，采样 G = 8 条轨迹时有 96.8% 的组全为 0（std = 0 被 DAPO 丢弃）；而在 Goal/Spatial/Object 三套件上 p ≈ 2.0%，约 14.9% 的采样组能产生至少 1 条成功轨迹，为 Stage 1 提供最初的非零梯度！',
+      defaultK: 0
+    },
+    s1: {
+      step: 148,
+      label: 'Stage 1 · LIBERO 三套件冷启动 (Step 148)',
+      windowStr: 'Steps 1–148 · Goal + Spatial + Object · 256k 上限',
+      lenStr: '单局均值由 119k 向 ~94k tok 收敛',
+      libero: 64.0,
+      long: 39.0,
+      longZero: true,
+      roboPickup: null,
+      roboAlign: null,
+      roboZero: true,
+      robolab: null,
+      yam: null,
+      yamStr: '原文未单独评测此中间点',
+      activeTaskProb: 0.70,
+      activeTaskName: '三套件训练成功率 (~70%)',
+      longProb: 0.39,
+      embodiment: '单臂 Franka（解锁未见长程 LIBERO-Long）',
+      obsDesc: '仍在单臂 LIBERO 的 2 路 RGB + JSON 状态接口下训练（排除长程套件 LIBERO-Long）。经过 148 步（148 × 1,024 条有效轨迹）纯二值奖励强化，模型学会从 agentview 粗定位、再用 wrist 近距微调对齐。',
+      obsCode: `{"arm": {"x": 8.5, "y": -6.0, "z": 14.2,
+         "roll": 3.14, "pitch": 0.0, "yaw": 0.0},
+ "gripper": {"width": 1.0}}
+
++ [RGB 1: agentview]  已悬停在目标物正上方
++ [RGB 2: wrist]      物体位于两指连线中心偏前 1.5 cm`,
+      cotDesc: '模型在 xhigh 思维链中涌现出“分步逼近 + 视觉闭环核验”策略：先平移至目标上方安全高度，检查腕部相机确认手指对称包裹目标后，再垂直下探并闭合夹爪。',
+      cotCode: `<think>
+In the wrist image (+x is up, +y is right), the mug handle
+lies ~1.5 cm toward the top of the image (+x) and centered
+between the fingers. Current z is 14.2 cm. Let's shift +x
+by 1.5 cm and descend z by -7.0 cm before closing.
+</think>`,
+      actDesc: '单步增量位姿将夹爪精准送达抓取位。凭借三套件习得的基础抓取与放置能力，模型在从未见过的 LIBERO-Long 长程组合套件上零样本从 0.4% 跃升至 39.0%！',
+      actCode: `\`\`\`json
+{"arm": {"x": 1.5, "y": 0.0, "z": -7.0,
+         "roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+ "gripper": {"width": 0.0}}
+\`\`\`
+→ 零样本迁移效应：LIBERO-Long 0.4% → 39.0% (+38.6 pp)`,
+      rlDesc: '课程解锁生效：当 LIBERO-Long 的零样本成功率达到 p = 39.0% 时，G = 8 采样组出现非零方差（既有成功又有失败）的概率从 3.2% 暴涨至 98.0%，使 Step 149 起混入 LIBERO-Long 训练无需任何稠密奖励即可高效收敛。',
+      defaultK: 3
+    },
+    s2: {
+      step: 225,
+      label: 'Stage 2 · Ours (LIBERO only) (Step 225)',
+      windowStr: 'Steps 149–225 · LIBERO 全 4 套件 · 256k 上限',
+      lenStr: 'LIBERO 评测均耗 3.23k 思考 tok/轮',
+      libero: 74.4,
+      long: 53.2,
+      longZero: false,
+      roboPickup: 39.9,
+      roboAlign: 17.0,
+      roboZero: true,
+      robolab: 22.1,
+      yam: 23.3,
+      yamStr: '7/30 (23.3% 零样本跨双臂真机)',
+      activeTaskProb: 0.744,
+      activeTaskName: 'LIBERO 全集 (74.4%)',
+      longProb: 0.399,
+      embodiment: '单臂 LIBERO 训练完毕 → 零样本跨双臂测试',
+      obsDesc: '加入 LIBERO-Long 训练 77 步后，LIBERO 总分达 74.4%（Object 97.0%, Spatial 85.8%）。更关键的是，仅把 Prompt 的 ENVIRONMENT 换成双臂 3 相机描述，该单臂检查点即可零样本驱动双臂 ARX 与物理双臂 YAM！',
+      obsCode: `// 零样本切换至双臂协议（模型从未见过 4 部件 JSON）：
+{"left_arm":  {"x": 20.0, "y":  24.0, "z": 18.0, "roll": -1.57, "pitch": 0.0, "yaw": 1.57},
+ "right_arm": {"x": 20.0, "y": -24.0, "z": 18.0, "roll": -1.57, "pitch": 0.0, "yaw": 1.57},
+ "left_gripper": {"width": 1.0}, "right_gripper": {"width": 1.0}}
++ [RGB: head, left_wrist, right_wrist]`,
+      cotDesc: '凭借基座语言理解与 LIBERO 强化出的三维坐标系直觉，模型能读懂双臂 Prompt 中“左臂负责 +y 侧、右臂负责 -y 侧，初始夹爪朝前需先 roll +1.57 转朝下”的几何说明，在 RoboDojo general_pickup 上零样本达到 39.9%。',
+      cotCode: `<think>
+The rope is on the -y side (right side of head view), so I
+should use right_arm while keeping left_arm at 0 change.
+Per ENVIRONMENT, right_arm starts pointing forward at
+roll -1.57; adding +1.57 to roll points it straight down...
+</think>`,
+      actDesc: '模型在从未训练过的四部件 JSON 格式下正确将闲置左臂全部置 0、翻转并移动右臂完成抓取，在真实双臂 YAM 上零样本成功 7/30 试（软绳与螺丝均 2/2 成功），但也出现 4 次单轮思考超 32k tokens 的纠结失败。',
+      actCode: `\`\`\`json
+{"left_arm":  {"x": 0, "y": 0, "z": 0, "roll": 0, "pitch": 0, "yaw": 0},
+ "right_arm": {"x": 6.0, "y": 4.5, "z": 0, "roll": 1.57, "pitch": 0, "yaw": 0},
+ "left_gripper": {"width": 0}, "right_gripper": {"width": 0}}
+\`\`\`
+→ 跨仿真零样本激活双臂：RoboDojo Pickup 10.7% → 39.9%`,
+      rlDesc: '再次实现跨阶段信号点火：双臂 RoboDojo 的 general_pickup (39.9%) 与 align_blocks (17.0%) 在 G = 8 下已分别拥有 98.3% 与 77.5% 的非零方差有效组比例，成为 Stage 3 双臂仿真 RL 的直接起点。',
+      defaultK: 4
+    },
+    s3: {
+      step: 340,
+      label: 'Stage 3 · Qwen3.8-27B-PEAR 最终版 (Step 340)',
+      windowStr: 'Steps 226–340 (115 步) · RoboDojo 双臂 2 任务 · 160k 上限',
+      lenStr: '末期均长收敛至 ~82k tok / 18.5 轮',
+      libero: 74.4,
+      long: 53.2,
+      longZero: false,
+      roboPickup: 71.2,
+      roboAlign: 78.8,
+      roboZero: false,
+      robolab: 37.3,
+      yam: 60.0,
+      yamStr: '18/30 (60.0% · 推齐 6/10 + 抓取 12/20)',
+      activeTaskProb: 0.75,
+      activeTaskName: 'RoboDojo 双臂两任务均值 (75.0%)',
+      longProb: 0.60,
+      embodiment: '双臂 Isaac Sim ARX → 零样本物理双臂 YAM',
+      obsDesc: '在 Isaac 容器双臂 ARX 的 general_pickup 与 align_blocks 上训练 115 步后，直接零样本部署至物理双臂 YAM（3 路 RGB + 14 维增量状态，零真机数据），还要求任务完成后双臂复位至初始值附近才算结束。',
+      obsCode: `{"left_arm":  {"x": 21.4, "y":  24.8, "z": 18.2, "roll": -1.57, "pitch": 0.0, "yaw": 1.57},
+ "right_arm": {"x": 28.0, "y": -11.5, "z": 12.0, "roll":  0.00, "pitch": 0.0, "yaw": 1.57},
+ "left_gripper": {"width": 1.0}, "right_gripper": {"width": 1.0}}
++ [RGB 1: head] + [RGB 2: left_wrist] + [RGB 3: right_wrist]`,
+      cotDesc: '经双臂 RL 后，单局平均长度从初期 119k 自然精简至 82k tokens，真机上单轮超 32k tokens、不安全急停与抓错物体四类失误全部归零；同时可结合世界知识完成《星月夜》白板简笔画与酚酞测碱实验。',
+      cotCode: `<think>
+Right wrist shows the remote control centered between the
+finger pads at ~5 cm below. Lowering right_arm z by -5 cm
+and setting right_gripper width change to -1 will grasp it;
+next round I will lift z by +10 cm to satisfy the task.
+</think>`,
+      actDesc: '输出四部件精确增量 JSON，由 YAM 自身逆运动学与关节控制器闭环执行。真机 18 次成功试验耗时 7–24 轮（上下文 23.5k–132.0k tokens），且零样本反哺单臂 RoboLab-120 从 22.1% 进一步升至 37.3%！',
+      actCode: `\`\`\`json
+{"left_arm":  {"x": 0, "y": 0, "z": 0,  "roll": 0, "pitch": 0, "yaw": 0},
+ "right_arm": {"x": 0, "y": 0, "z": -5, "roll": 0, "pitch": 0, "yaw": 0},
+ "left_gripper": {"width": 0}, "right_gripper": {"width": -1}}
+\`\`\`
+→ 真机双臂 YAM 零样本 18/30 (60.0%) · 9 项通用基准 Δ = -0.15`,
+      rlDesc: '全异步 Score Centering 梯度更新：每条轨迹的全部生成 Token（~82k tok）乘上组归一化优势 Â_i，减去滞后 1–2 步行为策略 μ 下的期望得分函数，在无 KL 惩罚、无 PPO 裁剪下稳定收敛且不伤基座通用能力。',
+      defaultK: 6
+    }
+  };
+
+  let curStage = 's3';
+  let curLoop = 'obs';
+  const curSvg = document.getElementById('pear-cur-svg');
+  const inspTitle = document.getElementById('pear-insp-title');
+  const inspBadge = document.getElementById('pear-insp-badge');
+  const inspDesc = document.getElementById('pear-insp-desc');
+  const inspCode = document.getElementById('pear-insp-code');
+  const dapoBox = document.getElementById('pear-dapo-box');
+  const kSlider = document.getElementById('pear-k-slider');
+  const kOut = document.getElementById('pear-k-out');
+  const dapoDots = document.getElementById('pear-dapo-dots');
+  const curRead = document.getElementById('pear-cur-read');
+
+  const validGroupProb = (p) => 1 - Math.pow(p, 8) - Math.pow(1 - p, 8);
+
+  function drawCurriculumSvg() {
+    curSvg.innerHTML = '';
+    const st = STAGES[curStage];
+    const padL = 40, padR = 18, padT = 26, chartH = 166;
+    const W = 380, plotW = W - padL - padR; // 322px for steps 0..340
+    const xOf = (step) => padL + (step / 340) * plotW;
+    const yOf = (pct) => padT + chartH - (pct / 100) * chartH;
+
+    // Title
+    curSvg.appendChild(el('text', { x: 10, y: 15, class: 't', style: 'font-size:12px' }, '三阶段 RL 演进与零样本解锁轨迹（成功率 %）'));
+
+    // Stage background bands
+    const bands = [
+      { x1: xOf(0), x2: xOf(148), label: 'S1: 3套件', key: 's1' },
+      { x1: xOf(148), x2: xOf(225), label: 'S2: +Long', key: 's2' },
+      { x1: xOf(225), x2: xOf(340), label: 'S3: 双臂', key: 's3' }
+    ];
+    bands.forEach((b) => {
+      const active = curStage === b.key;
+      curSvg.appendChild(el('rect', {
+        x: b.x1, y: padT, width: b.x2 - b.x1, height: chartH,
+        fill: active ? 'var(--c1s)' : 'transparent',
+        opacity: active ? '0.75' : '1'
+      }));
+      curSvg.appendChild(el('text', {
+        x: (b.x1 + b.x2) / 2, y: padT + 12, 'text-anchor': 'middle',
+        class: 'm', style: `font-size:9.5px;fill:${active ? 'var(--c1)' : 'var(--muted)'};font-weight:${active ? 600 : 400}`
+      }, b.label));
+    });
+
+    // Horizontal grid lines
+    [0, 25, 50, 75, 100].forEach((v) => {
+      const y = yOf(v);
+      curSvg.appendChild(el('line', {
+        x1: padL, y1: y, x2: W - padR, y2: y,
+        stroke: v === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': v === 0 ? '' : '3 3'
+      }));
+      curSvg.appendChild(el('text', {
+        x: padL - 5, y: y + 3.5, 'text-anchor': 'end', class: 'm',
+        style: 'font-size:9.8px;fill:var(--muted)'
+      }, v + ''));
+    });
+
+    // Step boundary vertical lines
+    [0, 148, 225, 340].forEach((s) => {
+      const x = xOf(s);
+      const isCur = st.step === s;
+      curSvg.appendChild(el('line', {
+        x1: x, y1: padT, x2: x, y2: padT + chartH,
+        stroke: isCur ? 'var(--ink)' : 'var(--line-2)',
+        'stroke-width': isCur ? '1.5' : '0.9',
+        'stroke-dasharray': isCur ? '' : '2 2'
+      }));
+      curSvg.appendChild(el('text', {
+        x, y: padT + chartH + 13, 'text-anchor': 'middle', class: 'm',
+        style: `font-size:9.8px;fill:${isCur ? 'var(--ink)' : 'var(--muted)'};font-weight:${isCur ? 600 : 400}`
+      }, s === 0 ? '0' : String(s)));
+    });
+
+    // Series definitions (exact TeX points)
+    const series = [
+      {
+        name: 'LIBERO 全集', color: 'var(--c1)',
+        pts: [{ s: 0, v: 1.6, z: true }, { s: 148, v: 64.0, z: false }, { s: 184, v: 69.5, z: false }, { s: 225, v: 74.4, z: false }]
+      },
+      {
+        name: 'LIBERO-Long', color: 'var(--c2)',
+        pts: [{ s: 0, v: 0.4, z: true }, { s: 148, v: 39.0, z: true }, { s: 225, v: 53.2, z: false }]
+      },
+      {
+        name: 'RoboDojo 双臂抓取', color: 'var(--c4)',
+        pts: [{ s: 0, v: 10.7, z: true }, { s: 225, v: 39.9, z: true }, { s: 340, v: 71.2, z: false }]
+      },
+      {
+        name: '真机双臂 YAM (零样本)', color: 'var(--c6)',
+        pts: [{ s: 0, v: 0.0, z: true }, { s: 225, v: 23.3, z: true }, { s: 340, v: 60.0, z: true }]
+      }
+    ];
+
+    series.forEach((ser) => {
+      const d = ser.pts.map((p, idx) => `${idx ? 'L' : 'M'} ${xOf(p.s).toFixed(1)} ${yOf(p.v).toFixed(1)}`).join(' ');
+      curSvg.appendChild(el('path', {
+        d, fill: 'none', stroke: ser.color, 'stroke-width': '2'
+      }));
+      ser.pts.forEach((p) => {
+        const cx = xOf(p.s), cy = yOf(p.v);
+        const isHere = p.s === st.step;
+        curSvg.appendChild(el('circle', {
+          cx, cy, r: isHere ? '4.8' : '3.4',
+          fill: p.z ? 'var(--bg)' : ser.color,
+          stroke: ser.color, 'stroke-width': isHere ? '2.2' : '1.7'
+        }));
+      });
+    });
+
+    // Compact legend row at y=218..232
+    const leg = [
+      { label: 'LIBERO', c: 'var(--c1)', x: 10 },
+      { label: 'Long', c: 'var(--c2)', x: 78 },
+      { label: 'RoboDojo抓取', c: 'var(--c4)', x: 132 },
+      { label: '真机YAM(空心=零样本)', c: 'var(--c6)', x: 232 }
+    ];
+    leg.forEach((l) => {
+      curSvg.appendChild(el('line', { x1: l.x, y1: 220, x2: l.x + 12, y2: 220, stroke: l.c, 'stroke-width': '2.2' }));
+      curSvg.appendChild(el('text', { x: l.x + 15, y: 223.5, style: 'font-size:9.8px;fill:var(--ink-2)' }, l.label));
+    });
+
+    // Bottom mini-bar: DAPO G=8 Valid Group Probability for unlocking next stage
+    const pUnlock = curStage === 's0' ? 0.004 : (curStage === 's1' ? 0.39 : (curStage === 's2' ? 0.399 : 0.75));
+    const pName = curStage === 's0'
+      ? 'Long 冷启动有效组率 (p=0.4%)'
+      : (curStage === 's1'
+        ? 'S1 迁移解锁 Long 有效组率 (p=39.0%)'
+        : (curStage === 's2'
+          ? 'S2 迁移解锁双臂 Pickup 有效组率 (p=39.9%)'
+          : 'S3 双臂训练稳态有效组率 (p=75.0%)'));
+    const validPct = validGroupProb(pUnlock) * 100;
+
+    curSvg.appendChild(el('rect', {
+      x: 10, y: 236, width: 356, height: 48, rx: 4,
+      fill: 'var(--bg)', stroke: 'var(--line)'
+    }));
+    curSvg.appendChild(el('text', {
+      x: 18, y: 252, style: 'font-size:10.5px;fill:var(--ink);font-weight:600'
+    }, `DAPO (G=8) 非零方差有效组比例：${pName}`));
+    curSvg.appendChild(el('rect', {
+      x: 18, y: 260, width: 274, height: 12, rx: 2, fill: 'var(--surface-2)'
+    }));
+    curSvg.appendChild(el('rect', {
+      x: 18, y: 260, width: Math.max(3, 2.74 * validPct), height: 12, rx: 2,
+      fill: validPct < 10 ? 'var(--bad)' : 'var(--c1)'
+    }));
+    curSvg.appendChild(el('text', {
+      x: 300, y: 270, class: 'm',
+      style: `font-size:10.8px;font-weight:600;fill:${validPct < 10 ? 'var(--bad)' : 'var(--c1)'}`
+    }, validPct.toFixed(1) + '%'));
+  }
+
+  function renderDapoCalculation() {
+    const k = parseInt(kSlider.value, 10);
+    kOut.textContent = `${k} / 8`;
+    dapoDots.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+      const ok = i < k;
+      const d = document.createElement('span');
+      d.className = 'pear-dapo-dot';
+      d.style.background = ok ? 'var(--c1s)' : 'var(--surface-2)';
+      d.style.borderColor = ok ? 'var(--c1)' : 'var(--line-2)';
+      d.style.color = ok ? 'var(--c1)' : 'var(--muted)';
+      d.textContent = ok ? '1' : '0';
+      dapoDots.appendChild(d);
+    }
+    const mean = k / 8;
+    const std = Math.sqrt(mean * (1 - mean));
+    if (k === 0 || k === 8) {
+      inspCode.textContent =
+`Group Rewards R = [${Array.from({ length: 8 }, (_, i) => (i < k ? 1 : 0)).join(', ')}]
+mean(R) = ${mean.toFixed(3)},  std(R) = 0.000
+→ Â_i = 0 (全${k === 0 ? '失败' : '成功'}零方差组！)
+→ DAPO Group Filter：直接丢弃整组并异步补采新组，不计入 128 有效组配额。`;
+    } else {
+      const aPos = (1 - mean) / (std + 1e-6);
+      const aNeg = (0 - mean) / (std + 1e-6);
+      inspCode.textContent =
+`Group Rewards R = [${Array.from({ length: 8 }, (_, i) => (i < k ? 1 : 0)).join(', ')}]
+mean(R) = ${mean.toFixed(3)},  std(R) = ${std.toFixed(3)}
+• 成功轨迹 (${k} 条, R=1):  Â_+ = +${aPos.toFixed(3)}  (赋予该局全部 ~92k 生成 tokens)
+• 失败轨迹 (${8 - k} 条, R=0):  Â_- = ${aNeg.toFixed(3)}  (赋予该局全部 ~92k 生成 tokens)
+梯度修正: g_tok = Â_i · [ ∇log π_θ(y|c) − E_{v~μ(·|c)} ∇log π_θ(v|c) ]`;
+    }
+  }
+
+  function updateCurriculumViz() {
+    const st = STAGES[curStage];
+    drawCurriculumSvg();
+
+    const titles = {
+      obs: '① 零工具观测输入（原始 RGB + cm/rad JSON）',
+      cot: '② xhigh 思维链三维空间几何推理',
+      act: '③ 单步增量 EEF JSON 与外部 IK 闭环执行',
+      rl: '④ G=8 二值奖励组归一化与异步 Score Centering'
+    };
+    inspTitle.textContent = titles[curLoop];
+    inspBadge.textContent = st.embodiment;
+
+    if (curLoop === 'obs') {
+      dapoBox.hidden = true;
+      inspDesc.textContent = st.obsDesc;
+      inspCode.textContent = st.obsCode;
+    } else if (curLoop === 'cot') {
+      dapoBox.hidden = true;
+      inspDesc.textContent = st.cotDesc;
+      inspCode.textContent = st.cotCode;
+    } else if (curLoop === 'act') {
+      dapoBox.hidden = true;
+      inspDesc.textContent = st.actDesc;
+      inspCode.textContent = st.actCode;
+    } else {
+      dapoBox.hidden = false;
+      inspDesc.textContent = st.rlDesc;
+      renderDapoCalculation();
+    }
+
+    const fmtVal = (v, zero) => (v === null ? '未评测' : `${v.toFixed(1)}%${zero ? ' (零样本)' : ''}`);
+    curRead.innerHTML =
+      `<span>阶段：<b>${st.label}</b></span>` +
+      `<span>配置：<b>${st.windowStr}</b></span>` +
+      `<span>轨迹长度：<b>${st.lenStr}</b></span>` +
+      `<span>LIBERO / Long：<b>${st.libero.toFixed(1)}% / ${fmtVal(st.long, st.longZero)}</b></span>` +
+      `<span>RoboDojo 抓取：<b>${fmtVal(st.roboPickup, st.roboZero)}</b></span>` +
+      `<span>真机双臂 YAM：<b>${st.yamStr}</b></span>`;
+  }
+
+  kSlider.addEventListener('input', () => {
+    if (curLoop === 'rl') renderDapoCalculation();
+  });
+
+  V4U.seg(document.getElementById('pear-stage-seg'), (v) => {
+    curStage = v;
+    kSlider.value = STAGES[v].defaultK;
+    updateCurriculumViz();
+  });
+  V4U.seg(document.getElementById('pear-loop-seg'), (v) => {
+    curLoop = v;
+    updateCurriculumViz();
+  });
+  V4U.onTheme(updateCurriculumViz);
+
+  /* =========================================================================
+     Interactive 2: Test-Time Reasoning Effort Scaling & Hardware Latency
+     Exact numbers from Section 4.6, Table 2, and Figure 9
+     ========================================================================= */
+  const EFFORT_DATA = {
+    low: {
+      name: 'low 推理档位',
+      tokK: 0.86,
+      disclosed: true,
+      ours: { Spatial: 30.4, Object: 35.9, Goal: 18.9, Long: 2.5, Average: 21.9 },
+      refLabel: 'GPT-6 Astra (medium)',
+      ref: { Spatial: 26.0, Object: 67.0, Goal: 59.4, Long: 44.6, Average: 49.3 }
+    },
+    med: {
+      name: 'medium / high 档位（PEAR 原文未披露，展示前沿 VLM medium 参照）',
+      tokK: null,
+      disclosed: false,
+      ours: null,
+      refLabel: 'GPT-6 Astra (medium) / Sol (medium)',
+      ref: { Spatial: 26.0, Object: 67.0, Goal: 59.4, Long: 44.6, Average: 49.3 },
+      ref2: { Spatial: 22.8, Object: 69.2, Goal: 58.2, Long: 42.2, Average: 48.1 }
+    },
+    xhigh: {
+      name: 'xhigh 推理档位（训练默认档位）',
+      tokK: 3.23,
+      disclosed: true,
+      ours: { Spatial: 85.8, Object: 97.0, Goal: 61.4, Long: 53.2, Average: 74.4 },
+      refLabel: 'GPT-6 Astra (max)',
+      ref: { Spatial: 82.6, Object: 82.2, Goal: 80.2, Long: 77.4, Average: 80.6 }
+    }
+  };
+
+  const HW_DATA = {
+    gb300: { name: 'NVIDIA GB300 (KDA Megakernel)', tps: 747 },
+    '5090': { name: 'NVIDIA RTX 5090 (KDA Megakernel)', tps: 221 },
+    m5: { name: 'Apple M5 Max (Inco Splash)', tps: 52 }
+  };
+
+  let curEff = 'xhigh';
+  let curHw = 'gb300';
+  const effAccSvg = document.getElementById('pear-eff-acc-svg');
+  const effLatSvg = document.getElementById('pear-eff-lat-svg');
+  const effRead = document.getElementById('pear-eff-read');
+
+  function updateEffortViz() {
+    const ef = EFFORT_DATA[curEff];
+    const hw = HW_DATA[curHw];
+    effAccSvg.innerHTML = '';
+    effLatSvg.innerHTML = '';
+
+    // ---- Left SVG: LIBERO 5 suites accuracy ----
+    effAccSvg.appendChild(el('text', { x: 10, y: 16, class: 't', style: 'font-size:12px' }, 'LIBERO 分套件成功率对比（%，BF16 评测）'));
+
+    const suites = ['Spatial', 'Object', 'Goal', 'Long', 'Average'];
+    const x0 = 66, barMaxW = 248; // 100% = 248px
+
+    [0, 50, 100].forEach((v) => {
+      const x = x0 + (v / 100) * barMaxW;
+      effAccSvg.appendChild(el('line', {
+        x1: x, y1: 38, x2: x, y2: 232,
+        stroke: v === 0 ? 'var(--line-2)' : 'var(--line)',
+        'stroke-dasharray': v === 0 ? '' : '3 3'
+      }));
+      effAccSvg.appendChild(el('text', {
+        x, y: 247, 'text-anchor': 'middle', class: 'm', style: 'font-size:10px;fill:var(--muted)'
+      }, v + '%'));
+    });
+
+    if (ef.disclosed) {
+      // Legend
+      effAccSvg.appendChild(el('rect', { x: 66, y: 24, width: 9, height: 9, rx: 2, fill: 'var(--c1)' }));
+      effAccSvg.appendChild(el('text', { x: 79, y: 32, style: 'font-size:10.5px;fill:var(--ink)' }, `PEAR (${curEff})`));
+      effAccSvg.appendChild(el('rect', { x: 178, y: 24, width: 9, height: 9, rx: 2, fill: 'var(--c3)' }));
+      effAccSvg.appendChild(el('text', { x: 191, y: 32, style: 'font-size:10.5px;fill:var(--muted)' }, ef.refLabel));
+
+      suites.forEach((s, idx) => {
+        const y = 48 + idx * 37;
+        const vOurs = ef.ours[s];
+        const vRef = ef.ref[s];
+        const isAvg = s === 'Average';
+        effAccSvg.appendChild(el('text', {
+          x: x0 - 6, y: y + 14, 'text-anchor': 'end',
+          style: `font-size:11.5px;fill:${isAvg ? 'var(--ink)' : 'var(--ink-2)'};font-weight:${isAvg ? 600 : 400}`
+        }, s));
+
+        effAccSvg.appendChild(el('rect', {
+          x: x0, y, width: Math.max(2, (vOurs / 100) * barMaxW), height: 11, rx: 2,
+          fill: curEff === 'low' ? 'var(--c2)' : 'var(--c1)'
+        }));
+        effAccSvg.appendChild(el('text', {
+          x: x0 + (vOurs / 100) * barMaxW + 5, y: y + 9.5, class: 'm',
+          style: `font-size:10.5px;font-weight:600;fill:${curEff === 'low' ? 'var(--c2)' : 'var(--c1)'}`
+        }, vOurs.toFixed(1)));
+
+        effAccSvg.appendChild(el('rect', {
+          x: x0, y: y + 13, width: Math.max(2, (vRef / 100) * barMaxW), height: 9, rx: 2,
+          fill: 'var(--c3)', opacity: '0.65'
+        }));
+        effAccSvg.appendChild(el('text', {
+          x: x0 + (vRef / 100) * barMaxW + 5, y: y + 21, class: 'm',
+          style: 'font-size:10px;fill:var(--muted)'
+        }, vRef.toFixed(1)));
+      });
+    } else {
+      // Medium / high notice: PEAR undisclosed, show Astra medium & Sol medium verbatim from Table 2
+      effAccSvg.appendChild(el('rect', { x: 66, y: 24, width: 9, height: 9, rx: 2, fill: 'var(--c3)' }));
+      effAccSvg.appendChild(el('text', { x: 79, y: 32, style: 'font-size:10.5px;fill:var(--ink)' }, 'GPT-6 Astra (medium)'));
+      effAccSvg.appendChild(el('rect', { x: 212, y: 24, width: 9, height: 9, rx: 2, fill: 'var(--c4)' }));
+      effAccSvg.appendChild(el('text', { x: 225, y: 32, style: 'font-size:10.5px;fill:var(--muted)' }, 'GPT-6.1 Sol (medium)'));
+
+      suites.forEach((s, idx) => {
+        const y = 46 + idx * 33;
+        const vA = ef.ref[s];
+        const vS = ef.ref2[s];
+        effAccSvg.appendChild(el('text', {
+          x: x0 - 6, y: y + 13, 'text-anchor': 'end', style: 'font-size:11.2px;fill:var(--ink-2)'
+        }, s));
+        effAccSvg.appendChild(el('rect', { x: x0, y, width: (vA / 100) * barMaxW, height: 9, rx: 2, fill: 'var(--c3)' }));
+        effAccSvg.appendChild(el('text', { x: x0 + (vA / 100) * barMaxW + 5, y: y + 8.5, class: 'm', style: 'font-size:10px;fill:var(--ink-2)' }, vA.toFixed(1)));
+        effAccSvg.appendChild(el('rect', { x: x0, y: y + 11, width: (vS / 100) * barMaxW, height: 9, rx: 2, fill: 'var(--c4)', opacity: '0.75' }));
+        effAccSvg.appendChild(el('text', { x: x0 + (vS / 100) * barMaxW + 5, y: y + 19.5, class: 'm', style: 'font-size:10px;fill:var(--muted)' }, vS.toFixed(1)));
+      });
+
+      effAccSvg.appendChild(el('rect', {
+        x: 12, y: 214, width: 356, height: 24, rx: 4, fill: 'var(--c2s)', stroke: 'var(--c2)'
+      }));
+      effAccSvg.appendChild(el('text', {
+        x: 190, y: 230, 'text-anchor': 'middle', style: 'font-size:10.8px;fill:var(--c2);font-weight:600'
+      }, '注：原文未披露 PEAR 在 medium / high 档位的数据（仅评测 low 与 xhigh）'));
+    }
+
+    // ---- Right SVG: Thinking Tokens & Hardware Latency ----
+    effLatSvg.appendChild(el('text', { x: 10, y: 16, class: 't', style: 'font-size:12px' }, `单轮与整局思考耗时（${hw.tps} tok/s · NVFP4+DFlash2）`));
+
+    const lowSec = (860 / hw.tps);
+    const xhighSec = (3230 / hw.tps);
+    const capSec = (32000 / hw.tps);
+    const epRounds = 19.7;
+
+    // Top block: low vs xhigh per-round comparison on selected hardware
+    const maxRoundAxis = curHw === 'm5' ? 70 : (curHw === '5090' ? 20 : 6);
+    const lx0 = 86, lw = 152;
+
+    effLatSvg.appendChild(el('text', { x: 12, y: 40, style: 'font-size:11px;fill:var(--muted)' }, '单轮平均思考延迟（秒 / 轮）：'));
+
+    // low bar
+    effLatSvg.appendChild(el('text', { x: lx0 - 6, y: 63, 'text-anchor': 'end', class: 'm', style: 'font-size:11px;fill:var(--ink-2)' }, 'low (0.86k)'));
+    effLatSvg.appendChild(el('rect', {
+      x: lx0, y: 51, width: Math.min(lw, (lowSec / maxRoundAxis) * lw), height: 15, rx: 2,
+      fill: curEff === 'low' ? 'var(--c2)' : 'var(--line-2)'
+    }));
+    effLatSvg.appendChild(el('text', {
+      x: lx0 + Math.min(lw, (lowSec / maxRoundAxis) * lw) + 6, y: 63, class: 'm',
+      style: `font-size:11px;font-weight:${curEff === 'low' ? 600 : 400};fill:var(--ink)`
+    }, `${lowSec.toFixed(2)} s/轮 (SR 21.9%)`));
+
+    // xhigh bar
+    effLatSvg.appendChild(el('text', { x: lx0 - 6, y: 90, 'text-anchor': 'end', class: 'm', style: 'font-size:11px;fill:var(--ink)' }, 'xhigh (3.23k)'));
+    effLatSvg.appendChild(el('rect', {
+      x: lx0, y: 78, width: Math.min(lw, (xhighSec / maxRoundAxis) * lw), height: 15, rx: 2,
+      fill: curEff === 'xhigh' ? 'var(--c1)' : 'var(--c3)'
+    }));
+    effLatSvg.appendChild(el('text', {
+      x: lx0 + Math.min(lw, (xhighSec / maxRoundAxis) * lw) + 6, y: 90, class: 'm',
+      style: `font-size:11px;font-weight:600;fill:${curEff === 'xhigh' ? 'var(--c1)' : 'var(--ink-2)'}`
+    }, `${xhighSec.toFixed(2)} s/轮 (SR 74.4%)`));
+
+    // Divider
+    effLatSvg.appendChild(el('line', { x1: 12, y1: 110, x2: 368, y2: 110, stroke: 'var(--line)' }));
+
+    // Bottom block: Full episode (~19.7 rounds) & 32k single-round cap summary cards in SVG
+    const cards = [
+      {
+        title: '19.7 轮均长整局思考耗时 (low)',
+        val: `${(lowSec * epRounds).toFixed(1)} s`,
+        sub: `约 ${(0.86 * epRounds).toFixed(1)}k 思考 tok / 局`,
+        x: 12, y: 122, hi: curEff === 'low', col: 'var(--c2)'
+      },
+      {
+        title: '19.7 轮均长整局思考耗时 (xhigh)',
+        val: `${(xhighSec * epRounds).toFixed(1)} s`,
+        sub: `约 ${(3.23 * epRounds).toFixed(1)}k 思考 tok / 局`,
+        x: 194, y: 122, hi: curEff === 'xhigh', col: 'var(--c1)'
+      },
+      {
+        title: '真机单轮 32k 上限峰值延迟',
+        val: `${capSec.toFixed(1)} s`,
+        sub: '超出 32k tok 直接判该轮失败',
+        x: 12, y: 186, hi: false, col: 'var(--bad)'
+      },
+      {
+        title: '精度与量化折衷提醒',
+        val: '评测用 BF16',
+        sub: 'NVFP4 会降精度并拉长 CoT',
+        x: 194, y: 186, hi: false, col: 'var(--ink-2)'
+      }
+    ];
+
+    cards.forEach((c) => {
+      effLatSvg.appendChild(el('rect', {
+        x: c.x, y: c.y, width: 174, height: 56, rx: 4,
+        fill: c.hi ? 'var(--bg)' : 'var(--surface)',
+        stroke: c.hi ? c.col : 'var(--line)',
+        'stroke-width': c.hi ? '1.5' : '1'
+      }));
+      effLatSvg.appendChild(el('text', { x: c.x + 10, y: c.y + 16, style: 'font-size:10px;fill:var(--muted)' }, c.title));
+      effLatSvg.appendChild(el('text', { x: c.x + 10, y: c.y + 35, class: 'm', style: `font-size:14px;font-weight:600;fill:${c.col}` }, c.val));
+      effLatSvg.appendChild(el('text', { x: c.x + 10, y: c.y + 49, style: 'font-size:9.8px;fill:var(--muted)' }, c.sub));
+    });
+
+    const activeTokStr = ef.disclosed ? `${ef.tokK}k tokens/轮` : '原文未披露（仅测 0.86k 与 3.23k）';
+    const activeLatStr = ef.disclosed ? `${((ef.tokK * 1000) / hw.tps).toFixed(2)} s/轮` : '—';
+    const activeSrStr = ef.disclosed ? `${ef.ours.Average.toFixed(1)}% (Long ${ef.ours.Long.toFixed(1)}%)` : '原文未披露';
+
+    effRead.innerHTML =
+      `<span>档位：<b>${ef.name}</b></span>` +
+      `<span>思考长度：<b>${activeTokStr}</b></span>` +
+      `<span>LIBERO 成功率：<b>${activeSrStr}</b></span>` +
+      `<span>硬件：<b>${hw.name} (${hw.tps} tok/s)</b></span>` +
+      `<span>单轮耗时：<b>${activeLatStr}</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('pear-eff-seg'), (v) => {
+    curEff = v;
+    updateEffortViz();
+  });
+  V4U.seg(document.getElementById('pear-hw-seg'), (v) => {
+    curHw = v;
+    updateEffortViz();
+  });
+  V4U.onTheme(updateEffortViz);
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../robouniverse-10k/"><span>较新</span>RoboUniverse-10K</a><a class="nx" href="../nanoastra/"><span>较早</span>nanoAstra</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

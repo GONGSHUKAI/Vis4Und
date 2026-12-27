@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>N₀-TWAM 精读</title>
+<meta name="description" content="N0-TWAM 中文精读：视频、触觉、动作三专家的非对称 MoT 世界动作模型，预测与观测两条触觉通路，触觉事件驱动的长时程执行，以及实验结果与疑点。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Martian+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#F1F0EC; --surface:#FBFAF7; --surface-2:#E6E4DD; --ink:#15181D; --ink-2:#3A3F47; --muted:#666B73; --line:#D5D2CA;
+  --vid:#6A8B3A; --vid-soft:#E2EBD2;
+  --tac:#2D6FA3; --tac-soft:#D8E6F2; --on-tac:#FFFFFF;
+  --act:#B9772A; --act-soft:#F4E4CE;
+  --warn:#A8381F; --warn-soft:#F6DDD5;
+  --base:#9A9791; --base-2:#C8C5BE;
+  --plate:#FFFFFF; --focus:#2D6FA3;
+  --f-display:"Syne","Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --f-body:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --f-mono:"Martian Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#111316; --surface:#181B1F; --surface-2:#22262B; --ink:#E8EAEC; --ink-2:#C0C5CB; --muted:#8E949B; --line:#2F343A;
+    --vid:#A6C874; --vid-soft:#23301A;
+    --tac:#72AEDD; --tac-soft:#162B3C; --on-tac:#0B1824;
+    --act:#E3A660; --act-soft:#3A2815;
+    --warn:#EE8C70; --warn-soft:#3A1F18;
+    --base:#7B7F85; --base-2:#4B4F55;
+    --plate:#F2F2F0; --focus:#72AEDD;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#111316; --surface:#181B1F; --surface-2:#22262B; --ink:#E8EAEC; --ink-2:#C0C5CB; --muted:#8E949B; --line:#2F343A;
+  --vid:#A6C874; --vid-soft:#23301A;
+  --tac:#72AEDD; --tac-soft:#162B3C; --on-tac:#0B1824;
+  --act:#E3A660; --act-soft:#3A2815;
+  --warn:#EE8C70; --warn-soft:#3A1F18;
+  --base:#7B7F85; --base-2:#4B4F55;
+  --plate:#F2F2F0; --focus:#72AEDD;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 var(--f-body);-webkit-font-smoothing:antialiased}
+img{max-width:100%}
+[hidden]{display:none!important}
+a{color:var(--tac);text-underline-offset:3px;text-decoration-thickness:1px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+strong{font-weight:700}
+em{font-style:normal;background:linear-gradient(transparent 62%,var(--tac-soft) 62%)}
+code,.mono{font-family:var(--f-mono);font-size:.84em}
+sub,sup{font-size:.72em;line-height:0}
+.page{max-width:1200px;margin:0 auto;padding-inline:24px}
+@media (max-width:560px){.page{padding-inline:16px}}
+
+.hero{padding-block:44px 24px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+@media (max-width:900px){.hero-grid{grid-template-columns:minmax(0,1fr);gap:24px}}
+.kicker{font:500 11.5px/1.4 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tac);margin:0 0 14px}
+h1.title{font-family:var(--f-display);font-weight:800;white-space:nowrap;font-size:clamp(2.5rem,1.4rem + 4.2vw,4.6rem);line-height:.95;letter-spacing:-.02em;margin:0}
+h1.title sub{font-size:.42em;line-height:0;vertical-align:-.1em}
+h1.title .v{color:var(--tac)}
+.entitle{font-family:var(--f-display);font-weight:600;font-size:clamp(1rem,.9rem + .4vw,1.2rem);line-height:1.45;color:var(--ink-2);margin:14px 0 0}
+.thesis{font-size:clamp(1.08rem,1rem + .4vw,1.26rem);line-height:1.75;margin:20px 0 0;max-width:34em}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:20px 0 0;padding:0;list-style:none;font:12px/1.7 var(--f-mono);color:var(--muted)}
+.meta b{color:var(--ink-2);font-weight:500}
+.hero-fig{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.hero-fig svg{display:block;width:100%;height:auto}
+.hero-fig text{font-family:var(--f-mono);font-size:10px;fill:var(--muted)}
+.hero-fig .lab{font-family:var(--f-body);font-size:12.5px;fill:var(--ink)}
+.hero-fig .lab2{font-family:var(--f-body);font-size:11.5px;fill:var(--ink-2)}
+.hero-fig figcaption{font:11px/1.6 var(--f-mono);color:var(--muted);margin-top:8px}
+@media (prefers-reduced-motion:no-preference){
+  .blink{animation:blink 1.2s steps(2) infinite}
+  @keyframes blink{50%{opacity:.25}}
+}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:32px}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+.tldr>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.tldr h3{font:500 11.5px/1.4 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.tldr p{margin:0;font-size:15px;line-height:1.75}
+.tldr .flag h3{color:var(--warn)}
+
+.layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:52px;padding-block:20px 80px}
+@media (max-width:1000px){.layout{grid-template-columns:minmax(0,1fr);gap:0}}
+.toc{position:sticky;top:20px;align-self:start;font-size:14px;line-height:1.5}
+.toc p{font:500 10.5px/1.4 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.toc ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.toc li a{display:block;padding:5px 0 5px 14px;margin-left:-1px;border-left:2px solid transparent;color:var(--muted);text-decoration:none}
+.toc li a:hover{color:var(--ink)}
+.toc li a.on{color:var(--ink);border-left-color:var(--tac);font-weight:500}
+@media (max-width:1000px){
+  .toc{position:static;margin-bottom:8px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .toc p{display:none}
+  .toc ol{display:flex;gap:6px;border:0;white-space:nowrap;padding-bottom:6px}
+  .toc li a{border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin:0;background:var(--surface)}
+  .toc li a.on{border-color:var(--tac)}
+}
+main{min-width:0}
+section{padding-top:56px;scroll-margin-top:12px}
+section:first-child{padding-top:8px}
+.eyebrow{font:500 11.5px/1.4 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tac);margin:0 0 8px}
+h2{font-family:var(--f-display);font-weight:700;font-size:clamp(1.45rem,1.15rem + 1.2vw,2.05rem);line-height:1.3;margin:0 0 18px}
+h3{font-family:var(--f-display);font-weight:700;font-size:1.1rem;line-height:1.45;margin:36px 0 10px}
+p{margin:0 0 14px}
+.prose{max-width:44em}
+.prose li{margin-bottom:6px}
+.muted{color:var(--muted)} .small{font-size:14px}
+.tag{display:inline-block;font:500 10.5px/1 var(--f-mono);padding:4px 6px 3px;border-radius:4px;vertical-align:2px;margin-right:6px;white-space:nowrap}
+.tag.read{border:1px dashed var(--ink-2);color:var(--ink-2)}
+.tag.doubt{background:var(--warn-soft);color:var(--warn)}
+.note{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px 18px;margin:18px 0;max-width:46em}
+.note>:last-child{margin-bottom:0}
+.note h4{font:500 11.5px/1.5 var(--f-mono);margin:0 0 6px;color:var(--muted)}
+.note.doubt{border-color:color-mix(in oklab,var(--warn) 35%,var(--line));background:color-mix(in oklab,var(--warn-soft) 55%,var(--surface))}
+.note.doubt h4{color:var(--warn)}
+.eq{font-family:"Times New Roman",Georgia,"Noto Serif SC",serif;font-size:1.1rem;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:14px 0;overflow-x:auto;white-space:nowrap;display:flex;justify-content:space-between;gap:24px;max-width:46em}
+.eq .no{font:11px var(--f-mono);color:var(--muted);align-self:center}
+
+figure.plate{margin:22px 0}
+figure.plate .zoom{display:block;width:100%;padding:10px;background:var(--plate);border:1px solid var(--line);border-radius:8px;cursor:zoom-in}
+figure.plate img{display:block;width:100%;height:auto}
+figure.plate figcaption{font-size:14px;line-height:1.7;color:var(--ink-2);margin-top:10px;max-width:52em}
+figure.plate figcaption b{font:500 11px var(--f-mono);color:var(--muted);margin-right:8px}
+dialog#lb{border:0;padding:0;background:transparent;max-width:min(96vw,1800px);width:96vw}
+dialog#lb::backdrop{background:rgba(8,10,12,.84)}
+dialog#lb .box{background:var(--plate);border-radius:8px;padding:10px;max-height:88vh;overflow:auto}
+dialog#lb img{display:block;width:100%;height:auto}
+dialog#lb .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#ECEEF0;font-size:14px;padding:8px 2px 0}
+dialog#lb button{font:500 12px var(--f-mono);background:#ECEEF0;color:#15181D;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+
+.tblwrap{overflow-x:auto;margin:16px 0;-webkit-overflow-scrolling:touch}
+table.t{border-collapse:collapse;font-size:14px;line-height:1.6;min-width:100%}
+table.t th,table.t td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.t thead th{font:500 11px/1.4 var(--f-mono);color:var(--muted);border-bottom:1.5px solid var(--ink-2);white-space:nowrap}
+table.t tbody th{font-weight:500;white-space:nowrap;color:var(--ink-2)}
+table.t .num{text-align:right;font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t tr.best td,table.t tr.best th{font-weight:700}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.dot.v{background:var(--vid)} .dot.t{background:var(--tac)} .dot.a{background:var(--act)}
+
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:860px){.cards.three{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h4{font-family:var(--f-display);font-weight:700;font-size:1rem;line-height:1.45;margin:0 0 8px}
+.card p{font-size:14.5px;line-height:1.75;margin:0 0 8px}
+.card p:last-child{margin:0}
+.card.v{border-top:3px solid var(--vid)} .card.t{border-top:3px solid var(--tac)} .card.a{border-top:3px solid var(--act)}
+
+.lab{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;margin:22px 0}
+.lab-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px;margin-bottom:12px}
+.lab-head h4{font-family:var(--f-display);font-weight:700;font-size:1.02rem;margin:0}
+.lab-head p{margin:0;font-size:13px;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--bg);flex-wrap:wrap}
+.seg button{font:500 13px/1 var(--f-body);border:0;background:transparent;color:var(--muted);padding:8px 12px;cursor:pointer;min-height:34px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mask-wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.mask-wrap{grid-template-columns:minmax(0,1fr)}}
+.mgrid{display:grid;grid-template-columns:78px repeat(12,minmax(22px,1fr));gap:2px;font:500 10.5px/1 var(--f-mono);min-width:420px}
+.mgrid .ch{color:var(--muted);text-align:center;padding:4px 0}
+.mgrid .ch.v,.mgrid .rh.v{color:var(--vid)} .mgrid .ch.t,.mgrid .rh.t{color:var(--tac)} .mgrid .ch.a,.mgrid .rh.a{color:var(--act)}
+.mgrid .grp{grid-column:span 3;text-align:center;color:var(--muted);border-bottom:1px solid var(--line);padding:3px 0;font-size:10px}
+.mgrid .rh{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-right:6px;border:1px solid transparent;border-radius:5px;background:transparent;cursor:pointer;font:500 10.5px var(--f-mono);color:var(--ink-2);min-height:26px}
+.mgrid .rh[aria-pressed="true"]{border-color:var(--ink);background:var(--surface-2)}
+.mgrid .rh small{color:var(--muted);font-size:9.5px}
+.mgrid .c{height:26px;border-radius:3px;background:var(--surface-2);opacity:.55}
+.mgrid .c.on{opacity:1}
+.mgrid .c.on.v{background:color-mix(in oklab,var(--vid) 70%,var(--surface))}
+.mgrid .c.on.t{background:color-mix(in oklab,var(--tac) 70%,var(--surface))}
+.mgrid .c.on.a{background:color-mix(in oklab,var(--act) 70%,var(--surface))}
+.mgrid .c.on.cl{background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.18) 4px 6px)}
+.mgrid .c.sel{outline:2px solid var(--ink);outline-offset:-2px}
+.mgrid .sep{border-left:2px solid var(--ink-2)}
+.detail{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:14px;line-height:1.75;min-height:200px}
+.detail h5{font-family:var(--f-display);font-weight:700;font-size:15px;margin:0 0 6px}
+.detail p{margin:0 0 8px}.detail p:last-child{margin:0}
+.params{display:grid;gap:8px;margin:14px 0}
+.prow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center;font-size:13.5px}
+.pbar{display:flex;height:22px;border-radius:4px;overflow:hidden;font:500 11px/22px var(--f-mono);color:#fff}
+.pbar span{padding-left:6px;white-space:nowrap;overflow:hidden}
+.pbar .v{background:var(--vid)} .pbar .a{background:var(--act)} .pbar .t{background:var(--tac)}
+
+.chartbox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 16px 10px;margin:18px 0}
+.chartbox h4{font-family:var(--f-display);font-weight:700;font-size:1rem;margin:0 0 2px}
+.chartbox .sub{font-size:13px;color:var(--muted);margin:0 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink-2);margin:0 0 6px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+svg.chart{display:block;width:100%;height:auto;min-width:620px}
+svg.chart text{font-family:var(--f-body);font-size:12px;fill:var(--ink-2)}
+svg.chart .tick{font:10px var(--f-mono);fill:var(--muted)}
+svg.chart .val{font:9.5px var(--f-mono);fill:var(--ink-2)}
+svg.chart .val.hi{fill:var(--ink);font-weight:500}
+svg.chart .grid{stroke:var(--line);stroke-width:1}
+svg.chart .base{stroke:var(--ink-2);stroke-width:1}
+svg.chart .glabel{font-size:12px;fill:var(--ink)}
+.c-t{fill:var(--tac)} .c-b0{fill:var(--base)} .c-b1{fill:var(--base-2)} .c-v{fill:var(--vid)} .c-a{fill:var(--act)} .c-w{fill:var(--warn)}
+.bg-t{background:var(--tac)} .bg-b0{background:var(--base)} .bg-b1{background:var(--base-2)} .bg-v{background:var(--vid)} .bg-a{background:var(--act)} .bg-w{background:var(--warn)}
+details.raw{margin:8px 0 4px;font-size:13.5px}
+details.raw summary{cursor:pointer;color:var(--muted);font:500 11.5px var(--f-mono)}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);font:12.5px/1.55 var(--f-body);padding:8px 10px;border-radius:6px;max-width:280px}
+table.heat{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:720px;width:100%}
+table.heat th{font:500 10.5px/1.3 var(--f-mono);color:var(--muted);text-align:center;padding:6px 4px;white-space:nowrap}
+table.heat th.row{text-align:left;font:500 13px/1.3 var(--f-body);color:var(--ink);white-space:nowrap;padding-right:10px}
+table.heat th.ours{color:var(--tac)}
+table.heat td{text-align:center;font:500 11.5px var(--f-mono);font-variant-numeric:tabular-nums;border-radius:4px;padding:7px 4px;color:var(--ink)}
+table.heat td.dk{color:var(--on-tac)}
+table.heat td.best{box-shadow:inset 0 0 0 2px var(--ink)}
+table.heat td.up{box-shadow:inset 0 0 0 2px var(--vid)}
+table.heat td.down{box-shadow:inset 0 0 0 2px var(--warn)}
+table.heat tr.avg th.row{font-weight:700}
+table.heat tr.sec th{font:500 10.5px var(--f-mono);color:var(--muted);text-align:left;padding-top:10px}
+
+details.faq{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:10px 0;max-width:50em}
+details.faq summary{cursor:pointer;padding:12px 16px;font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:12px}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";font:500 15px var(--f-mono);color:var(--muted)}
+details.faq[open] summary::after{content:"−"}
+details.faq .a{padding:0 16px 14px;font-size:15px;line-height:1.8}
+details.faq .a p:last-child{margin:0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0;align-items:start}
+@media (max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.two h4{font:500 11.5px/1.4 var(--f-mono);margin:0 0 10px;color:var(--muted)}
+.two ul{margin:0;padding-left:18px;font-size:14.5px;line-height:1.75}
+.two li{margin-bottom:8px}
+table.cmp{min-width:860px}
+table.cmp td{font-size:13.5px}
+table.cmp th.me,table.cmp td.me{background:color-mix(in oklab,var(--tac-soft) 55%,transparent)}
+details.gl{background:var(--surface);border:1px solid var(--line);border-radius:10px;max-width:52em}
+details.gl summary{cursor:pointer;padding:14px 18px;font-weight:500}
+details.gl dl{margin:0;padding:0 18px 16px;display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr);gap:8px 18px;font-size:14px;line-height:1.7}
+details.gl dt{font-family:var(--f-mono);font-size:12px;color:var(--ink)}
+details.gl dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){details.gl dl{grid-template-columns:minmax(0,1fr);gap:2px}details.gl dd{margin-bottom:10px}}
+footer{border-top:1px solid var(--line);padding-block:22px 40px;font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+<!-- vap:nav-style -->
+<style>
+.vapnav{box-sizing:border-box;width:100%;border-bottom:1px solid color-mix(in srgb,currentColor 13%,transparent);color:inherit}
+.vapnav-in{box-sizing:border-box;max-width:960px;margin:0 auto;min-height:52px;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;font:400 14px/1.4 "Inter","Noto Sans SC",system-ui,-apple-system,"PingFang SC",sans-serif;letter-spacing:0}
+.vapnav a{color:inherit;text-decoration:none;opacity:.72}
+.vapnav a:hover,.vapnav a:focus-visible{opacity:1}
+.vapnav a.vapnav-brand{opacity:1;font-weight:500;display:inline-flex;align-items:center;gap:7px}
+.vapnav a[aria-current="page"]{opacity:1;font-weight:500}
+.vapnav-crumb,.vapnav-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.vapnav-sep{opacity:.35}
+</style>
+<!-- /vap:nav-style -->
+</head>
+<body>
+<!-- vap:nav -->
+<div class="vapnav" role="navigation" aria-label="站点导航"><div class="vapnav-in"><span class="vapnav-crumb"><a class="vapnav-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="vapnav-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="vapnav-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="vapnav-links"><a href="../../sections/robotics/">← 返回 Robotics</a><a href="../../#fundamentals">基础知识</a></span></div></div>
+<!-- /vap:nav -->
+<header class="hero page">
+  <div class="hero-grid">
+    <div>
+      <p class="kicker">论文精读 · 世界动作模型 · 触觉</p>
+      <h1 class="title">N<sub>0</sub><span class="v">-TWAM</span></h1>
+      <p class="entitle">Scaling Tactile-Native World Action Model for Contact-Rich Manipulation</p>
+      <p class="thesis">把一个视频世界动作模型拆成<strong>视频、触觉、动作</strong>三个专家：每个动作块里先<strong>一起生成</strong>未来画面和未来触觉，再读着这两样去噪动作；此刻的触觉另走一条力空间的交叉注意力直接进动作流。触觉的接触事件还被用来切分和推进长时程任务。</p>
+      <ul class="meta">
+        <li><b>NeoteAI · 复旦 TEAI</b></li>
+        <li><b>arXiv</b> 2607.23783v1</li>
+        <li><b>v1</b> 2026-07-26</li>
+        <li><a href="https://arxiv.org/abs/2607.23783" target="_blank" rel="noopener">arXiv</a></li>
+      </ul>
+    </div>
+    <figure class="hero-fig">
+      <svg viewBox="0 0 520 300" role="img" aria-label="示意：触觉在三个时间尺度进入闭环，事件级的子任务切换，块级的预测，传感器级的观测刷新">
+        <text x="12" y="22" class="lab">触觉进入闭环的三个时间尺度</text>
+        <text x="12" y="62" class="lab2">事件</text><text x="12" y="76">子任务</text>
+        <rect x="90" y="48" width="200" height="30" rx="6" fill="var(--vid-soft)" stroke="var(--vid)"/>
+        <text x="190" y="67" text-anchor="middle" class="lab2">“Pick up the Cup”</text>
+        <rect x="296" y="48" width="210" height="30" rx="6" fill="var(--surface-2)" stroke="var(--line)"/>
+        <text x="400" y="67" text-anchor="middle" class="lab2">“Pour the Tea”</text>
+        <path d="M293 40 L293 250" stroke="var(--tac)" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="293" y="262" text-anchor="middle" style="fill:var(--tac)">接触事件 → 推进</text>
+        <text x="12" y="126" class="lab2">块</text><text x="12" y="140">预测</text>
+        <g>
+          <rect x="90" y="110" width="44" height="30" rx="4" fill="var(--vid)" opacity=".85"/><rect x="134" y="110" width="44" height="30" rx="4" fill="var(--tac)" opacity=".85"/><rect x="178" y="110" width="30" height="30" rx="4" fill="var(--act)"/>
+          <rect x="214" y="110" width="44" height="30" rx="4" fill="var(--vid)" opacity=".85"/><rect x="258" y="110" width="44" height="30" rx="4" fill="var(--tac)" opacity=".85"/><rect x="302" y="110" width="30" height="30" rx="4" fill="var(--act)"/>
+          <rect x="338" y="110" width="44" height="30" rx="4" fill="var(--vid)" opacity=".85"/><rect x="382" y="110" width="44" height="30" rx="4" fill="var(--tac)" opacity=".85"/><rect x="426" y="110" width="30" height="30" rx="4" fill="var(--act)"/>
+        </g>
+        <text x="112" y="156" text-anchor="middle">视频</text><text x="156" y="156" text-anchor="middle">触觉</text><text x="193" y="156" text-anchor="middle">动作</text>
+        <text x="90" y="176" class="lab2">每块：未来视频和未来触觉共同去噪，动作再读它们</text>
+        <text x="12" y="212" class="lab2">传感器</text><text x="12" y="226">观测</text>
+        <g fill="var(--tac)">
+          <rect x="92" y="204" width="3" height="18"/><rect x="104" y="204" width="3" height="18"/><rect x="116" y="204" width="3" height="18"/><rect x="128" y="204" width="3" height="18"/><rect x="140" y="204" width="3" height="18"/><rect x="152" y="204" width="3" height="18"/><rect x="164" y="204" width="3" height="18"/><rect x="176" y="204" width="3" height="18"/><rect x="188" y="204" width="3" height="18"/><rect x="200" y="204" width="3" height="18"/><rect x="212" y="204" width="3" height="18"/><rect x="224" y="204" width="3" height="18"/><rect x="236" y="204" width="3" height="18"/><rect x="248" y="204" width="3" height="18"/><rect x="260" y="204" width="3" height="18"/><rect x="272" y="204" width="3" height="18"/><rect x="284" y="204" width="3" height="18"/><rect x="296" y="204" width="3" height="18"/><rect x="308" y="204" width="3" height="18"/><rect x="320" y="204" width="3" height="18"/><rect x="332" y="204" width="3" height="18"/><rect x="344" y="204" width="3" height="18"/><rect x="356" y="204" width="3" height="18"/><rect x="368" y="204" width="3" height="18"/><rect x="380" y="204" width="3" height="18"/><rect x="392" y="204" width="3" height="18"/><rect x="404" y="204" width="3" height="18"/><rect x="416" y="204" width="3" height="18"/><rect x="428" y="204" width="3" height="18"/><rect x="440" y="204" width="3" height="18" class="blink"/>
+        </g>
+        <text x="90" y="240" class="lab2">力空间读数经交叉注意力进动作流，论文称按传感器频率刷新</text>
+        <line x1="90" y1="284" x2="506" y2="284" stroke="var(--line)"/><text x="506" y="296" text-anchor="end">时间 →</text>
+      </svg>
+      <figcaption>按 §2.3 的描述画的示意，块长、频率不按比例。</figcaption>
+    </figure>
+  </div>
+  <div class="tldr" aria-label="一分钟版">
+    <div><h3>做了什么</h3><p>从 LingBot-VA 改造出三专家 MoT：全宽视频专家（5.00B，热启动）+ 两个窄专家（动作 1.13B、触觉 1.03B，从头训），每层共享一次自注意力。帧级因果掩码让块内先“看见并感到”未来，再生成动作。总计 7.16B。</p></div>
+    <div><h3>触觉的两个角色</h3><p><b>预测：</b>触觉图像和视频用同一个 Wan VAE 编码，未来触觉（相对首帧的残差）和未来视频同一个目标一起去噪。<b>观测：</b>冻结的力估计器把触觉图变成三轴力图，NeoForce 编码后经零初始化的交叉注意力进动作流，只在后训练打开。</p></div>
+    <div><h3>结果</h3><p>UniVTAC <b>84.5</b>（最强基线 InternVLA-A1 67.1）；NeoSim <b>49.4</b>（π0.5 45.8）；8 个真机任务平均 <b>46.3</b>（π0.5 30.0、LingBot-VA 21.9、FastWAM 14.4）。去掉任一触觉通路都掉分。</p></div>
+    <div class="flag"><h3>最该留意的</h3><p>主表里有 4 个仿真任务用的是绝对末端位姿（表 6），换回默认的 delta 动作这 4 个任务均值从 82.5 掉到 50.0；按 delta 重算，NeoSim 会低于 π0.5。消融的逐任务波动极大。没有任何推理时延或频率数字。</p></div>
+  </div>
+</header>
+
+<div class="page layout">
+  <nav class="toc" aria-label="目录">
+    <p>目录</p>
+    <ol>
+      <li><a href="#problem">问题</a></li>
+      <li><a href="#arch">架构</a></li>
+      <li><a href="#touch">两条触觉通路</a></li>
+      <li><a href="#exec">触觉感知执行</a></li>
+      <li><a href="#data">数据与训练</a></li>
+      <li><a href="#setup">实验设置</a></li>
+      <li><a href="#results">结果</a></li>
+      <li><a href="#insight">读懂它</a></li>
+      <li><a href="#limits">局限与疑点</a></li>
+      <li><a href="#topic">放到专题里看</a></li>
+      <li><a href="#glossary">术语表</a></li>
+    </ol>
+  </nav>
+  <main>
+    <section id="problem">
+      <p class="eyebrow">问题</p>
+      <h2>世界动作模型预测的未来里，只有画面</h2>
+      <div class="prose">
+        <p>拧螺丝、从一摞杯子里剥出一只、夹住软物体，这些任务的成败取决于指尖发生了什么，摄像头很难分辨，力或触觉传感器能直接报告。作者认为策略需要两样东西：<strong>触觉</strong>，以及<strong>预判</strong>接下来的交互会怎样展开的能力。</p>
+        <p>VLA 有语义先验但不建模“下一刻”；视频世界动作模型（LingBot-VA、DreamZero）会预测未来，可预测的未来几乎总是纯视觉。触觉进入这幅图景的三条路都不完整：</p>
+        <ul>
+          <li>触觉策略把触觉当输入通道<strong>消费</strong>，从不预测它（Tactile-VLA）；</li>
+          <li>另一类用一个独立的、常常冻结的触觉预测器挂在策略旁边，预测发生在执行动作的网络之外（DreamTacVLA、TacForeSight）；</li>
+          <li>同期的触觉世界动作模型把触觉放进模型，却通过门控或掩码让它“保持距离”，以保护视觉流（Dream-Tac、Tactile-WAM、OmniVTA）。</li>
+        </ul>
+        <p>N₀-TWAM 要的是：触觉和视觉<strong>在同一个目标、同一个因果步</strong>里一起被预测，动作从这个共同预测的未来里读出。</p>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/teaser.jpg" aria-label="放大原文图 1"><img src="fig/teaser.jpg" width="1800" height="902" alt="原文图 1：N0-TWAM 总览" loading="lazy"></button>
+        <figcaption><b>原文 Figure 1</b>右上：视频、触觉、动作三个专家共享注意力，生成的视频和触觉（虚线框）送进动作专家，观测到的触觉在旁边直接接到执行。左下：触觉的两种流，一是“触觉预见”（观测触觉 → 触觉专家 → 预测触觉），二是“触觉条件动作”。中下：NeoData 3 万多小时视触觉数据。右下：三个基准的均值，N₀-TWAM 在每一块都领先 π0.5 和 LingBot-VA。</figcaption>
+      </figure>
+    </section>
+
+    <section id="arch">
+      <p class="eyebrow">架构 · §2.1</p>
+      <h2>三个专家，一次共享注意力，一个“先预测再行动”的掩码</h2>
+      <div class="prose"><p>给定指令 c 和观测历史，模型按块自回归地建模未来视频 x<sup>v</sup>、未来触觉 x<sup>t</sup> 和动作 x<sup>a</sup> 的联合分布，每块内部拆成“预测”和“行动”两个因子：</p></div>
+      <div class="eq"><span>p<sub>θ</sub>(x<sup>v</sup><sub>1:K</sub>, x<sup>t</sup><sub>1:K</sub>, x<sup>a</sup><sub>1:K</sub> | c) = ∏<sub>k</sub> p<sub>θ</sub>(x<sup>v</sup><sub>k</sub>, x<sup>t</sup><sub>k</sub> | X<sub>&lt;k</sub>, c) · p<sub>θ</sub>(x<sup>a</sup><sub>k</sub> | x<sup>v</sup><sub>k</sub>, x<sup>t</sup><sub>k</sub>, X<sub>&lt;k</sub>, c)</span><span class="no">(1)</span></div>
+      <div class="prose">
+        <p><strong>flow matching 在“潜帧组”粒度上加噪。</strong>每块里视频、触觉各 2 个 VAE 潜帧，动作按对齐到每个潜帧的动作步分组，所以 J<sub>v</sub> = J<sub>t</sub> = J<sub>a</sub> = 2。每组独立采一个噪声水平 σ，组内所有 token 共用。损失对三个模态加权求和，权重 1 : 1 : 1，另乘 SNR 权重和“单臂数据屏蔽缺失手臂”的有效性掩码。</p>
+        <p><strong>MoT。</strong>第 ℓ 层里，每个专家用自己的 AdaLN 和投影算 Q/K/V，按 [v | a | t] 顺序拼起来做<strong>一次</strong>带掩码的自注意力，再各自走自己的门控输出投影和 FFN。和同期工作“在注意力里限制触觉”不同，这里是<strong>在权重上隔离</strong>：视觉和触觉在注意力里彼此完全可见，但各有独立的容量。</p>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/overview.png" aria-label="放大原文图 2"><img src="fig/overview.png" width="1800" height="793" alt="原文图 2：N0-TWAM 结构总览" loading="lazy"></button>
+        <figcaption><b>原文 Figure 2</b>原始视频和原始触觉各自编码成潜 token，进入视频、触觉、动作三个专家，三者只通过共享自注意力交互。语言经交叉注意力进入视频专家（和动作专家），<strong>不进触觉专家</strong>。右侧是观测通路：专用触觉编码器处理当前触觉，交叉注意力接到动作 token 上，去噪后的动作解码执行。</figcaption>
+      </figure>
+      <h3>非对称宽度：视频专家占七成</h3>
+      <div class="prose"><p>共享注意力保持全宽 d = 3072（24 头 × 128），每个专家的残差流和 FFN 宽度 d<sub>m</sub> 可以更窄，靠薄的边界投影接到注意力上。视频专家从一个非 MoT 的共享主干世界动作模型（LingBot-VA）拆出来热启动；动作和触觉专家宽 1024，从头训练，只能通过共享注意力“借用”视觉先验。表 1：</p></div>
+      <div class="params" aria-label="参数量对比">
+        <div class="prow"><span>N₀-TWAM（非对称）</span><div class="pbar" style="width:47.7%"><span class="v" style="width:69.8%">视频 5.00B</span><span class="a" style="width:15.8%">1.13B</span><span class="t" style="width:14.4%">1.03B</span></div></div>
+        <div class="prow"><span>全宽三专家（估计）</span><div class="pbar" style="width:100%"><span class="v" style="width:33.3%">视频 5.00B</span><span class="a" style="width:33.3%">动作 ≈5.0B</span><span class="t" style="width:33.3%">触觉 ≈5.0B</span></div></div>
+        <p class="small muted" style="margin:0">条长按总参数量等比例：7.16B vs ≈15B。30 层；冻结的 Wan VAE 和 umT5 不计入。</p>
+      </div>
+      <h3>扩散强制的因果掩码</h3>
+      <div class="prose">
+        <p>每个 token 有两个索引：潜帧位置和噪声状态。同一帧的视觉和触觉 token 共享一个位置，动作排在它所依赖的预测帧之后。生成中的 token 是 <em>noisy</em>，成为历史后是 <em>clean</em>。训练时 clean 历史就是真值（teacher forcing），只对当前块去噪；为了让模型容忍测试时不完美的历史，clean 的视频和触觉历史以 0.5 的概率被轻度重新加噪，动作历史保持干净。掩码三条规则：</p>
+        <ol>
+          <li>clean token 看位置不晚于自己的 clean token；</li>
+          <li>noisy token 看严格早于自己位置的 clean 历史；</li>
+          <li>noisy token 看<strong>同一位置</strong>的 noisy token，即共同生成。</li>
+        </ol>
+      </div>
+      <div class="lab" id="mask-lab">
+        <div class="lab-head"><h4>点一行：这个 query 能看到哪些 key</h4><p>按原文图 3 重画，两块 · 每个 V/T 格代表块内 2 个潜帧</p></div>
+        <div class="mask-wrap">
+          <div class="scroll"><div class="mgrid" id="mgrid" role="group" aria-label="注意力掩码"></div></div>
+          <div class="detail" id="mdetail" aria-live="polite"></div>
+        </div>
+        <p class="small muted" style="margin:10px 0 0">实心 = noisy 副本，斜纹 = clean 副本。V 视频、T 触觉、A 动作；下标 0、1 是块 k、k+1。</p>
+      </div>
+      <div class="prose"><p><strong>动作表示。</strong>每臂 10 维（3 维位置 + 6D 朝向 + 1 维夹爪），双臂 20 维，单臂只填一半并在损失里屏蔽另一半。仿照 π0.5 用相对块首位姿的 delta 目标，但 delta 是<strong>逐元素相减</strong>，旋转部分也不用 SO(3) 上的相对旋转：作者的理由是相对旋转在几乎静止时是一个非零常数，小误差会累积成持续的朝向偏移，逐元素相减则让静止状态恰好是零向量。夹爪保持绝对值。</p></div>
+    </section>
+
+    <section id="touch">
+      <p class="eyebrow">两条触觉通路 · §2.2</p>
+      <h2>在潜空间里预测，在力空间里观测</h2>
+      <div class="prose"><p>所用的触觉传感器是视觉式的：一个小相机拍摄受压变形的凝胶，所以触觉观测本身就是一段 RGB 视频。这是让“同一个 VAE 编码视频和触觉”成立的前提。</p></div>
+      <div class="cards">
+        <div class="card t"><h4>预测：未来触觉是生成目标</h4><p>每路触觉用 Wan VAE 编码，按和视频相同的 (1, 2, 2) patch 切成 token；一个可学的<strong>传感器 id 嵌入</strong>（最多 4 路）让同一个专家同时服务单臂和双臂。</p><p>预测采用<strong>残差形式</strong>：Δ<sup>t</sup><sub>i</sub> = x<sup>t</sup><sub>i</sub> − x<sup>t</sup><sub>0</sub>，因为远离接触时触觉几乎不变，信息集中在接触开始和松开时的变化量上。</p><p>每个触觉 token 占用它所伴随的视频帧的时间位置，所以服从同样的因果和窗口规则：预测的画面和预测的接触在规则 (iii) 下<strong>一起去噪、互相条件</strong>。</p></div>
+        <div class="card a"><h4>观测：当前触觉是动作的条件</h4><p>观测通路只需“读懂”当前读数，不需要生成它，所以在<strong>力空间</strong>读：冻结的估计器 g<sub>θ</sub> 把原始触觉图变成稠密的三轴表面力图 [f<sub>x</sub>, f<sub>y</sub>, f<sub>z</sub>] 加接触掩码（平行夹爪共 6 通道），NeoForce 编码器（随动作损失微调）把它变成 token，在动作头之前经交叉注意力并入动作流：</p><p class="mono">h<sup>a</sup> ← h<sup>a</sup> + CrossAttn(h<sup>a</sup>, E<sub>obs</sub>(x<sup>t</sup><sub>now</sub>)),  W<sub>out</sub> = 0 初始化</p><p>零初始化让这条支路一开始是严格的空操作，嫁接到预训练模型上不扰动它。</p></div>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/two-pathways.jpg" aria-label="放大原文图 4"><img src="fig/two-pathways.jpg" width="1800" height="755" alt="原文图 4：两条触觉通路与 NeoForce" loading="lazy"></button>
+        <figcaption><b>原文 Figure 4</b>左上：原始触觉分两路进动作头，“想象的触觉”预训练和后训练都有，“感知的触觉”只在后训练。右上：NeoForce 在 NeoData 上的三个预训练目标：力空间重建、视触跨模态对比、掩码潜变量预测。下：真机流水线 InTac S1 传感器 → 触觉光流（DIS）→ 力估计器输出 F<sub>X</sub>、F<sub>Y</sub>、F<sub>Z</sub> 三张力图 → NeoForce 编码成 token → 动作头。</figcaption>
+      </figure>
+      <div class="prose">
+        <p><strong>NeoForce 是什么。</strong>它是同团队 N₀-Foundation 的触觉表示模型：输入一段同步的 RGB 帧和触觉力图（每段 4 帧），视觉和触觉各自切 patch，送进同一个从 DINOv2 初始化的 ViT-B 融合；一个重建头把力图和接触掩码解码回来，使表示绑定在物理量上。因为单位是物理的、不依赖某种凝胶的外观，同一个编码器可以服务不同传感器。它先在 30 个任务的 2 万条真机和 Neo TacUMI 示范上预训练（8 张 A100，10 万步，学习率 2×10⁻⁵）。</p>
+        <p><strong>仿真里不用 NeoForce。</strong>仿真触觉来自 NeoForce 没见过的传感器，所以 E<sub>obs</sub> 换成一个从头训练的轻量分支：对当前帧触觉潜变量做线性 patch 嵌入，加传感器 id 和帧/高/宽位置嵌入，接到同一个零初始化的交叉注意力口上。</p>
+      </div>
+      <h3>分阶段：预训练只开预测，后训练才开观测</h3>
+      <div class="prose">
+        <p>预训练的任务是在大规模数据上学一个生成式世界模型，预测的触觉潜变量本就是生成目标，和这个目标契合。观测流是条件输入，还依赖 NeoForce 和成对的当前触觉，更重要的是：预训练时把真实的当前接触直接交给策略，会让它依赖这个信号，<strong>把本该学的预见能力练少了</strong>。所以观测通路到后训练才打开。</p>
+        <p><strong>条件 dropout 用“缺席”而不是“置零”。</strong>语言和触觉条件各以 0.1 的概率丢弃。语言丢弃换成可学的空嵌入；触觉丢弃则整个不传入，注意力序列里没有触觉 token，触觉模块这一步没有梯度，这一步训练的就是纯视频-动作模型。好处有三：没有触觉传感器的本体数据走同一个接口；模型同时学会了纯视觉的边缘策略，传感器失效时退化为它而不是面对分布外的零输入；推理时可以做触觉 classifier-free guidance（所有报告结果都取 w = 1，即不放大）。</p>
+      </div>
+    </section>
+
+    <section id="exec">
+      <p class="eyebrow">触觉感知执行 · §2.3</p>
+      <h2>三个时间尺度：反射、预测、任务时钟</h2>
+      <div class="cards three">
+        <div class="card t"><h4>传感器频率 · 反射</h4><p>观测通路在去噪循环之外，可以在两次块级重预测之间按传感器频率刷新条件。流式部署时，真实到达的视频帧<strong>和触觉读数</strong>替换掉缓存里对应的预测条目，让滚动上下文锚定在机器人实际看到和感到的东西上。</p></div>
+        <div class="card v"><h4>块频率 · 预测</h4><p>每块内先去噪未来视频和触觉，再去噪动作。因为视频和触觉 query 不看当前块的动作，预测阶段结束后它们每层的 K/V 固定下来，缓存后<strong>每个动作去噪步只重跑窄的动作专家</strong>；动作还可以用自己更短的去噪步表。下一块在当前块执行时异步预测。可选 FP8（Blackwell 上 NVFP4）部署。</p></div>
+        <div class="card a"><h4>事件频率 · 任务时钟</h4><p>长时程任务里，同一句总指令不告诉模型现在在哪个阶段（倒茶做到一半的桌面和倒茶前很像），模型会卡住、重复或跳步。子任务以接触事件为界：抓取在接触开始时开始、在松开时结束。于是用触觉“标点”切分示范、推进执行。</p></div>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/punctuation.jpg" aria-label="放大原文图 5"><img src="fig/punctuation.jpg" width="1800" height="418" alt="原文图 5：触觉标点驱动的长时程执行" loading="lazy"></button>
+        <figcaption><b>原文 Figure 5</b>(a) 训练：一条长示范的夹爪开度（上）和触觉强度 ‖f‖（下）。中间那次“抓取失败”，夹爪合上了（开度下凹），触觉却没有上升，所以同一个信号既能切分子任务，也能确认子任务成功。每段配一句短指令（Gemini 3.5 Flash 生成，人工抽查）。(b) 推理：轻量调度器维护子任务队列，由触觉反馈决定何时推进到下一句提示。</figcaption>
+      </figure>
+      <div class="prose"><p>推进的判据同时用到两种触觉角色：<strong>预测</strong>的未来触觉提前一步触发推进，<strong>观测</strong>到的松开或接触开始事件随后确认，才真正切换。子任务序列可以预先固定，也可以由 VLM 规划器生成；何时推进始终由触觉事件检测器根据实际执行决定。数据侧的切分也以触觉为主，触觉线索弱时退回到夹爪开度，最后人工核对。</p></div>
+    </section>
+
+    <section id="data">
+      <p class="eyebrow">数据与训练 · §3 · §4.1</p>
+      <h2>3 万小时、6 种本体、450 个任务</h2>
+      <div class="tblwrap">
+        <table class="t">
+          <thead><tr><th>项目</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr><th>语料</th><td>NeoData，超过 30,000 小时，6 种本体（ARX5、UR、Flexiv、Franka、PiPER、手持 UMI），450 个接触任务；“很大一部分”回合带同步的逐指触觉（具体比例未披露）</td></tr>
+            <tr><th>编码</th><td>视频和触觉都用<strong>同一个冻结的因果视频 VAE</strong>（Wan2.2，时间 4×、空间 16× 压缩），每路触觉当作一段小视频；语言用冻结的 umT5。全部离线编码缓存，训练时编码器不参与前向。规模约 10⁹ 帧</td></tr>
+            <tr><th>切窗</th><td>每个窗口 33 个潜帧 = 387 个 30 fps 原始帧，降采样到 129 帧（10 fps）再经 4× 压缩；窗口步长 24 潜帧（约 27% 重叠），尾窗右对齐；只用所有模态都完整的窗口</td></tr>
+            <tr><th>动作</th><td>统一的 20 维末端空间，按机器人分别归一化，夹爪通道分位数截断</td></tr>
+            <tr><th>预训练</th><td>视频、触觉、动作损失 1:1:1，只开预测触觉；两阶段课程（先真机数据，再混入约 60% 的 UMI 数据）。AdamW，lr 10⁻⁴，wd 0.1，30,000 步（约 2.2 epoch），有效 batch 512，128 张 H800，FSDP2 + bf16；每任务留 3% 做验证</td></tr>
+            <tr><th>后训练</th><td>每个任务单独微调，打开观测通路；动作块 24 步（每潜帧 12 步）；AdamW lr 10⁻⁴，wd 0.1，梯度裁剪 2.0，每卡 1 个样本、4 步梯度累积，默认 1000 步；真机配置 3 路 RGB、最多 4 路触觉</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/loss.png" aria-label="放大原文图 11"><img src="fig/loss.png" width="1800" height="763" alt="原文图 11：逐模态预训练损失" loading="lazy"></button>
+        <figcaption><b>原文 Figure 11</b>预训练前 18k 步里视频、动作、触觉三条 flow matching 损失（MoT 让它们可以分开记录）。+UMI 标记处混入手持 UMI 数据：视频损失上跳并收敛在更高的位置（新的视觉分布），触觉损失几乎不动（两种来源的触觉信号相似），动作损失只有一个小台阶。</figcaption>
+      </figure>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>预训练课程的顺序，正文和附录说反了</h4>
+        <p>§4.1 说先在真机数据上训到收敛，再从该 checkpoint 继续并混入约 60% 的 UMI 数据；附录 C 说的是“先混入 UMI，再在纯真机遥操作数据上继续”。图 11 里 +UMI 标记出现在 18k 步之内（全程 30k 步），和“先训到收敛”也不太吻合。</p>
+      </div>
+    </section>
+
+    <section id="setup">
+      <p class="eyebrow">实验设置 · §4.2</p>
+      <h2>两个仿真套件，8 个真机任务</h2>
+      <div class="tblwrap">
+        <table class="t">
+          <thead><tr><th>评测</th><th>任务</th><th>试验</th><th>基线</th></tr></thead>
+          <tbody>
+            <tr><th>UniVTAC</th><td>公开触觉仿真基准，8 个任务</td><td>每任务 100 次</td><td>VLA：π0.5、StarVLA-α、InternVLA-A1、Xiaomi-Robotics-0；WAM：GigaWorld-Policy、LingBot-VA、FastWAM（均无触觉）</td></tr>
+            <tr><th>NeoSim</th><td>自家仿真，4 单臂 + 8 双臂</td><td>每任务 100 次</td><td>同上，没跑 FastWAM</td></tr>
+            <tr><th>真机</th><td>单臂 Flexiv：Fruit Collection、Bottle Standing、Socket Plugging、Hanoi Tower；双臂 PiPER：Cup Stacking、Board Wiping、Making Lemon Tea、Bag Packing。其中 6 个来自 NeoReal，Lemon Tea 和 Hanoi Tower 是长时程</td><td>每任务 20 次</td><td>π0.5、LingBot-VA、FastWAM</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose small"><p>所有方法都在 §2.3 的异步滚动时域协议下闭环评测。每个控制周期：读当前多视角 RGB、滚动历史缓存和当前观测触觉，跑一次级联预测未来画面和接触，窄动作专家用自己的短去噪步表生成一个 <strong>16 步</strong>动作块。超时预算为该任务训练示范长度的 1.5 倍。真机触觉传感器是 InTac S1（Shanghai Xinzhi Embodied Intelligence / NeoteAI）。成功由仿真器判据或操作员按固定标准判定，结果是按任务等权的宏平均。</p></div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/real-tasks.jpg" aria-label="放大原文图 7"><img src="fig/real-tasks.jpg" width="1800" height="596" alt="原文图 7：8 个真机任务" loading="lazy"></button>
+        <figcaption><b>原文 Figure 7</b>上排单臂 Flexiv 的 4 个任务，下排双臂 PiPER 的 4 个任务。每个任务都有论文所说的“触觉关键决策点”：稳固抓取、初始滑移、首次接触、卡死、支撑转移、最终就位。</figcaption>
+      </figure>
+    </section>
+
+    <section id="results">
+      <p class="eyebrow">结果 · §4.3–4.6</p>
+      <h2>仿真大幅领先，真机稳定领先，消融起伏很大</h2>
+      <h3 style="margin-top:0">UniVTAC（表 2）</h3>
+      <div class="chartbox">
+        <h4>8 个任务的成功率（%）</h4>
+        <p class="sub">黑框为每列最高（与原表加粗一致）。</p>
+        <div class="scroll" id="heat-uni"></div>
+        <details class="raw" id="raw-uni"><summary>原表数字（表 2）</summary></details>
+      </div>
+      <div class="prose"><p>论文的读法：纯视觉的世界动作模型在这里甚至不如 VLA（LingBot-VA 31.4、FastWAM 48.0、GigaWorld 16.5），说明<strong>只预测未来画面不足以解决由接触定义的任务</strong>；让触觉成为世界动作模型的原生模态，才把差距补上。N₀-TWAM 和它的基座 LingBot-VA 相差 53 分。</p></div>
+      <h3>NeoSim（表 3）</h3>
+      <div class="chartbox">
+        <h4>12 个任务的成功率（%）</h4>
+        <p class="sub">行是任务，列是方法；黑框为每行最高。</p>
+        <div class="scroll" id="heat-neo"></div>
+        <details class="raw" id="raw-neo"><summary>原表数字（表 3）</summary></details>
+      </div>
+      <div class="prose"><p>均值 49.4 vs π0.5 的 45.8。论文解释仿真里触觉优势较小：仿真触觉不是预训练用的传感器，观测通路退回到从头训的轻量编码器而不是 NeoForce。12 个任务里 N₀-TWAM 在 6 个上第一；Unplug &amp; Plug Charger 和 Place Gears 是 0，而 π0.5 分别是 23 和 18。</p></div>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>主表混用了两种动作参数化</h4>
+        <p>表 6 比较 delta 和绝对末端位姿，并写明“我们在这些任务上采用绝对位姿”。表 6 里绝对位姿那一行（Lift Can 93、Lift Bottle 58、Put Bottle 87、Grasp Chip 92）和表 2、表 3 里 N₀-TWAM 的数字完全一致，所以主表这 4 个任务用的是绝对位姿，其余用 delta。<span class="tag read">解读</span>按表 6 的 delta 数字换回去重算：UniVTAC 从 84.5 变成 <b>75.0</b>，仍高于 InternVLA-A1 的 67.1；NeoSim 从 49.4 变成 <b>44.9</b>，低于 π0.5 的 45.8。基线用的是哪种参数化，论文没有说明。</p>
+      </div>
+
+      <h3>真机（原文 Figure 6）</h3>
+      <div class="chartbox">
+        <h4>8 个真机任务的成功率（%）</h4>
+        <p class="sub">每任务 20 次；数字取自 tex 源码里的 TikZ 数据。最右一组是宏平均。</p>
+        <div class="legend"><span><i class="bg-b1"></i>π0.5</span><span><i class="bg-v"></i>LingBot-VA</span><span><i class="bg-a"></i>FastWAM</span><span><i class="bg-t"></i>N₀-TWAM</span></div>
+        <div class="scroll"><svg class="chart" id="ch-real"></svg></div>
+        <details class="raw" id="raw-real"><summary>图中数字</summary></details>
+      </div>
+      <div class="prose">
+        <p>宏平均 46.3 vs 30.0 / 21.9 / 14.4。差距最大的是需要分辨“隐藏接触状态”的任务：Bottle Standing 70 vs 最好基线 20，Board Wiping 55 vs 40，Socket Plugging 70 vs 60，Fruit Collection 60 vs 50。两个主要靠视觉引导放置的任务 π0.5 持平或略好：Cup Stacking 50 vs 45，Bag Packing 20 vs 15。论文自己指出，20 次试验时单任务成功率的二项标准误最高约 11%，单个任务的差距只能当作参考，要看方向是否一致和平均差距。</p>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/lemon-tea.jpg" aria-label="放大原文图 10"><img src="fig/lemon-tea.jpg" width="1800" height="419" alt="原文图 10：柠檬茶抓取时预测的未来触觉与真值" loading="lazy"></button>
+        <figcaption><b>原文 Figure 10</b>Making Lemon Tea 抓取时，上排是模型<strong>预测</strong>的未来，下排是真值。从左到右：第三人称和右腕 RGB，然后两根手指（rl、rr）各自的触觉图和接触光流图。左指 rl 的光流热区位置和大小对得上；右指 rr 预测的热区明显比真值少，真值里下方的大片接触没有被预测出来。这是论文里唯一的真机触觉预测示例，没有定量指标。</figcaption>
+      </figure>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/insert-hole.jpg" aria-label="放大原文图 8"><img src="fig/insert-hole.jpg" width="1800" height="560" alt="原文图 8：Insert Hole 仿真中预测的未来与真值" loading="lazy"></button>
+        <figcaption><b>原文 Figure 8</b>仿真 Insert Hole：上半是预测，下半是真值；每块里多视角 RGB 在上，两路触觉在下。最后两列插入时触觉条纹出现斜向变化，预测也捕捉到了。</figcaption>
+      </figure>
+
+      <h3>泛化（表 4）</h3>
+      <div class="chartbox">
+        <h4>三个方向，每个方向只在一两个任务上测</h4>
+        <p class="sub">未见物体：Bottle Standing 和 Bag Packing 换新物体；未见位置：Cup Stacking 放在训练分布外的位置；视觉扰动：Fruit Collection 改光照和背景。</p>
+        <div class="legend"><span><i class="bg-b1"></i>π0.5</span><span><i class="bg-v"></i>LingBot-VA</span><span><i class="bg-t"></i>N₀-TWAM</span></div>
+        <div class="scroll"><svg class="chart" id="ch-gen"></svg></div>
+      </div>
+      <div class="prose"><p>N₀-TWAM 不是每个方向都最好：未见物体上 π0.5 80、LingBot-VA 75，它只有 65。它的优势集中在视觉扰动上（45 vs 25 / 30），论文解释为触觉提供了不依赖视觉的接触信号。平均 51.7 vs 50.0，差 1.7 分。</p></div>
+
+      <h3>消融（图 9、表 7、表 8）</h3>
+      <div class="chartbox">
+        <h4>任务平均成功率</h4>
+        <p class="sub">所有变体从同一 checkpoint 热启动，数据、超参、步数相同。“20% 预训练”只在 UniVTAC 上跑。w/o predicted 是信息消融：把预测的触觉潜变量在加噪前置零，序列布局、掩码、损失都不变。</p>
+        <div class="legend"><span><i class="bg-t"></i>完整</span><span><i class="bg-b1"></i>20% 预训练数据</span><span><i class="bg-v"></i>w/o predicted</span><span><i class="bg-a"></i>w/o observed</span></div>
+        <div class="scroll"><svg class="chart" id="ch-abl"></svg></div>
+      </div>
+      <div class="chartbox">
+        <h4>逐任务：和完整模型相比</h4>
+        <p class="sub">绿框 = 高于完整模型，红框 = 低于完整模型 10 分以上。</p>
+        <div class="scroll" id="heat-abl"></div>
+        <details class="raw" id="raw-abl"><summary>原表数字（表 7、表 8）</summary></details>
+      </div>
+      <div class="note">
+        <h4><span class="tag read">解读</span>平均数下面是很不规则的逐任务变化</h4>
+        <p>UniVTAC 上，w/o predicted 的下降几乎全来自两个任务（Lift Bottle 58 → 16、Put Bottle 87 → 22），在 Insert HDMI 和 Pull-out Key 上反而更高；w/o observed 在 Lift Bottle 掉到 0，却在 Put Bottle 升到 92。NeoSim 上 w/o predicted 的 Cup Handover 是 65，完整模型只有 14；w/o observed 的 Plate Stack 从 98 掉到 15，Cup Stack 却从 12 升到 38。仿真每格 100 次，这些不是试验噪声，更像训练本身的方差；论文没有报告多次运行或种子方差。所以“两条通路都承重”在平均意义上成立，但哪条通路对哪个任务起作用，这组消融说不清。</p>
+      </div>
+      <div class="prose small muted"><p>还要注意：三个变体都从同一个<strong>带触觉预测预训练</strong>的 checkpoint 出发，消融只作用于后训练阶段；“20% 预训练”变体 65.4 说明预训练规模是 UniVTAC 上最大的单一因素（−19.1），但它同时减少的是视频、动作和触觉的全部预训练数据。</p></div>
+
+      <h3>分析：delta vs 绝对位姿（表 6）</h3>
+      <div class="chartbox">
+        <h4>4 个对齐敏感任务</h4>
+        <div class="legend"><span><i class="bg-b1"></i>Delta（默认）</span><span><i class="bg-t"></i>Absolute（主表采用）</span></div>
+        <div class="scroll"><svg class="chart" id="ch-da"></svg></div>
+      </div>
+      <div class="prose"><p>作者的解释：delta 以移动中的块首位姿为锚，每块的小误差会累积，目标从不绑定到固定位置；绝对位姿直接落在世界坐标里。两者是“平移不变的泛化”和“到达特定位姿的精度”之间的取舍。统一的多本体策略用 delta，亚厘米级放置决定成败的单任务设置用绝对位姿。</p></div>
+
+      <h3>分析：仿真触觉的真实感与 NeoForce（表 5、表 9、表 10）</h3>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/tactile-realism.jpg" aria-label="放大原文图 9"><img src="fig/tactile-realism.jpg" width="1800" height="421" alt="原文图 9：同一段触觉流的两种渲染" loading="lazy"></button>
+        <figcaption><b>原文 Figure 9</b>同一次仿真执行。上：RGB 场景；中：仿真器自带的 clean 渲染（Taxim 式标定 GelSight 渲染，接触显示为平滑的颜色块）；下：作者叠加的 gel-rendered 渲染，银色凝胶底、彩色细斑点随接触位移和压痕梯度平流，外加深度阴影和颗粒噪声，看起来像真实的视觉式触觉。两者来自同一个接触仿真，只有成像方式不同。</figcaption>
+      </figure>
+      <div class="tblwrap">
+        <table class="t">
+          <thead><tr><th>触觉输入</th><th class="num">UniVTAC</th><th class="num">NeoSim 单臂</th><th class="num">NeoSim 双臂</th></tr></thead>
+          <tbody>
+            <tr><th>Clean（仿真器原生，主表所用）</th><td class="num">84.5</td><td class="num">63.8</td><td class="num">42.3</td></tr>
+            <tr><th>Gel-rendered（从头训的观测编码器）</th><td class="num">82.4</td><td class="num">58.5</td><td class="num">39.3</td></tr>
+            <tr class="best"><th>Gel-rendered + NeoForce</th><td class="num">88.1</td><td class="num">64.8</td><td class="num">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose"><p>换成更真实的渲染只掉 2–5 分；再用在真实触觉上预训练的 NeoForce 读它，UniVTAC 升到 88.1，单臂 NeoSim 升到 64.8。增益集中在承重或剪切线索明显的任务：Put Bottle 82 → 96、Insert HDMI 63 → 75、Pull-out Key 74 → 83、Grasp Chip 82 → 92、Pour Ball 55 → 68。作者把它当作 sim-to-real 信号：仿真触觉看起来像真的以后，在真实触觉上预训练的力编码器能迁移过来。双臂 NeoSim 没有跑 NeoForce 版本。</p></div>
+    </section>
+
+    <section id="insight">
+      <p class="eyebrow">读懂它</p>
+      <h2>这篇真正说明了什么</h2>
+      <div class="cards">
+        <div class="card"><h4>1. 触觉可以直接复用视频 VAE</h4><p>视觉式触觉本身就是凝胶的视频，所以不需要专门的触觉编码器，预测触觉就是“再生成一段小视频”。这让触觉专家和视频专家的 token 可以直接在注意力里比较。代价是它依赖视觉式传感器，对力/力矩或阵列式触觉不直接适用。</p></div>
+        <div class="card"><h4>2. 非对称 MoT 让“多一个模态”几乎不增加推理成本</h4><p>块内的单向依赖（视频/触觉不看当前动作）使得预测完的 K/V 可以缓存，每个动作去噪步只跑 1B 级的动作专家。触觉预测和视频预测在同一次前向里完成。论文没有给具体时延，但这是一个清楚的结构性论证。</p></div>
+        <div class="card"><h4>3. 预测和观测解决不同的失败</h4><p>论文的说法：触觉预见在接触发生<strong>之前</strong>减少错误（避开画面看着合理、但预测接触和稳定抓取/插入不一致的动作）；观测触觉在接触<strong>之后</strong>提供短时延的修正（滑移、剪切、不对称接触、压力过大）。消融的平均值支持两者都有用，NeoSim 上观测通路更重要（−19.8 vs −8.3）。</p></div>
+        <div class="card"><h4>4. 触觉也是任务的“标点”</h4><p>接触开始和松开天然切分子任务，而且触觉能区分“夹爪合上但没抓到东西”。用它切示范、推进子任务提示，是一个几乎零成本的长时程技巧。不过论文没有单独评估这个调度器。</p></div>
+      </div>
+      <h3>容易误解的地方</h3>
+      <div class="prose">
+        <ul>
+          <li><strong>“传感器频率的反射”没有数字支撑。</strong>观测通路的交叉注意力在动作专家里、动作头之前，刷新条件意味着要重新跑动作去噪。论文没有报告刷新频率、单块延迟、动作频率。</li>
+          <li><strong>仿真的“观测触觉”不是 NeoForce。</strong>主表的仿真结果用的是从头训的轻量编码器和仿真器原生的 clean 渲染；88.1 那个数是另一个设置。</li>
+          <li><strong>“大规模触觉预训练”里触觉的比例未知。</strong>NeoData 3 万小时里“很大一部分”带触觉，没有具体数字；没有触觉的回合通过 dropout 的“缺席”机制照样参与训练。</li>
+          <li><strong>w/o predicted 不是去掉触觉专家。</strong>它把预测目标置零，但触觉专家、token 布局、预训练里学到的触觉预测都还在。</li>
+        </ul>
+      </div>
+      <h3>FAQ</h3>
+      <details class="faq"><summary>一个动作块对应多长的物理时间？</summary><div class="a"><p>论文没直接写，可以从数据处理推：每个潜帧对应 10 fps 下的 4 帧，即约 0.4 秒；每块 2 个潜帧，约 0.8 秒；后训练每潜帧 12 个动作步，相当于 30 Hz 的动作。但闭环评测部分写的是每次去噪“16 步”动作块，和后训练的 24 步（2 × 12）对不上，论文没解释。</p></div></details>
+      <details class="faq"><summary>和同团队的 N₀-VTLA 比，哪个更好？</summary><div class="a"><p>论文没比。两篇用同一套仿真基准和同一批基线数字：UniVTAC 84.5 vs 83.1，NeoSim 49.4 vs 50.8，几乎打平。真机两篇共有 6 个任务，π0.5 的数字完全相同；在这 6 个任务上 N₀-TWAM 均值 52.5，N₀-VTLA 55.0（我们算的）。N₀-TWAM 是 7.16B 的视频生成模型，N₀-VTLA 是 π0.5 级别的 VLA，后者便宜得多。</p></div></details>
+      <details class="faq"><summary>为什么视频专家要热启动、另外两个从头训？</summary><div class="a"><p>视频专家直接继承 LingBot-VA（Wan2.2-TI2V-5B 系）的视觉和动力学先验；动作和触觉专家宽度 1024，和共享注意力宽度不同，没法直接复用，而且这两个模态也没有大规模预训练值得继承，所以从头训，只通过共享注意力“借”视觉先验。</p></div></details>
+      <details class="faq"><summary>触觉 CFG 旋钮有用吗？</summary><div class="a"><p>“缺席式”dropout 让同一个模型同时学了有触觉和无触觉两种策略，理论上可以做触觉 classifier-free guidance，放大模型对触觉的依赖。但所有报告结果都用 w = 1，也就是没用，效果未知。</p></div></details>
+    </section>
+
+    <section id="limits">
+      <p class="eyebrow">局限与疑点</p>
+      <h2>作者承认的，和我们读出来的</h2>
+      <div class="two">
+        <div>
+          <h4>论文自己提到的</h4>
+          <ul>
+            <li>推理还需要更快，才能支持更高的控制频率（未来工作）。</li>
+            <li>预测的视觉和触觉时间窗还短，希望能更早预见接触事件。</li>
+            <li>需要覆盖更多种类的触觉传感器，学到的表示才能迁移到更多本体。</li>
+            <li>真机每任务 20 次，单任务差距的标准误可达约 11%，只能看方向和平均。</li>
+            <li>仿真触觉不是 NeoForce 预训练用的传感器，仿真里触觉优势较小。</li>
+            <li>视觉引导放置为主的任务（Cup Stacking、Bag Packing）上 π0.5 持平或更好；未见物体上 π0.5 更好。</li>
+          </ul>
+        </div>
+        <div>
+          <h4>我们读出来的</h4>
+          <ul>
+            <li><span class="tag doubt">疑点</span>主表 4 个任务用绝对位姿，其余用 delta；按 delta 重算 NeoSim 不再领先 π0.5。</li>
+            <li><span class="tag doubt">疑点</span>预训练课程顺序正文与附录矛盾；动作块 24 步（后训练）与 16 步（闭环）不一致。</li>
+            <li><span class="tag doubt">疑点</span>没有任何时延、控制频率、吞吐数字，“实时”“传感器频率反射”只有结构论证。</li>
+            <li><span class="tag doubt">疑点</span>消融逐任务变化极不规则，没有报告多次运行；消融只作用于后训练。</li>
+            <li>§4.3 说在 Plate Stack、Bowl Stack 上“明显领先”，实际是 98 vs 96、97 vs 93。</li>
+            <li>触觉预测质量没有定量指标，只有两个定性例子，柠檬茶例子里右指的预测和真值差别明显。</li>
+            <li>泛化每个方向只在一两个任务上测，试验次数未注明。</li>
+            <li>触觉标点调度器没有消融；两个长时程任务成功率只有 15%（Lemon Tea）和 40%（Hanoi Tower）。</li>
+            <li>和同日发布的 N₀-VTLA 共享基准和基线数字却不互相比较。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="topic">
+      <p class="eyebrow">放到专题里看</p>
+      <h2>“触觉即世界状态”这条线上，预测与观测都要</h2>
+      <div class="prose"><p>在<a href="../../topics/force-tactile/">力与触觉专题</a>里，N₀-TWAM 和 ME-Dex 1.0 是最接近的两篇：都是 Wan2.2-5B 系视频专家 + 窄动作专家 + 触觉专家的三专家世界动作模型，都把未来触觉当成要生成的观测。</p></div>
+      <div class="tblwrap">
+        <table class="t cmp">
+          <thead><tr><th></th><th class="me">N₀-TWAM</th><th>ME-Dex 1.0</th><th>Motus2</th><th>N₀-VTLA</th></tr></thead>
+          <tbody>
+            <tr><th>视频专家来源</th><td class="me">LingBot-VA</td><td>Motus</td><td>Wan2.2-5B（一套权重三接口）</td><td>无（π0.5 VLA）</td></tr>
+            <tr><th>专家宽度</th><td class="me">3072 / 1024 / 1024</td><td>3072 / 1024 / 512</td><td>触觉专家宽 128 的旁路</td><td>—</td></tr>
+            <tr><th>专家怎么交互</th><td class="me">每层共享一次自注意力</td><td>只在中间层 H-Bridge 联合注意力</td><td>触觉专家读主干 KV</td><td>z 拼在动作后缀前</td></tr>
+            <tr><th>触觉表示</th><td class="me">与视频共用 Wan VAE（视觉式传感器）</td><td>规范手 + 统一触觉 AE</td><td>力向量 / 形变图</td><td>DINOv2 差分 token</td></tr>
+            <tr><th>预测未来触觉</th><td class="me">是，残差形式，推理时也生成</td><td>是，推理时也生成</td><td>训练时预测力窗口，部署不用</td><td>只在 Stage 1 预测一个潜变量</td></tr>
+            <tr><th>当前触觉</th><td class="me">力空间 NeoForce，交叉注意力进动作流</td><td>作为干净条件；推理时置零几乎不影响 RoboTwin</td><td>去噪最后一段的条件</td><td>只经预测器进入</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose">
+        <ul>
+          <li><strong>和 ME-Dex：</strong>两篇在“当前触觉有没有用”上给出了相反的证据。ME-Dex 推理时把当前触觉置零，RoboTwin 几乎不变；N₀-TWAM 去掉观测通路，NeoSim 从 49.4 掉到 29.6。差别可能在于 N₀-TWAM 给了观测一条专门的力空间通路，而 ME-Dex 只把当前触觉当作生成的首帧条件；也可能只是基准不同。</li>
+          <li><strong>和 Motus2 / T-Rex：</strong>那两篇让当前触觉在块内以更高频率修正动作（切分去噪轨迹）；N₀-TWAM 声称观测通路能按传感器频率刷新，但没有切分去噪，也没给频率。N₀-TWAM 的相关工作把 T-Rex 归入“反应式”触觉。</li>
+          <li><strong>和 N₀-VTLA：</strong>同一团队两种答案。VTLA 在 VLA 里只预测一个压缩潜变量、且训练后期撤掉预测目标；TWAM 在世界模型里完整生成未来触觉，同时保留观测通路。仿真分数几乎一样，模型规模差很多。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="glossary">
+      <p class="eyebrow">术语表</p>
+      <h2>读这篇会遇到的词</h2>
+      <details class="gl"><summary>展开术语表</summary>
+        <dl>
+          <dt>WAM</dt><dd>World Action Model，世界动作模型：同一个生成模型里联合预测未来观测和动作。</dd>
+          <dt>MoT</dt><dd>Mixture-of-Transformers：每个模态一个专家，各有权重，共享注意力。</dd>
+          <dt>diffusion forcing</dt><dd>每个时间组独立采噪声水平的训练方式，把 teacher forcing 推广到连续 token。</dd>
+          <dt>noisy / clean 副本</dt><dd>同一个 token 生成时是 noisy，成为历史后是 clean；掩码对两者分别规定可见性。</dd>
+          <dt>predicted tactile</dt><dd>触觉专家生成的未来触觉潜变量（相对首帧的残差），和未来视频一起去噪。</dd>
+          <dt>observed tactile</dt><dd>当前触觉读数，真机上经力估计器和 NeoForce 编码，交叉注意力进动作流。</dd>
+          <dt>NeoForce</dt><dd>同团队的力空间触觉表示模型：DINOv2 初始化的 ViT-B，输入 RGB 与三轴力图，带力图重建头。</dd>
+          <dt>InTac S1</dt><dd>真机实验所用的视觉式触觉传感器。</dd>
+          <dt>tactile punctuation</dt><dd>用接触开始/松开事件切分示范、在推理时推进子任务提示的机制。</dd>
+          <dt>tactile CFG</dt><dd>利用有/无触觉两种预测之差放大触觉影响的 classifier-free guidance，本文未使用（w = 1）。</dd>
+          <dt>Taxim</dt><dd>基于标定的 GelSight 光学仿真，UniVTAC 的 clean 触觉渲染用的这类方法。</dd>
+          <dt>LingBot-VA / FastWAM / GigaWorld-Policy</dt><dd>纯视觉的世界动作模型基线；LingBot-VA 也是 N₀-TWAM 视频专家的来源。</dd>
+        </dl>
+      </details>
+    </section>
+  </main>
+</div>
+<footer class="page">
+  <p>图全部来自论文 arXiv 源码（v1）里的原图；表 2–10 的数字取自 tex 表格，真机和消融柱状图的数字取自 tex 源码里 TikZ 图的数据。标「解读」的是我们的判断。</p>
+</footer>
+<dialog id="lb" aria-label="放大查看"><div class="box"><img id="lb-img" alt=""></div><div class="bar"><span id="lb-cap"></span><button type="button" id="lb-close">关闭</button></div></dialog>
+<div class="tip" id="tip" hidden></div>
+<script>
+(function(){
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, text){ const e = document.createElementNS(NS, tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  const tip = $('#tip');
+  function place(x, y){ const r = tip.getBoundingClientRect(); let l = x + 14, t = y + 14; if (l + r.width > innerWidth - 8) l = x - r.width - 14; if (t + r.height > innerHeight - 8) t = y - r.height - 14; tip.style.left = Math.max(8, l) + 'px'; tip.style.top = Math.max(8, t) + 'px'; }
+  document.addEventListener('pointerover', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) return; tip.textContent = t.getAttribute('data-tip'); tip.hidden = false; place(e.clientX, e.clientY); });
+  document.addEventListener('pointermove', e => { if (tip.hidden) return; if (!(e.target.closest && e.target.closest('[data-tip]'))) { tip.hidden = true; return; } place(e.clientX, e.clientY); });
+  const lb = $('#lb');
+  $$('figure.plate .zoom').forEach(b => b.addEventListener('click', () => { $('#lb-img').src = b.dataset.src; const c = b.parentElement.querySelector('figcaption b'); $('#lb-cap').textContent = c ? c.textContent : ''; if (lb.showModal) lb.showModal(); else lb.setAttribute('open', ''); }));
+  $('#lb-close').addEventListener('click', () => lb.close());
+  lb.addEventListener('click', e => { if (e.target === lb) lb.close(); });
+  const links = $$('.toc a');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(ents => ents.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id)); }), { rootMargin: '-35% 0px -60% 0px' });
+    $$('main section').forEach(s => io.observe(s));
+  }
+  function rawTable(host, head, rows){
+    const d = document.createElement('div'); d.className = 'tblwrap';
+    d.innerHTML = '<table class="t"><thead><tr>' + head.map((h, i) => '<th' + (i ? ' class="num"' : '') + '>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr' + (r.best ? ' class="best"' : '') + '>' + r.cells.map((c, i) => i ? '<td class="num">' + c + '</td>' : '<th>' + c + '</th>').join('') + '</tr>').join('') + '</tbody></table>';
+    host.appendChild(d);
+  }
+  function vgroups(svg, groups, series, opt){
+    opt = opt || {}; const W = opt.W || 760, H = opt.H || 280, L = 40, R = 10, T = 16, B = 46, max = opt.max || 100;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.innerHTML = '';
+    const y = v => T + (H - T - B) * (1 - v / max);
+    for (let g = 0; g <= max; g += (opt.step || 20)) { svg.appendChild(el('line', { x1: L, x2: W - R, y1: y(g), y2: y(g), class: 'grid' })); svg.appendChild(el('text', { x: L - 6, y: y(g) + 4, 'text-anchor': 'end', class: 'tick' }, g)); }
+    const n = groups.length, gw = (W - L - R) / n, bw = Math.min(opt.bw || 18, (gw - 10) / series.length);
+    groups.forEach((gr, i) => {
+      const cx = L + gw * i + gw / 2, x0 = cx - bw * series.length / 2;
+      if (gr.sep) svg.appendChild(el('line', { x1: L + gw * i, x2: L + gw * i, y1: T, y2: H - 8, stroke: 'var(--ink-2)', 'stroke-dasharray': '3 3' }));
+      series.forEach((s, j) => {
+        const v = gr.vals[j]; if (v == null) return; const yy = y(v);
+        svg.appendChild(el('rect', { x: x0 + j * bw + 1, y: yy, width: bw - 2, height: Math.max(1, y(0) - yy), rx: 2, class: s.cls, 'data-tip': gr.name.replace('\n', ' ') + ' · ' + s.name + '：' + v }));
+        svg.appendChild(el('text', { x: x0 + j * bw + bw / 2, y: yy - 4, 'text-anchor': 'middle', class: 'val', 'font-size': opt.fs || 9.5 }, v));
+      });
+      gr.name.split('\n').forEach((w, k) => svg.appendChild(el('text', { x: cx, y: H - B + 16 + k * 14, 'text-anchor': 'middle', class: 'glabel', 'font-size': 11, 'font-weight': gr.sep ? 700 : 400 }, w)));
+    });
+    svg.appendChild(el('line', { x1: L, x2: W - R, y1: y(0), y2: y(0), class: 'base' }));
+  }
+  function heat(host, rowNames, colNames, data, opt){
+    opt = opt || {};
+    let h = '<table class="heat"><thead><tr><th></th>' + colNames.map((c, j) => '<th class="' + (j === opt.oursCol ? 'ours' : '') + '">' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+    rowNames.forEach((rn, i) => {
+      if (opt.sections && opt.sections[i]) h += '<tr class="sec"><th colspan="' + (colNames.length + 1) + '">' + opt.sections[i] + '</th></tr>';
+      const row = data[i];
+      h += '<tr class="' + ((opt.avgRows || []).indexOf(i) >= 0 ? 'avg' : '') + '"><th class="row' + (i === opt.oursRow ? ' ours' : '') + '">' + esc(rn) + '</th>' + row.map((v, j) => {
+        if (v == null) return '<td style="background:var(--surface-2)">—</td>';
+        let cls = '';
+        if (opt.bestBy === 'col' && v === Math.max.apply(null, data.map(r => r[j]).filter(x => x != null))) cls = 'best';
+        if (opt.bestBy === 'row' && v === Math.max.apply(null, row.filter(x => x != null))) cls = 'best';
+        if (opt.ref) { const ref = opt.ref(i, j); if (ref != null && i !== opt.refRow) { if (v > ref) cls = 'up'; else if (v <= ref - 10) cls = 'down'; } }
+        const p = Math.round(v * .86);
+        return '<td class="' + (p > 52 ? 'dk ' : '') + cls + '" style="background:color-mix(in oklab,var(--tac) ' + p + '%,var(--surface))">' + v + '</td>';
+      }).join('') + '</tr>';
+    });
+    host.innerHTML = h + '</tbody></table>';
+  }
+
+  /* UniVTAC */
+  const UT = ['Insert HDMI', 'Insert Hole', 'Insert Tube', 'Grasp Classify', 'Lift Can', 'Lift Bottle', 'Pull-out Key', 'Put Bottle in Shelf', 'Avg.'];
+  const UM = [['π0.5', [8,25,74,49,6,100,35,34,41.4]], ['StarVLA-α', [24,52,69,68,65,32,51,88,56.1]], ['InternVLA-A1', [12,93,95,86,90,58,66,37,67.1]], ['Xiaomi-Robotics-0', [69,96,98,45,13,21,80,12,54.3]],
+    ['GigaWorld-Policy', [0,12,9,20,0,38,32,21,16.5]], ['LingBot-VA', [38,42,96,17,0,0,58,0,31.4]], ['FastWAM', [19,66,98,72,0,21,73,35,48.0]], ['N₀-TWAM', [68,99,98,94,93,58,79,87,84.5]]];
+  heat($('#heat-uni'), UM.map(m => m[0]), UT, UM.map(m => m[1]), { bestBy: 'col', oursRow: 7, sections: { 0: 'VLA', 4: '世界动作模型（WAM）' } });
+  rawTable($('#raw-uni'), ['Method'].concat(UT), UM.map((m, i) => ({ cells: [m[0]].concat(m[1]), best: i === 7 })));
+
+  /* NeoSim */
+  const NM = ['π0.5', 'StarVLA-α', 'InternVLA-A1', 'Xiaomi-Rob.-0', 'GigaWorld-P.', 'LingBot-VA', 'N₀-TWAM'];
+  const NT = ['Insert USB', 'Grasp Chip', 'Unplug & Plug Charger', 'Pour Ball', 'Bowl Unstack', 'Cup Stack', 'Insert Screw', 'Place Gears', 'Cup Handover', 'Plate Stack', 'Bowl Stack', 'Cup Unstack', 'Average'];
+  const ND = [[74,72,36,62,34,31,100],[86,93,12,49,71,77,92],[23,0,0,5,3,0,0],[92,32,47,52,0,37,63],[3,17,0,0,0,18,72],[22,0,0,0,12,20,12],[26,8,0,0,0,18,29],[18,0,0,0,0,0,0],[13,25,0,0,0,0,14],[96,0,0,0,0,93,98],[93,0,8,42,0,67,97],[3,31,0,71,9,24,16],[45.8,23.2,8.6,23.4,10.8,32.1,49.4]];
+  heat($('#heat-neo'), NT, NM, ND, { bestBy: 'row', oursCol: 6, avgRows: [12], sections: { 0: '单臂', 4: '双臂' } });
+  rawTable($('#raw-neo'), ['Task'].concat(NM), NT.map((t, i) => ({ cells: [t].concat(ND[i]), best: i === 12 })));
+
+  /* real */
+  const RT = ['Fruit\nCollection', 'Hanoi\nTower', 'Bottle\nStanding', 'Socket\nPlugging', 'Making\nLemon Tea', 'Cup\nStacking', 'Bag\nPacking', 'Board\nWiping', '宏平均'];
+  const RV = [[50,40,20,60],[15,25,0,40],[0,20,0,70],[60,10,20,70],[5,0,0,15],[50,30,25,45],[20,10,15,15],[40,40,35,55],[30.0,21.9,14.4,46.3]];
+  const S4 = [{ name: 'π0.5', cls: 'c-b1' }, { name: 'LingBot-VA', cls: 'c-v' }, { name: 'FastWAM', cls: 'c-a' }, { name: 'N₀-TWAM', cls: 'c-t' }];
+  vgroups($('#ch-real'), RT.map((n, i) => ({ name: n, vals: RV[i], sep: i === 8 })), S4, { H: 290, max: 80 });
+  rawTable($('#raw-real'), ['任务'].concat(S4.map(s => s.name)), RT.map((n, i) => ({ cells: [n.replace('\n', ' ')].concat(RV[i]), best: i === 8 })));
+
+  /* generalization */
+  vgroups($('#ch-gen'), [{ name: '未见物体', vals: [80,75,65] }, { name: '未见位置', vals: [45,35,45] }, { name: '视觉扰动', vals: [25,30,45] }, { name: '平均', vals: [50.0,46.7,51.7], sep: true }],
+    [{ name: 'π0.5', cls: 'c-b1' }, { name: 'LingBot-VA', cls: 'c-v' }, { name: 'N₀-TWAM', cls: 'c-t' }], { H: 240, bw: 34, fs: 11 });
+
+  /* ablation */
+  vgroups($('#ch-abl'), [{ name: 'UniVTAC', vals: [84.5,65.4,71.8,70.5] }, { name: 'NeoSim', vals: [49.4,null,41.1,29.6] }, { name: '两者均值', vals: [67.0,null,56.4,50.0] }],
+    [{ name: '完整', cls: 'c-t' }, { name: '20% 预训练', cls: 'c-b1' }, { name: 'w/o predicted', cls: 'c-v' }, { name: 'w/o observed', cls: 'c-a' }], { H: 240, bw: 40, fs: 11 });
+  const AT = ['Insert HDMI', 'Insert Hole', 'Insert Tube', 'Grasp Classify', 'Lift Can', 'Lift Bottle', 'Pull-out Key', 'Put Bottle', 'Avg.'];
+  const AU = [[68,99,98,94,93,58,79,87,84.5],[52,78,96,95,80,51,25,46,65.4],[73,97,96,93,91,16,86,22,71.8],[68,93,99,58,68,0,86,92,70.5]];
+  const ANT = ['Insert USB', 'Grasp Chip', 'Unplug & Plug', 'Pour Ball', 'Bowl Unstack', 'Cup Stack', 'Insert Screw', 'Place Gears', 'Cup Handover', 'Plate Stack', 'Bowl Stack', 'Cup Unstack', 'Avg.'];
+  const AN = [[100,92,0,63,72,12,29,0,14,98,97,16,49.4],[82,61,0,38,18,22,6,0,65,96,97,8,41.1],[88,24,0,17,32,38,10,0,30,15,96,5,29.6]];
+  const VN = ['完整', '20% 预训练', 'w/o predicted', 'w/o observed'];
+  (function(){
+    const host = $('#heat-abl');
+    const d1 = document.createElement('div'), d2 = document.createElement('div');
+    heat(d1, VN.map(v => 'UniVTAC · ' + v), AT, AU, { ref: (i, j) => AU[0][j], refRow: 0 });
+    heat(d2, [0, 2, 3].map(k => 'NeoSim · ' + VN[k]), ANT, AN, { ref: (i, j) => AN[0][j], refRow: 0 });
+    d2.style.marginTop = '10px'; host.appendChild(d1); host.appendChild(d2);
+    rawTable($('#raw-abl'), ['UniVTAC 变体'].concat(AT), AU.map((r, i) => ({ cells: [VN[i]].concat(r), best: i === 0 })));
+    rawTable($('#raw-abl'), ['NeoSim 变体'].concat(ANT), AN.map((r, i) => ({ cells: [[VN[0], VN[2], VN[3]][i]].concat(r), best: i === 0 })));
+  })();
+
+  /* delta vs abs */
+  vgroups($('#ch-da'), [{ name: 'Lift Can', vals: [24,93] }, { name: 'Lift Bottle', vals: [52,58] }, { name: 'Put Bottle\nin Shelf', vals: [86,87] }, { name: 'Grasp Chip', vals: [38,92] }, { name: '平均', vals: [50.0,82.5], sep: true }],
+    [{ name: 'Delta', cls: 'c-b1' }, { name: 'Absolute', cls: 'c-t' }], { H: 240, bw: 36, fs: 11 });
+
+  /* attention mask lab */
+  const TOK = [];
+  [0, 1].forEach(k => ['noisy', 'clean'].forEach(st => ['V', 'T', 'A'].forEach(m => TOK.push({ k: k, st: st, m: m }))));
+  const mc = { V: 'v', T: 't', A: 'a' };
+  function sees(q, key){
+    if (key.k > q.k) return false;
+    if (key.k < q.k) return key.st === 'clean';
+    // same chunk
+    if (q.st === 'noisy') {
+      if (q.m === 'A') return (key.st === 'noisy' && key.m === 'A') || (key.st === 'clean' && key.m !== 'A');
+      return key.st === 'noisy' && key.m !== 'A';
+    }
+    if (q.m === 'A') return key.st === 'clean';
+    return key.st === 'clean' && key.m !== 'A';
+  }
+  const EXP = {
+    'noisy V': '正在生成的未来<b>视频</b>。它和同一块里正在生成的未来触觉互相可见（规则 iii：同一位置的 noisy token 共同生成），另外只看之前各块的 clean 历史。它<b>看不到当前块的动作</b>，这正是预测完成后 K/V 可以缓存的原因。',
+    'noisy T': '正在生成的未来<b>触觉</b>。和视频完全对称：同块内与 noisy 视频共同去噪，外加之前的 clean 历史。它从不看到自己的 clean 副本，所以论文说不需要额外的防泄漏规则。',
+    'noisy A': '正在去噪的<b>动作</b>。它看自己、看<b>本块视频和触觉的 clean 副本</b>，以及之前的 clean 历史。训练时 clean 副本是真值；推理时是刚刚预测出来的未来画面和触觉。这就是“先预测再行动”：动作读的是本块的预测结果，而不是还在去噪的 noisy 版本。',
+    'clean V': '成为历史的视频帧。只看位置不晚于它的 clean token：本块的 clean 视频和触觉（同一位置），以及之前的 clean 历史。动作排在帧之后，所以它看不到本块的 clean 动作。',
+    'clean T': '成为历史的触觉。和 clean 视频相同。推理时，真实到达的触觉读数会替换这里对应的预测条目，让历史锚定在实际感到的接触上。',
+    'clean A': '成为历史的动作。它位置最靠后，能看本块全部 clean token 和之前的历史。动作历史在训练中始终保持干净，不做重新加噪。'
+  };
+  const grid = $('#mgrid');
+  let sel = 2;
+  function build(){
+    let h = '<span></span><span class="grp" style="grid-column:span 6">块 k</span><span class="grp" style="grid-column:span 6">块 k+1</span>';
+    h += '<span></span>' + TOK.map((t, j) => '<span class="ch ' + mc[t.m] + (j === 6 ? ' sep' : '') + '" title="' + t.st + '">' + t.m + (t.k) + (t.st === 'clean' ? '′' : '') + '</span>').join('');
+    TOK.forEach((q, i) => {
+      h += '<button type="button" class="rh ' + mc[q.m] + '" data-i="' + i + '" aria-pressed="' + (i === sel) + '"><small>' + (q.st === 'noisy' ? 'noisy' : 'clean') + '</small>' + q.m + q.k + '</button>';
+      TOK.forEach((key, j) => { const on = sees(q, key); h += '<span class="c ' + (on ? 'on ' + mc[key.m] + (key.st === 'clean' ? ' cl' : '') : '') + (i === sel && on ? ' sel' : '') + (j === 6 ? ' sep' : '') + '"' + (i === sel ? '' : ' style="opacity:' + (on ? .45 : .3) + '"') + '></span>'; });
+    });
+    grid.innerHTML = h;
+    $$('.rh', grid).forEach(b => b.addEventListener('click', () => { sel = +b.dataset.i; build(); }));
+    const q = TOK[sel];
+    const vis = TOK.filter(key => sees(q, key)).map(key => key.m + key.k + (key.st === 'clean' ? '′' : '')).join('、');
+    $('#mdetail').innerHTML = '<h5>' + q.st + ' ' + q.m + q.k + ' 作为 query</h5><p>' + EXP[q.st + ' ' + q.m] + '</p><p class="small muted">可见的 key：' + vis + '（′ 表示 clean 副本）</p>';
+  }
+  build();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>MotorMind 精读</title>
+<meta name="description" content="MotorMind: Scaffolding General Vision Language Models for Zero-Shot Robot Manipulation 中文精读：冻结通用 VLM 分饰五个角色、中层参数化动作接口、异步监控与后台记忆，LIBERO-PRO 与真机结果、失败分析和疑点。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Fira+Code:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#EFF2F6; --surface:#FAFBFD; --surface-2:#E2E7EF; --ink:#141B2B; --ink-2:#3A4458; --muted:#5F6B82; --line:#D3DAE5;
+  --hd:#0D7A69; --hd-soft:#D3ECE7; --on-hd:#FFFFFF;
+  --ex:#BD620C; --ex-soft:#F7E3CF;
+  --im:#6A4DB0; --im-soft:#E6E0F5;
+  --bl:#2F64B6; --bl-soft:#DCE6F6;
+  --warn:#B03A2E; --warn-soft:#F6DAD6;
+  --base:#88919F; --base-2:#BCC3CF;
+  --plate:#FFFFFF; --focus:#0D7A69;
+  --f-display:"Sora","Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --f-body:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --f-mono:"Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0F131B; --surface:#161C26; --surface-2:#202836; --ink:#E6EAF2; --ink-2:#BCC5D4; --muted:#8590A3; --line:#2A3342;
+    --hd:#4CC4AE; --hd-soft:#123530; --on-hd:#08201B;
+    --ex:#F0A05A; --ex-soft:#3B2614;
+    --im:#AA95EA; --im-soft:#2A2244;
+    --bl:#7EA7EC; --bl-soft:#18294A;
+    --warn:#F08A7C; --warn-soft:#3D1D19;
+    --base:#6F7889; --base-2:#46505F;
+    --plate:#F2F4F8; --focus:#4CC4AE;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0F131B; --surface:#161C26; --surface-2:#202836; --ink:#E6EAF2; --ink-2:#BCC5D4; --muted:#8590A3; --line:#2A3342;
+  --hd:#4CC4AE; --hd-soft:#123530; --on-hd:#08201B;
+  --ex:#F0A05A; --ex-soft:#3B2614;
+  --im:#AA95EA; --im-soft:#2A2244;
+  --bl:#7EA7EC; --bl-soft:#18294A;
+  --warn:#F08A7C; --warn-soft:#3D1D19;
+  --base:#6F7889; --base-2:#46505F;
+  --plate:#F2F4F8; --focus:#4CC4AE;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 var(--f-body);-webkit-font-smoothing:antialiased}
+img{max-width:100%}
+[hidden]{display:none!important}
+a{color:var(--hd);text-underline-offset:3px;text-decoration-thickness:1px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+strong{font-weight:700}
+em{font-style:normal;background:linear-gradient(transparent 62%,var(--hd-soft) 62%)}
+code,.mono{font-family:var(--f-mono);font-size:.86em}
+sub,sup{font-size:.72em;line-height:0}
+.page{max-width:1200px;margin:0 auto;padding-inline:24px}
+@media (max-width:560px){.page{padding-inline:16px}}
+
+.hero{padding-block:44px 24px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:40px;align-items:center}
+@media (max-width:900px){.hero-grid{grid-template-columns:minmax(0,1fr);gap:24px}}
+.kicker{font:500 12px/1.4 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--hd);margin:0 0 14px}
+h1.title{font-family:var(--f-display);font-weight:800;font-size:clamp(2.8rem,1.6rem + 5.6vw,5.8rem);line-height:.98;letter-spacing:-.04em;margin:0}
+h1.title .dash{color:var(--hd)}
+.entitle{font-family:var(--f-display);font-weight:500;font-size:clamp(.98rem,.9rem + .35vw,1.15rem);line-height:1.5;color:var(--ink-2);margin:14px 0 0}
+.thesis{font-size:clamp(1.05rem,1rem + .35vw,1.22rem);line-height:1.78;margin:20px 0 0;max-width:34em}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:20px 0 0;padding:0;list-style:none;font:13px/1.6 var(--f-mono);color:var(--muted)}
+.meta b{color:var(--ink-2);font-weight:500}
+.ribbon{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.ribbon svg{display:block;width:100%;height:auto}
+.ribbon svg text{font-family:var(--f-body);font-size:12px;fill:var(--ink-2)}
+.ribbon svg .ln{font-family:var(--f-display);font-weight:700;font-size:12.5px}
+.ribbon figcaption{font:12px/1.6 var(--f-mono);color:var(--muted);margin-top:8px}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:32px}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+.tldr>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.tldr h3{font:500 12px/1.4 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.tldr p{margin:0;font-size:15px;line-height:1.75}
+.tldr .flag h3{color:var(--warn)}
+
+.layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:52px;padding-block:20px 80px}
+@media (max-width:1000px){.layout{grid-template-columns:minmax(0,1fr);gap:0}}
+.toc{position:sticky;top:20px;align-self:start;font-size:14px;line-height:1.5}
+.toc p{font:500 11px/1.4 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.toc ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.toc li a{display:block;padding:5px 0 5px 14px;margin-left:-1px;border-left:2px solid transparent;color:var(--muted);text-decoration:none}
+.toc li a:hover{color:var(--ink)}
+.toc li a.on{color:var(--ink);border-left-color:var(--hd);font-weight:500}
+@media (max-width:1000px){
+  .toc{position:static;margin-bottom:8px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .toc p{display:none}
+  .toc ol{display:flex;gap:6px;border:0;white-space:nowrap;padding-bottom:6px}
+  .toc li a{border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin:0;background:var(--surface)}
+  .toc li a.on{border-color:var(--hd)}
+}
+main{min-width:0}
+section{padding-top:56px;scroll-margin-top:12px}
+section:first-child{padding-top:8px}
+.eyebrow{font:500 12px/1.4 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--hd);margin:0 0 8px}
+h2{font-family:var(--f-display);font-weight:700;font-size:clamp(1.3rem,1.08rem + 1vw,1.85rem);line-height:1.35;letter-spacing:-.02em;margin:0 0 18px}
+h3{font-family:var(--f-display);font-weight:600;font-size:1.05rem;line-height:1.45;margin:36px 0 10px}
+p{margin:0 0 14px}
+.prose{max-width:44em}
+.prose li{margin-bottom:6px}
+.muted{color:var(--muted)} .small{font-size:14px}
+.tag{display:inline-block;font:500 11px/1 var(--f-mono);padding:4px 6px 3px;border-radius:4px;vertical-align:2px;margin-right:6px;white-space:nowrap}
+.tag.read{border:1px dashed var(--ink-2);color:var(--ink-2)}
+.tag.doubt{background:var(--warn-soft);color:var(--warn)}
+.note{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px 18px;margin:18px 0;max-width:46em}
+.note>:last-child{margin-bottom:0}
+.note h4{font:500 12.5px/1.5 var(--f-body);margin:0 0 6px;color:var(--muted)}
+.note.doubt{border-color:color-mix(in oklab,var(--warn) 35%,var(--line));background:color-mix(in oklab,var(--warn-soft) 55%,var(--surface))}
+.note.doubt h4{color:var(--warn)}
+pre.code{font:12.5px/1.65 var(--f-mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px;overflow-x:auto;max-width:46em;color:var(--ink-2);margin:14px 0}
+pre.code .k{color:var(--hd)} pre.code .c{color:var(--muted)}
+
+figure.plate{margin:22px 0}
+figure.plate .zoom{display:block;width:100%;padding:10px;background:var(--plate);border:1px solid var(--line);border-radius:8px;cursor:zoom-in}
+figure.plate img{display:block;width:100%;height:auto}
+figure.plate figcaption{font-size:14px;line-height:1.7;color:var(--ink-2);margin-top:10px;max-width:52em}
+figure.plate figcaption b{font:500 12px var(--f-mono);color:var(--muted);margin-right:8px}
+dialog#lb{border:0;padding:0;background:transparent;max-width:min(96vw,1800px);width:96vw}
+dialog#lb::backdrop{background:rgba(8,10,16,.86)}
+dialog#lb .box{background:var(--plate);border-radius:8px;padding:10px;max-height:88vh;overflow:auto}
+dialog#lb img{display:block;width:100%;height:auto}
+dialog#lb .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#E6EAF2;font-size:14px;padding:8px 2px 0}
+dialog#lb button{font:500 13px var(--f-mono);background:#E6EAF2;color:#141B2B;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+
+.tblwrap{overflow-x:auto;margin:16px 0;-webkit-overflow-scrolling:touch}
+table.t{border-collapse:collapse;font-size:14px;line-height:1.6;min-width:100%}
+table.t th,table.t td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.t thead th{font:500 12px/1.4 var(--f-mono);color:var(--muted);border-bottom:1.5px solid var(--ink-2);white-space:nowrap}
+table.t tbody th{font-weight:500;white-space:nowrap;color:var(--ink-2)}
+table.t .num{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t tr.best td,table.t tr.best th{font-weight:700}
+table.t tr.grp th{font:500 12px var(--f-mono);color:var(--muted);background:var(--surface-2)}
+
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:860px){.cards.three{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h4{font-family:var(--f-display);font-weight:600;font-size:.98rem;line-height:1.45;margin:0 0 8px}
+.card p{font-size:14.5px;line-height:1.75;margin:0 0 8px}
+.card p:last-child{margin:0}
+.card .who{font:500 11.5px var(--f-mono);color:var(--muted);display:block;margin-bottom:4px}
+.card.pl{border-top:3px solid var(--im)} .card.ex{border-top:3px solid var(--hd)} .card.mo{border-top:3px solid var(--ex)} .card.ve{border-top:3px solid var(--bl)} .card.me{border-top:3px solid var(--base)} .card.ct{border-top:3px solid var(--ink-2)}
+
+.lab{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;margin:22px 0}
+.lab-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px;margin-bottom:12px}
+.lab-head h4{font-family:var(--f-display);font-weight:600;font-size:1rem;margin:0}
+.lab-head p{margin:0;font-size:13px;color:var(--muted)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 12px;font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--bg);flex-wrap:wrap}
+.seg button{font:500 13px/1 var(--f-body);border:0;background:transparent;color:var(--muted);padding:8px 12px;cursor:pointer;min-height:34px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.lab svg{display:block;width:100%;height:auto}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tl svg{min-width:720px}
+.tl text{font-family:var(--f-body);font-size:12px;fill:var(--ink-2)}
+.tl .mono{font-family:var(--f-mono);font-size:10.5px;fill:var(--muted)}
+.tl .ev{cursor:pointer}
+.tl .ev.sel circle,.tl .ev.sel rect{stroke:var(--ink);stroke-width:2.5}
+input[type=range]{width:100%;accent-color:var(--hd)}
+.say{font-size:14px;line-height:1.75;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0 0}
+.say b{font-family:var(--f-mono);font-weight:500}
+
+.chartbox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 16px 10px;margin:18px 0}
+.chartbox h4{font-family:var(--f-display);font-weight:600;font-size:.98rem;margin:0 0 2px}
+.chartbox .sub{font-size:13px;color:var(--muted);margin:0 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink-2);margin:0 0 6px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.legend i.dot{border-radius:50%}
+svg.chart{display:block;width:100%;height:auto;min-width:620px}
+svg.chart text{font-family:var(--f-body);font-size:12px;fill:var(--ink-2)}
+svg.chart .tick{font:11px var(--f-mono);fill:var(--muted)}
+svg.chart .val{font:11px var(--f-mono);fill:var(--ink-2)}
+svg.chart .val.hi{fill:var(--ink);font-weight:500}
+svg.chart .grid{stroke:var(--line);stroke-width:1}
+svg.chart .base{stroke:var(--ink-2);stroke-width:1}
+svg.chart .glabel{font-size:12.5px;fill:var(--ink)}
+.c-hd{fill:var(--hd)} .c-ex{fill:var(--ex)} .c-im{fill:var(--im)} .c-bl{fill:var(--bl)} .c-b0{fill:var(--base)} .c-b1{fill:var(--base-2)} .c-warn{fill:var(--warn)}
+.bg-hd{background:var(--hd)} .bg-ex{background:var(--ex)} .bg-im{background:var(--im)} .bg-bl{background:var(--bl)} .bg-b0{background:var(--base)} .bg-b1{background:var(--base-2)} .bg-warn{background:var(--warn)}
+details.raw{margin:8px 0 4px;font-size:13.5px}
+details.raw summary{cursor:pointer;color:var(--muted);font:500 12.5px var(--f-mono)}
+details.raw .tblwrap{margin:8px 0}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);font:12.5px/1.55 var(--f-body);padding:8px 10px;border-radius:6px;max-width:300px}
+
+details.faq{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:10px 0;max-width:50em}
+details.faq summary{cursor:pointer;padding:12px 16px;font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:12px}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";font:500 16px var(--f-mono);color:var(--muted)}
+details.faq[open] summary::after{content:"−"}
+details.faq .a{padding:0 16px 14px;font-size:15px;line-height:1.8}
+details.faq .a p:last-child{margin:0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0;align-items:start}
+@media (max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.two>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.two h4{font:500 12.5px/1.4 var(--f-body);margin:0 0 10px;color:var(--muted)}
+.two ul{margin:0;padding-left:18px;font-size:14.5px;line-height:1.75}
+.two li{margin-bottom:8px}
+table.cmp{min-width:860px}
+table.cmp td{font-size:13.5px}
+table.cmp th.me,table.cmp td.me{background:color-mix(in oklab,var(--hd-soft) 55%,transparent)}
+details.gl{background:var(--surface);border:1px solid var(--line);border-radius:10px;max-width:52em}
+details.gl summary{cursor:pointer;padding:14px 18px;font-weight:500}
+details.gl dl{margin:0;padding:0 18px 16px;display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr);gap:8px 18px;font-size:14px;line-height:1.7}
+details.gl dt{font-family:var(--f-mono);font-size:13px;color:var(--ink)}
+details.gl dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){details.gl dl{grid-template-columns:minmax(0,1fr);gap:2px}details.gl dd{margin-bottom:10px}}
+footer{border-top:1px solid var(--line);padding-block:22px 40px;font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+<!-- vap:nav-style -->
+<style>
+.vapnav{box-sizing:border-box;width:100%;border-bottom:1px solid color-mix(in srgb,currentColor 13%,transparent);color:inherit}
+.vapnav-in{box-sizing:border-box;max-width:960px;margin:0 auto;min-height:52px;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;font:400 14px/1.4 "Inter","Noto Sans SC",system-ui,-apple-system,"PingFang SC",sans-serif;letter-spacing:0}
+.vapnav a{color:inherit;text-decoration:none;opacity:.72}
+.vapnav a:hover,.vapnav a:focus-visible{opacity:1}
+.vapnav a.vapnav-brand{opacity:1;font-weight:500;display:inline-flex;align-items:center;gap:7px}
+.vapnav a[aria-current="page"]{opacity:1;font-weight:500}
+.vapnav-crumb,.vapnav-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.vapnav-sep{opacity:.35}
+</style>
+<!-- /vap:nav-style -->
+</head>
+<body>
+<!-- vap:nav -->
+<div class="vapnav" role="navigation" aria-label="站点导航"><div class="vapnav-in"><span class="vapnav-crumb"><a class="vapnav-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="vapnav-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="vapnav-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="vapnav-links"><a href="../../sections/robotics/">← 返回 Robotics</a><a href="../../#fundamentals">基础知识</a></span></div></div>
+<!-- /vap:nav -->
+<header class="hero page">
+  <div class="hero-grid">
+    <div>
+      <p class="kicker">论文精读 · Harness for Robotics · 结构化执行</p>
+      <h1 class="title">Motor<span class="dash">Mind</span></h1>
+      <p class="entitle">Scaffolding General Vision Language Models for Zero-Shot Robot Manipulation</p>
+      <p class="thesis">不训练策略，不用代码智能体，也不接 SAM3 之类的定位工具。一个<strong>冻结的通用 VLM</strong> 同时扮演规划、执行、监控、验证、记忆五个角色，直接输出<strong>带数值的中层动作</strong>（「向左 152 mm」「关夹爪」），交给确定性控制器执行。监控在后台并行运行，发现执行方向不对就在下一个动作边界取消排队的命令；记忆也在后台写，不阻塞执行。</p>
+      <ul class="meta">
+        <li><b>UIUC</b>（Tong Zhang、Huan Zhang 组）</li>
+        <li><b>arXiv</b> 2609.38078v1</li>
+        <li><b>v1</b> 2026-09-29</li>
+        <li><a href="https://arxiv.org/abs/2609.38078" target="_blank" rel="noopener">arXiv</a> · <a href="https://motor-mind.github.io" target="_blank" rel="noopener">项目页</a></li>
+      </ul>
+    </div>
+    <figure class="ribbon">
+      <svg viewBox="0 0 520 250" role="img" aria-label="MotorMind 三条并行泳道示意：执行主线、后台监控、后台记忆">
+        <text class="ln" x="8" y="48" style="fill:var(--hd)">执行</text>
+        <text class="ln" x="8" y="118" style="fill:var(--ex)">监控</text>
+        <text class="ln" x="8" y="188" style="fill:var(--muted)">记忆</text>
+        <line x1="56" y1="110" x2="512" y2="110" stroke="var(--line)"/>
+        <line x1="56" y1="180" x2="512" y2="180" stroke="var(--line)"/>
+        <g id="rb-exec"></g>
+        <g id="rb-mon"></g>
+        <rect x="300" y="166" width="150" height="28" rx="6" fill="var(--surface-2)"/>
+        <text x="312" y="185">后台写结果笔记</text>
+        <text x="62" y="185" style="fill:var(--muted)">读最近一份已完成的笔记</text>
+        <path d="M226 104 L226 66" stroke="var(--ex)" stroke-width="1.6" marker-end="url(#rbarw)"/>
+        <defs><marker id="rbarw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--ex)"/></marker></defs>
+        <text x="62" y="232" style="fill:var(--muted)">STOP 只在下一个动作边界生效，取消排队的动作，不替换动作</text>
+      </svg>
+      <figcaption>按原文 Figure 1 上半部分重画的示意，不是实验时间线。</figcaption>
+    </figure>
+  </div>
+  <div class="tldr" aria-label="一分钟版">
+    <div><h3>做了什么</h3><p>先做了一个 240 题的诊断，发现通用 VLM「选下一个动作」最弱（Qwen3.8-Flash-Next 36.25%），「判断进度」「判断完成」稍好但也不可靠。据此设计 harness：动作只提短批次、可随时修正；结果由 Verifier 结合实测机器人状态判定；Monitor 并行看着，能叫停。</p></div>
+    <div><h3>放在 Harness 里看</h3><p>典型的「结构化执行」：指令 → 带成功判据的子目标 → 参数化动作批次 → 确定性控制器，每层之间都是 JSON 接口。它也有很重的「评估与反馈」成分：Monitor 打断、Verifier 判定、重试或重规划。</p></div>
+    <div><h3>结果</h3><p>LIBERO-PRO 三个套件，基础设定 <b>66.7%</b>、扰动设定 <b>53.8%</b>，评测的零样本方法最高 13.3% / 19.2%。xArm6 真机放置任务平均 <b>95%</b>。换 GPT-6 Sol 作骨干到 <b>83.3%</b>。</p></div>
+    <div class="flag"><h3>最该留意的</h3><p>每回合平均 <b>223 秒</b>，微调 VLA 约 6 秒。「与微调策略相当」只对 OpenVLA-OFT 的扰动分（51.2）成立，微调 π0.5、MolmoAct2 都在 63 左右。异步调度本身没有消融。正文图和主表里同一套 Qwen 结果的数字对不上。这两点 tex 源码里留着的作者批注自己也指出了。</p></div>
+  </div>
+</header>
+
+<div class="page layout">
+  <nav class="toc" aria-label="目录">
+    <p>目录</p>
+    <ol>
+      <li><a href="#diag">诊断</a></li>
+      <li><a href="#roles">角色</a></li>
+      <li><a href="#action">中层动作</a></li>
+      <li><a href="#async">异步调度</a></li>
+      <li><a href="#setup">实验设置</a></li>
+      <li><a href="#results">结果</a></li>
+      <li><a href="#ablation">骨干与消融</a></li>
+      <li><a href="#failure">失败分析</a></li>
+      <li><a href="#insight">读懂它</a></li>
+      <li><a href="#limits">局限与疑点</a></li>
+      <li><a href="#topic">放到专题里看</a></li>
+      <li><a href="#glossary">术语表</a></li>
+    </ol>
+  </nav>
+  <main>
+    <section id="diag">
+      <p class="eyebrow">问题 · 诊断 VLM 的三种局部决策 · §3 · 附录 A</p>
+      <h2>通用 VLM 最不擅长的，恰好是「下一步怎么动」</h2>
+      <div class="prose">
+        <p>VLA 在训练分布内表现很好，换物体、换布局、换任务就要再收数据微调，也没法直接吃到通用 VLM 的进步。另一条路是「智能体式」机器人：VLM 做规划，感知、定位、动作生成交给外部模型（学到的动作专家、SAM3、技能库、运动规划器、代码智能体）。论文问的是：<strong>能不能让通用 VLM 自己像遥操作员那样，看着画面直接下指令、根据反馈修正，而不靠这些外部模型？</strong></p>
+        <p>作者先拆出 VLM 当策略时要反复回答的三个问题：下一步该做什么（动作选择），刚才那一步有没有推进子目标（进度判断），子目标完成了没有（完成判断）。他们从 LIBERO 专家示范里构造了 240 道题，每类 80 道。</p>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/diagnostic.jpg" aria-label="放大原文图 2"><img src="fig/diagnostic.jpg" width="1800" height="687" alt="原文图 2：三类诊断题示例，动作选择、进度判断、完成判断" loading="lazy"></button>
+        <figcaption><b>原文 Figure 2</b>三类题各一个例子。动作选择：给当前场景图和腕部图，子目标「把手里的碗放到盘子上并松开」，答案是一个原语（这里是 open gripper）。进度判断：给前后两张场景图，问是否推进了「把盘子推到炉子正前方」，二分类。完成判断：给当前两视角，问「拉开中间抽屉」是否完成，二分类。</figcaption>
+      </figure>
+      <div class="chartbox">
+        <h4>六个 VLM 的诊断结果（表 1）</h4>
+        <p class="sub">准确率 %。悬停看单次查询延迟。虚线是随机猜的水平：进度和完成是二分类（50%），动作是 14 选 1（约 7%）。</p>
+        <div class="legend"><span><i class="bg-hd"></i>动作选择</span><span><i class="bg-bl"></i>进度判断</span><span><i class="bg-im"></i>完成判断</span></div>
+        <div class="scroll"><svg class="chart" id="ch-diag" viewBox="0 0 760 280"></svg></div>
+        <details class="raw" id="raw-diag"><summary>原表数字（表 1 与附录表 A2 动作类型拆分）</summary></details>
+      </div>
+      <div class="note">
+        <h4><span class="tag read">解读</span>和随机猜比，结论会不太一样</h4>
+        <p>论文的结论是「动作选择最弱」。但三类题的答案空间差别很大：动作题是 6 个平移 + 6 个旋转 + 2 个夹爪状态共 14 选 1，进度和完成都是是/否。按随机水平校正后，Qwen3.8-Flash-Next 的动作选择（36.25%，随机约 7%）反而是三项里离随机最远的；进度判断 55.0% 只比 50% 高 5 个点，Hy-Embodied-VLM-1.0 的 43.75% 低于随机。论文自己也提醒「答案空间不同，这些百分比不代表内在难度」。附录的拆分更说明问题：Qwen 在 19 道旋转题上 <strong>0 / 19</strong>，平移题 23 / 48。</p>
+      </div>
+      <div class="prose">
+        <p>由此得到三条设计原则：</p>
+        <ol>
+          <li>动作选择不可靠 → <strong>只提短批次的动作</strong>，执行后看结果再修正；</li>
+          <li>进度和完成判断也不可靠 → <strong>把模型判断和实测的机器人反馈结合</strong>，反复检查；</li>
+          <li>GPT-6 Astra 三项都最好，但每次查询 8.7 秒，Qwen3.8-Flash-Next 0.28 秒 → <strong>默认用快的模型</strong>，反馈频率也是决策质量的一部分。</li>
+        </ol>
+      </div>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>诊断题由 Codex 生成，人类只做审核</h4>
+        <p>附录写明：Codex 读取专家轨迹和仿真器的私有状态，挑选时间窗口、把任务拆成局部子目标、生成题目和参考答案，再由一位人类专家审核修正。去重后有 138 个不同的子目标文本。这能保证规模，但题目的分布和难度由一个模型决定，被测的 GPT-6 Astra 与出题的 Codex 是否同源也没有讨论。</p>
+      </div>
+    </section>
+
+    <section id="roles">
+      <p class="eyebrow">方法 · 架构 · §4.3 · 附录 B.1</p>
+      <h2>同一个 VLM，按上下文和输出权限分成几个角色</h2>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/method.jpg" aria-label="放大原文图 3"><img src="fig/method.jpg" width="1800" height="681" alt="原文图 3：MotorMind 总览，Planner、Executor、Controller、Monitor、Verifier、Memory 之间的数据流" loading="lazy"></button>
+        <figcaption><b>原文 Figure 3</b>任务指令先交给 Planner 拆成「子目标 + 成功判据」。Executor 针对当前子目标提出一个动作批次，Controller 把它变成机器人运动。执行中 Monitor 看新的观测，必要时发出 Alert，取消尚未执行的命令（图中 Action3 ×）。执行结束后 Verifier 评估子目标结果，决定重试（回 Executor）、成功推进，或重规划（回 Planner）。Memory 汇总执行证据与验证结果。</figcaption>
+      </figure>
+      <div class="cards three">
+        <div class="card pl"><span class="who">Planner / Replanner</span><h4>拆子目标，写成功判据</h4><p>把一句话任务拆成有序子目标，每个子目标包含意图的状态变化、目标描述和成功判据（比如「拿起」需要证据表明物体被夹住）。执行证据要求时，只重写还没完成的部分。</p></div>
+        <div class="card ex"><span class="who">Executor</span><h4>只管当前这一个子目标</h4><p>读当前图像、实测机器人状态和最近几轮历史，输出一个结构化提议：对子目标的评估、是否完成、一个可选的动作批次、预期结果、置信度。它看不到整个规划问题。</p></div>
+        <div class="card ct"><span class="who">Controller（不是 VLM）</span><h4>确定性执行，并记录实际发生了什么</h4><p>校验每条命令，把参数解析成笛卡尔运动，回报实测位移和夹爪结果。案例图里叫 Gate 的检查也属于这一层：比如离箱沿 68 mm 时拒绝继续下降。</p></div>
+        <div class="card mo"><span class="who">Monitor（Motion Supervisor + Scene Monitor）</span><h4>只能喊停，不能出动作</h4><p>后台线程周期性地、以及每个运动步之后检查新观测。输出没有动作字段，只能发信息性告警或 STOP。附录的提示词把它拆成两个：一个只管当前这段运动要不要停，一个只管整体任务有没有偏。</p></div>
+        <div class="card ve"><span class="who">Verifier</span><h4>不必同意执行者的说法</h4><p>看执行前后的画面和机器人自报的状态，判断这一步是否真的发生。能直接测量的结果（夹爪丢失、确认释放）可以先于模型判断定案。提示词里写着：「你不是那个机器人，没有义务同意它。」</p></div>
+        <div class="card me"><span class="who">Memory Manager</span><h4>把日志压成一张便条</h4><p>输入是任务、当前计划、上一版便条、此后每个动作一行的日志（含实测数值），输出新的便条给规划和验证用，永远不写动作。另有一个 Target Locator 角色只负责报告桌上有什么、在哪里。</p></div>
+      </div>
+      <div class="note">
+        <h4><span class="tag read">解读</span>「五个角色」其实是八份提示词</h4>
+        <p>正文说五个角色（Planner、Executor、Monitor、Verifier、Memory），附录列出的提示词有八份：Planner、Replanner、Executor、Motion Supervisor、Scene Monitor、Verifier、Memory Manager、Target Locator。角色之间的边界靠两样东西维持：给每次调用的上下文不同，输出的 JSON 字段不同。这是 MotorMind 和「一个大提示词让 VLM 自己全包」的主要区别。完整提示词论文说放在补充材料，arXiv 版只有摘录。</p>
+      </div>
+    </section>
+
+    <section id="action">
+      <p class="eyebrow">方法 · 中层动作表示 · §4.2 · 附录 B.2–B.3</p>
+      <h2>让 VLM 说「向哪个方向、走多远」</h2>
+      <div class="prose">
+        <p>MotorMind 不让 VLM 输出关节角，而是在机器人基座坐标系里暴露三种参数化原语：<code>move</code>（一个方向词或基座轴 + 正的毫米距离）、<code>rotate</code>（方向或轴 + 角度）、<code>gripper</code>（开/关，可选宽度），另有 <code>wait</code> 和 <code>home</code>。一个批次是 𝒜<sub>t</sub> = (a<sub>t,1</sub>, …, a<sub>t,K<sub>t</sub></sub>)，a<sub>t,k</sub> = (τ<sub>t,k</sub>, η<sub>t,k</sub>)，τ 是类型，η 是参数。下面这个提议按附录 B.3 的字段拼成，动作数值取自原文图 6 案例里 Executor 的第一批动作：</p>
+      </div>
+<pre class="code"><span class="c">// Executor 提议的结构（字段名见附录 B.3；数值取自案例图 A06）</span>
+{
+  <span class="k">"assessment"</span>: "...当前子目标 over_blue_cube 的进展判断...",
+  <span class="k">"done"</span>: false,
+  <span class="k">"command"</span>: {
+    <span class="k">"actions"</span>: [
+      { "type": "move", "direction": "forward", "distance_mm": 19 },
+      { "type": "move", "direction": "left",    "distance_mm": 152 },
+      { "type": "move", "direction": "down",    "distance_mm": 122 }
+    ],
+    <span class="c">// 可选默认项：平移/旋转速度、接触行为、备注</span>
+  },
+  <span class="k">"expect"</span>: "...预期执行后看到什么...",
+  <span class="k">"confidence"</span>: ...
+}</pre>
+      <div class="prose small muted"><p>具体的键名（如 <code>distance_mm</code>）是我们为了可读写的，附录只说明「一个方向词或基座轴、一个正的毫米距离」。</p></div>
+      <div class="cards">
+        <div class="card ex"><h4>定位：VLM 自己画框，几何来算</h4><p>需要定位时，VLM 在图像上给目标画带标签的边框；多个兼容的固定相机视角做三角化，近距离时用腕部相机细化。得到的目标偏移、不确定度和视角间分歧，用和动作<strong>同一套基座方向词</strong>交给 Executor。所以「不用 SAM3」的意思是不用外部分割模型，但仍依赖标定好的多相机和几何计算。</p></div>
+        <div class="card ct"><h4>「意图的运动」不等于「达成的运动」</h4><p>每次新提议都会拿到新观测、实测反馈和最近执行历史。完成信号只是请求评估，不等于成功。模式错误或转换错误会先退回给提议者改正，再执行。</p></div>
+      </div>
+      <div class="note">
+        <h4><span class="tag read">解读</span>中层动作把哪些事交还给了 VLM</h4>
+        <p>VLA 学的是从像素到关节的连续映射；MotorMind 让 VLM 决定动作的<strong>类型和幅度</strong>，把逆运动学、轨迹插值、安全检查留给控制器。好处是可解释、可校验、可换本体（论文在 LIBERO 的 Franka 和真机 xArm6 上用同一套接口）。代价是 VLM 必须自己估距离：诊断里 Qwen 旋转题全错，失败分析里「定位」错误占比最大，案例里 Executor 把定位工具说的「向右 152 mm」写成了「向左」。</p>
+      </div>
+    </section>
+
+    <section id="async">
+      <p class="eyebrow">方法 · 异步调度 · §4.4 · 原文图 6</p>
+      <h2>主线是串行的，监控和记忆并行</h2>
+      <div class="prose">
+        <ul>
+          <li><strong>串行主干。</strong>每个子目标内：观测 → 必要时定位 → 构造 Executor 上下文 → 请求提议 → 执行批次。下一个提议依赖上一个批次的实测结果，验证和重规划也跟在证据之后。</li>
+          <li><strong>并发监控与打断。</strong>Monitor 在子目标的整个尝试过程中运行在后台线程。STOP 告警要求取消正在运行的批次：控制器走到下一个动作边界停下，丢弃排队的命令。打断只是「需要重新评估」的理由，不是失败的判决。尝试结束后不等待在途的 Monitor 调用，迟到的回复直接丢弃；下一次尝试用新的监控上下文。</li>
+          <li><strong>不阻塞的记忆。</strong>每次结果评估后向后台写入者请求一份记忆摘要，下一个子目标可以先开始。规划和验证读最近一份<strong>已完成</strong>的便条，待处理的请求会合并。</li>
+        </ul>
+      </div>
+      <div class="lab" id="tl-lab">
+        <div class="lab-head">
+          <h4>回放一次真机执行：「把蓝色方块放进盒子」</h4>
+          <p>事件与时刻读自原文图 6；拖动时间轴或点击事件</p>
+        </div>
+        <input type="range" id="tl-range" min="0" max="270" step="0.5" value="31.5" aria-label="时间（秒）">
+        <div class="scroll tl"><svg id="tl-svg" viewBox="0 0 760 300" role="img" aria-label="案例执行时间线"></svg></div>
+        <p class="say" id="tl-say"></p>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/case-study.jpg" aria-label="放大原文图 6"><img src="fig/case-study.jpg" width="1800" height="1032" alt="原文图 6：真机案例，从规划、失败、恢复到放进盒子的六个阶段" loading="lazy"></button>
+        <figcaption><b>原文 Figure 6</b>上面的回放就是按这张图做的。红框阶段：Executor 第一批动作走到了白碗上方，定位工具的腕部近景其实说方块在右边 152 mm；Monitor 在 31.5 s 和 45.4 s 两次报告「夹爪正对着白碗，不是蓝色方块」。恢复阶段 Executor 向右 304 mm 改正，Verifier 第二次检查才判定完成。</figcaption>
+      </figure>
+      <div class="note">
+        <h4><span class="tag read">解读</span>这个案例里，监控发现了错误，但没有省下时间</h4>
+        <p>Monitor 在 31.5 s 就报了错，到 45.4 s 又报一次，这个子目标到 48 s 才结束，恢复阶段又用了 89 秒（49–138 s）。按论文设计，STOP 只在下一个动作边界生效，而一个 move 可以有 100 多毫米、持续好几秒。整段 266 秒里，真正搬运方块（take → put）大约 127 秒。论文没有报告 Monitor 的告警数、误报率，也没有比较「有/无 Monitor」或「同步/异步」。</p>
+      </div>
+    </section>
+
+    <section id="setup">
+      <p class="eyebrow">实验设置 · §5.1 · 附录 C</p>
+      <h2>LIBERO-PRO 三个套件，和两类基线</h2>
+      <div class="prose">
+        <ul>
+          <li><strong>基准：</strong>LIBERO-PRO 的 Goal、Spatial、Object 三个套件，各 10 个任务。基础设定是原始未扰动回合；扰动设定有 Semantic（语言措辞）、Object（物体）、Position（位置交换）、Task（目标改变）四种。按失败分析图，基础设定共 60 个回合，扰动设定共 240 个回合，即每个套件每个条件 20 个回合。成功由环境的谓词判定。</li>
+          <li><strong>MotorMind：</strong>骨干 Qwen3.8-Flash-Next（FP8），不用 LIBERO 示范，不做任何策略微调，默认执行预算 450 秒。</li>
+          <li><strong>直接 VLA 基线：</strong>π0.5（OpenPI <code>libero_base</code>）、MolmoAct2、OpenVLA / OpenVLA-OFT、GR00T N1.5，分「微调」（LIBERO 适配权重）和「零样本」（基础权重 + 接口适配）两种配置，权重都不再更新。</li>
+          <li><strong>智能体基线：</strong>CaP-X（GPT-5.6-terra 与 Claude Opus 5 各生成 4 份候选程序，调用机器人工具，零样本 / 5 轮 / 10 轮）；Harness VLA（Qwen 规划器 + SAM3 + 冻结 π0.5 工具，另有 5 / 10 次探索后冻结的任务记忆）；VoLoAgent（Qwen 规划器 + SAM3/Molmo 感知 + π0.5）。用了 LIBERO 微调 VLA 当工具的智能体被归在「微调」组。</li>
+          <li><strong>指标：</strong>成功率 SR、平均每回合墙钟时间 T̄，以及 TimeScore = 60·s / T̄（单位：百分点/分钟）。例如 66.7% 用时 223.4 s，得 17.91。</li>
+        </ul>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/teaser.jpg" aria-label="放大原文图 1"><img src="fig/teaser.jpg" width="1800" height="1013" alt="原文图 1：上为真机放电池的六个阶段，中为异步泳道示意，下为基础与扰动任务的成功率柱状图" loading="lazy"></button>
+        <figcaption><b>原文 Figure 1</b>上：把电池放进盒子的六个阶段，标出每一步由哪个角色负责（第 3 步 Monitor 异步检查抓取稳定性）。中：执行、监控、记忆三条泳道，Monitor 的 STOP 让排队的动作作废，转入 Verify 和 Retry。下：论文挑出的四个柱子，零样本的 CaP-X 与 MotorMind，微调的 OpenVLA-OFT 与 π0.5。</figcaption>
+      </figure>
+    </section>
+
+    <section id="results">
+      <p class="eyebrow">结果 · §5 · 表 2–5</p>
+      <h2>零样本里遥遥领先，和微调策略比还差一截，而且慢几十倍</h2>
+      <h3>主结果：成功率 vs 每回合时间（表 2）</h3>
+      <div class="chartbox">
+        <h4>每个点是一种方法配置</h4>
+        <p class="sub">横轴是对数刻度的平均墙钟时间。虚线是与 MotorMind 相同 TimeScore 的等值线（原文 Figure 4 的画法）。Harness VLA 的 S2 配置只有扰动结果。</p>
+        <div class="ctrl"><div class="seg" role="group" aria-label="基础或扰动" id="sc-pick"><button type="button" data-k="base" aria-pressed="true">基础设定</button><button type="button" data-k="pert" aria-pressed="false">扰动设定</button></div></div>
+        <div class="legend"><span><i class="dot bg-hd"></i>MotorMind</span><span><i class="dot bg-b0"></i>直接 VLA · 微调</span><span><i class="dot bg-b1"></i>直接 VLA · 零样本</span><span><i class="dot bg-ex"></i>智能体 · 用微调 VLA 当工具</span><span><i class="dot bg-im"></i>智能体 · 零样本</span></div>
+        <div class="scroll"><svg class="chart" id="ch-sc" viewBox="0 0 760 380"></svg></div>
+        <details class="raw" id="raw-main"><summary>原表数字（表 2，逐套件与逐扰动）</summary></details>
+      </div>
+      <div class="prose">
+        <p>MotorMind 基础 66.7%（Goal 45 / Spatial 75 / Object 80），扰动 53.8%（Semantic 58.3 / Object 46.7 / Position 51.7 / Task 58.3）。零样本 VLA 全部接近 0，零样本智能体里最强的 CaP-X 10 轮是 13.3% / 19.2%。在 Position 和 Task 两种扰动下，MotorMind（51.7、58.3）明显高于微调 VLA（π0.5 36.7、23.3），因为后者记住了训练布局和训练目标。</p>
+      </div>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>「与微调策略相当」挑了一个最弱的对手</h4>
+        <p>正文写「240 个扰动回合上 MotorMind 53.8%，OpenVLA-OFT 51.2%，差距仅 2.6 个点，表明可以不经任务特定训练匹敌微调策略」。同一张表里，微调 π0.5 扰动 63.3%、MolmoAct2 62.9%、Harness VLA（S1 10 轮）65.4%，都高出约 10 个点。基础设定上 MotorMind 66.7%，三个微调 VLA 在 98.3–100%。另外，零样本 VLA 在 LIBERO 上是 0% 几乎是必然的（没见过这个本体和动作空间），这组基线不构成有意义的比较。</p>
+      </div>
+      <div class="note">
+        <h4><span class="tag read">解读</span>时间成本是真实的部署问题</h4>
+        <p>MotorMind 平均每回合 223 秒，微调 π0.5 约 6 秒，相差约 38 倍。TimeScore 只在零样本组内为它加分（17.91 vs CaP-X 2.3–2.9），放到全表它远低于任何直接 VLA（460–1030）。论文写明 TimeScore 不计算力和费用。作为对照，用同一个 Qwen 规划器加冻结 π0.5 工具的 Harness VLA，10 轮探索后扰动 65.4%，但每回合 2,184 秒。</p>
+      </div>
+
+      <h3>动态与在线改变（表 3）</h3>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/adaptive.jpg" aria-label="放大原文表 3 右图"><img src="fig/adaptive.jpg" width="1800" height="894" alt="原文表 3 右图：传送带上的动态推理任务与场景变化" loading="lazy"></button>
+        <figcaption><b>原文 Table 3 右图</b>左：传送带把物体从左往右送，指令要求按描述挑出目标（例如「不是碗的那个喝水容器」，白框处）。右：场景演化的两帧，黄色线是「过线后再抓」一类时间条件任务的标记。</figcaption>
+      </figure>
+      <div class="chartbox">
+        <h4>四组在线任务的成功率</h4>
+        <p class="sub">括号内为任务数。论文没给每个任务的试验次数。</p>
+        <div class="legend"><span><i class="bg-hd"></i>MotorMind</span><span><i class="bg-b0"></i>π0.5</span><span><i class="bg-b1"></i>GR00T N1.5</span><span><i class="bg-bl"></i>MolmoAct2</span><span><i class="bg-im"></i>CaP-X</span></div>
+        <div class="scroll"><svg class="chart" id="ch-dyn" viewBox="0 0 760 250"></svg></div>
+      </div>
+      <div class="prose">
+        <ul>
+          <li><strong>Dynamic Reasoning（10）：</strong>传送带上的目标靠语义、排除、空间关系或观测历史指定，如「装液体的包装品」「不是红色的杯子」「整个回合里出现的第二个不同食物」。</li>
+          <li><strong>Scene Shift（10）：</strong>指令不变，在接近物体或运送途中把物体或容器挪走 1–3 次。</li>
+          <li><strong>Dynamic Manipulation（5）：</strong>传送带以 1.5 mm/s 单程移动，按名字抓取。</li>
+          <li><strong>Prompt Shift（5）：</strong>到达物理触发点后替换指令，例如「改为放到盘子上」「先放下、打开炉子再继续」。</li>
+        </ul>
+        <p>协议上，规划和等待推理的墙钟时间会推进仿真（每 0.05 秒非动作时间走一步，机器人接收零运动指令），所以 VLM 的延迟会真实地让传送带走远。每回合预算 600 秒。</p>
+      </div>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>样本很小，命名前后不一，评判有漏洞</h4>
+        <p>5 个任务的两组，所有方法的分数都是 20% 的整数倍，10 个任务的组都是 10% 的倍数，很可能每个任务只跑了一次。附录也写「应视为压力测试，而不是精确的定量证据」。附录里四组叫 Interactive、Pure Dynamic、Dynamic Reasoning、Prompt Change，正文改叫 Scene Shift、Dynamic Manipulation、Dynamic Reasoning、Prompt Shift。Prompt Shift 第 3 题「先放到桌上、打开炉子并保持开着、再放到盘子上」的判定只检查最终放置前炉子是否开过，不检查中间那次放到桌上，也不检查结束时炉子是否还开着（附录自述）。这组里 CaP-X 与 MotorMind 同为 60%。</p>
+      </div>
+
+      <h3>真机 xArm6（表 4）</h3>
+      <div class="chartbox">
+        <h4>直接放置与人为干扰</h4>
+        <p class="sub">3 种物体 × 2 种容器 × 2 种设定，每格 10 次；另有 4 个语义理解任务各 5 次。RealSense D455 相机，xArm6 官方 SDK，不做任何示范或微调。</p>
+        <div class="legend"><span><i class="bg-hd"></i>直接放置</span><span><i class="bg-ex"></i>人为干扰（执行中有人挪动或替换物体）</span></div>
+        <div class="scroll"><svg class="chart" id="ch-real" viewBox="0 0 760 250"></svg></div>
+      </div>
+      <div class="prose"><p>直接放置平均 98%（碗 97 / 盒 100），人为干扰 92%（碗 93 / 盒 90），合计 95%。语义理解四个任务（指令用类别、颜色或空间关系指代目标，例如「食物」「同样颜色的」「中间那个」）为 80%、100%、100%、60%，论文没有给出每个任务的具体指令。真机任务都是单物体拾放，比 LIBERO 的任务简单得多。</p></div>
+    </section>
+
+    <section id="ablation">
+      <p class="eyebrow">骨干与消融 · §6 · 附录 D</p>
+      <h2>换更强的 VLM 能涨分；拿掉规划器直接归零</h2>
+      <div class="chartbox">
+        <h4>骨干对比（原文 Figure 5 左）</h4>
+        <p class="sub">LIBERO-PRO 三个基础套件，单种子。左：成功率；右：每回合墙钟时间。</p>
+        <div class="legend"><span><i class="bg-hd"></i>Qwen3.8-Flash-Next</span><span><i class="bg-im"></i>GPT-6 Sol（中等推理强度）</span></div>
+        <div class="scroll"><svg class="chart" id="ch-bb" viewBox="0 0 760 230"></svg></div>
+      </div>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>同一个 Qwen 配置，图和表给了两套数字</h4>
+        <p>Figure 5 里 Qwen 的三套件是 Spatial 70 / Object 80 / Goal 50，平均 66.7%，时间约 210 秒；主表是 Goal 45 / Spatial 75 / Object 80，平均也是 66.7%，时间 223.4 秒。按百分比看，图是每套件 10 个回合，表是 20 个。附录的执行预算表里 450 秒那一行（50 / 70 / 80，210.0 秒）和图一致。所以骨干对比、组件消融、预算消融用的是另一次 30 回合的运行。tex 源码里有一段编译时隐藏的作者批注，原话要求「让数字与表 2 一致……说明两个骨干是否在同样的回合上运行」，并提醒 GPT-6 Sol 和诊断里的 GPT-6 Astra 是不同模型、不要说成 scaling law。正式版没有处理。</p>
+      </div>
+      <div class="chartbox">
+        <h4>组件消融（原文 Figure 5 右）</h4>
+        <p class="sub">相对完整系统 66.7% 的变化。悬停看时间和 TimeScore。</p>
+        <div class="scroll"><svg class="chart" id="ch-abl" viewBox="0 0 720 170"></svg></div>
+      </div>
+      <div class="prose">
+        <p>去掉重规划掉到 36.7%（−30.0），去掉 Verifier 60.0%（−6.7），去掉 Planner 0.0%。按 30 个回合算，−6.7 是 2 个回合，−30.0 是 9 个回合。</p>
+      </div>
+      <div class="note doubt">
+        <h4><span class="tag doubt">疑点</span>消融测的是「角色」，不是「调度」</h4>
+        <p>论文的卖点之一是异步调度，但没有跑同步版本。附录把 VoLoAgent 称为「异步 harness 的消融」，可它是另一个系统（用 π0.5 当执行器、带 SAM3），差别远不止调度方式。tex 里隐藏的作者批注同样要求「既然没跑同步版本，就明说消融测试的是角色而不是调度」，并指出「无 Planner 得 0%」需要说明 Executor 此时拿到的是什么输入、有没有产生有效动作，否则只能说明这个设置坏了，不能说明规划必不可少。</p>
+      </div>
+      <div class="chartbox">
+        <h4>执行预算（附录表 D1）</h4>
+        <p class="sub">每回合最长允许的墙钟时间。默认 450 秒。</p>
+        <div class="scroll"><svg class="chart" id="ch-bud" viewBox="0 0 760 230"></svg></div>
+        <details class="raw" id="raw-bud"><summary>原表数字（附录表 D1）</summary></details>
+      </div>
+      <div class="prose"><p>放宽到 900 秒成功率反而降到 50%，3,600 秒是 60%。作者的解读是：额外时间本身不会带来成功，harness 必须用新观测判断何时该继续、何时该停。每个套件只有 10 个回合，这些波动（±1–3 个回合）也可能只是噪声。另一个细节：3,600 秒设定的平均时间（296.4 s）比 900 秒设定（320.0 s）还短。</p></div>
+    </section>
+
+    <section id="failure">
+      <p class="eyebrow">失败分析 · §6 · 附录 E</p>
+      <h2>错得最多的是「看错东西」，其次是「过早宣布完成」</h2>
+      <div class="chartbox">
+        <h4>VLM 决策错误的计数（原文 Figure 7）</h4>
+        <p class="sub">每种设定 60 个回合的原始计数（一个回合可以有多个错误）。图中只给出了定位和完成两类的数字，其余三类合并为「其余」，由总数减出。</p>
+        <div class="legend"><span><i class="bg-bl"></i>定位 Grounding</span><span><i class="bg-ex"></i>完成判断 Completion</span><span><i class="bg-b1"></i>其余（规划 / 进度检查 / 失败监控）</span></div>
+        <div class="scroll"><svg class="chart" id="ch-fail" viewBox="0 0 720 210"></svg></div>
+      </div>
+      <figure class="plate">
+        <button class="zoom" type="button" data-src="fig/failure-flow.jpg" aria-label="放大原文图 A1"><img src="fig/failure-flow.jpg" width="1800" height="606" alt="原文附录图：基础与扰动设定下回合的失败、恢复与最终结局桑基图" loading="lazy"></button>
+        <figcaption><b>原文附录 Figure（物理失败分析）</b>左为基础 60 回合，右为扰动 240 回合。基础：57% 无失败，10% 失败后全部恢复，最终成功 67%；最终失败里「卡住」（Stuck）17%、掉落 7%、空抓 5%、放错 3%、拿错 2%，结局全是超出预算。扰动：44% 无失败，10% 恢复，成功 54%；卡住 18%、空抓 12%、放错 8%、拿错 6%、掉落 2%；结局是超出预算 38% 和「错误地宣布完成」（False done）9%。</figcaption>
+      </figure>
+      <div class="note">
+        <h4><span class="tag read">解读</span>恢复机制贡献了约 10 个点，最大的失败是「卡住」</h4>
+        <p>两种设定里都是 10% 的回合「出过错又恢复了」，这大致就是 Monitor + Verifier + 重试这套机制带来的增益上限（没有它们，这些回合不一定都失败）。最终失败里占比最大的是卡住（17–18%），即反复提出无效动作直到预算耗尽，对应论文说的「动作知识不足」。扰动设定下另有 9% 的回合是 VLM 宣布完成而谓词为假，说明 Verifier 仍会被骗。论文的结论是这些错误会随 VLM 变强而减少，目前的证据只有骨干对比那一组。</p>
+      </div>
+    </section>
+
+    <section id="insight">
+      <p class="eyebrow">读懂它</p>
+      <h2>这篇真正说明了什么</h2>
+      <h3 style="margin-top:0">关键 insight</h3>
+      <div class="cards">
+        <div class="card"><h4>1. 接口的粒度决定了 VLM 能不能直接上手</h4><p>VLM 输出不了可用的关节角，但能说「往左 15 厘米」。把动作空间换成 VLM 能表达的粒度，加一个确定性控制器，零样本 LIBERO-PRO 就从接近 0 到了 66.7%。这是论文最核心、证据也最充分的一点。</p></div>
+        <div class="card"><h4>2. 角色拆分靠「权限」而不是「能力」</h4><p>所有角色都是同一个模型，区别在于看到什么、能输出什么。Monitor 没有动作字段，所以不会悄悄替换动作；Verifier 被告知「不必同意执行者」。这种用输出模式约束行为的做法，在通用智能体 harness 里也常见。</p></div>
+        <div class="card"><h4>3. 闭环修正有效，但代价是时间</h4><p>10% 的回合靠恢复救回来，去掉重规划掉 30 个点。代价是每回合 200 多秒，传送带任务里 VLM 推理的每一秒都会让目标走远。</p></div>
+        <div class="card"><h4>4. 更强的 VLM 直接换上就能用</h4><p>换 GPT-6 Sol 从 66.7% 到 83.3%，harness 不用改。这对「VLM 进步能否直接转化成机器人能力」是一个正面信号，但只有一次单种子、30 回合的对比。</p></div>
+      </div>
+      <h3>容易误解的地方</h3>
+      <div class="prose">
+        <ul>
+          <li><strong>「零样本」不等于「无工程」。</strong>没有任务数据和策略训练，但有八份精心写的角色提示词、标定的多相机三角化、控制器的安全闸（比如离箱沿 68 mm 时拒绝下降）。</li>
+          <li><strong>「与微调策略相当」只对一个基线、一种设定成立。</strong>见结果部分的疑点。</li>
+          <li><strong>真机 95% 是简单任务上的数字。</strong>单个物体放进碗或盒子，物体是方块、玉米、电池；没有在 LIBERO 那种多步任务上做真机。</li>
+          <li><strong>异步的价值没有被单独测量。</strong>所有结果都是「完整系统」或「去掉某个角色」，没有同步对照。</li>
+        </ul>
+      </div>
+      <h3>FAQ</h3>
+      <details class="faq"><summary>为什么默认选 Qwen3.8-Flash-Next，而不是诊断最好的 GPT-6 Astra？</summary><div class="a"><p>延迟。诊断里 Qwen 每次 0.28 秒，GPT-6 Astra 8.7 秒。一个回合要调用几十上百次 VLM（每个提议、每次监控、每次验证），慢模型会让回合时间和动态任务里的目标漂移都失控。论文后来换的强骨干是 GPT-6 Sol（中等推理强度），Spatial 套件每回合 370 秒，比 Qwen 的 199 秒长不少。</p></div></details>
+      <details class="faq"><summary>Harness VLA 和 MotorMind 的根本区别是什么？</summary><div class="a"><p>Harness VLA 也用 Qwen 规划，但真正执行动作的是在 LIBERO 上微调过的 π0.5，加 SAM3 做感知，还在每个任务上探索 5 或 10 次来积累记忆。它的扰动分（最高 65.4%）比 MotorMind 高，但依赖目标域的策略训练和探索。MotorMind 的动作完全来自 VLM 的中层指令。</p></div></details>
+      <details class="faq"><summary>Monitor 打断以后谁来决定下一步？</summary><div class="a"><p>Monitor 只发告警。不管尝试是正常结束还是被打断，都进入结果评估：Verifier 结合新观测、实测状态和告警判断子目标是否满足。满足就推进，不满足就重试当前子目标，或把未完成的需求交还 Planner 重规划。</p></div></details>
+      <details class="faq"><summary>为什么执行预算越长成功率不一定越高？</summary><div class="a"><p>论文的解释是：多给时间只会让系统在没有进展的情况下继续尝试，有效的 harness 必须自己判断何时停止。数据上 300 秒和 450 秒都是 66.7%，900 秒 50%，3,600 秒 60%，每套件只有 10 个回合，这个趋势本身不够稳定。</p></div></details>
+    </section>
+
+    <section id="limits">
+      <p class="eyebrow">局限与疑点</p>
+      <h2>作者承认的，和我们读出来的</h2>
+      <div class="two">
+        <div>
+          <h4>论文自己提到的</h4>
+          <ul>
+            <li>剩下的失败主要来自三处：视觉定位不准（选错物体或位置）、具身推理错误（误判任务已完成）、动作知识不足（在某些情境下反复提出无效动作）。</li>
+            <li>诊断题测的是局部视觉决策，不是完整任务的闭环控制，也不能证明某种控制抽象是错误的原因。</li>
+            <li>动态任务应视为压力测试，不是精确的定量证据。</li>
+            <li>Prompt Shift 中开炉子那题的判定不完整。</li>
+            <li>同期工作 Show-Harness 思路相近，只做了方法上的区分，没有实验比较。</li>
+          </ul>
+        </div>
+        <div>
+          <h4>我们读出来的</h4>
+          <ul>
+            <li><span class="tag doubt">疑点</span>主表与 Figure 5 / 附录 D 是两次不同的运行（每套件 20 vs 10 回合），同为 66.7% 掩盖了逐套件的差异；tex 中作者批注已指出。</li>
+            <li><span class="tag doubt">疑点</span>「匹敌微调策略」只对 OpenVLA-OFT 的扰动分成立。</li>
+            <li><span class="tag doubt">疑点</span>没有同步版本，异步调度的贡献未测；VoLoAgent 不是合格的消融。</li>
+            <li><span class="tag doubt">疑点</span>「无 Planner 0%」没有说明 Executor 收到了什么，可能只是设置失效。</li>
+            <li>诊断题由 Codex 生成；随机水平校正后「动作最弱」的结论不成立。</li>
+            <li>每回合约 223 秒，是微调 VLA 的约 38 倍；没有报告 VLM 调用次数和费用。</li>
+            <li>动态任务很可能每任务只有 1 次试验；正文与附录的组名不一致。</li>
+            <li>真机只有单物体拾放；语义理解四个任务的指令未公开。</li>
+            <li>骨干对比只有 1 个种子、30 个回合。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="topic">
+      <p class="eyebrow">放到专题里看</p>
+      <h2>把「推理 → 子目标 → 动作」全部放在模型外面</h2>
+      <div class="prose">
+        <p>在 <a href="../../topics/robot-harness/">Harness for Robotics 专题</a>里，MotorMind 是「结构化执行」最彻底的一例：每一层都是显式的、可读的 JSON，模型本身完全不训练。它同时带有「评估与反馈」的成分（Monitor、Verifier、重试、重规划），但评价信号是 VLM 自己给的，不更新任何参数。</p>
+      </div>
+      <div class="tblwrap">
+        <table class="t cmp">
+          <thead><tr><th></th><th class="me">MotorMind</th><th>ACoT-VLA</th><th>τ₀-VLA</th><th>TT-VLA</th></tr></thead>
+          <tbody>
+            <tr><th>专题分类</th><td class="me">结构化执行</td><td>结构化执行</td><td>评估与反馈</td><td>评估与反馈</td></tr>
+            <tr><th>高层</th><td class="me">冻结通用 VLM 的 Planner</td><td>无独立高层</td><td>Qwen3.5-9B 微调的提议/价值/反思模型</td><td>无</td></tr>
+            <tr><th>中间接口</th><td class="me">子目标 + 成功判据；参数化动作批次</td><td>动作空间粗轨迹</td><td>语言子任务 + 执行记忆</td><td>—</td></tr>
+            <tr><th>低层</th><td class="me">确定性控制器（无学习）</td><td>flow matching 动作头</td><td>40 维统一动作空间的 VLA（4 万小时数据）</td><td>被适配的 VLA（OpenVLA 等）</td></tr>
+            <tr><th>评价信号</th><td class="me">VLM 自评 + 实测机器人状态</td><td>无</td><td>世界模型想象终态 + 价值模型打分</td><td>VLAC 进度估计的差分</td></tr>
+            <tr><th>评价用来做什么</th><td class="me">打断、重试、重规划</td><td>—</td><td>执行前在候选子任务中搜索</td><td>执行中更新策略参数</td></tr>
+            <tr><th>速度</th><td class="me">每回合约 223 s</td><td>每次推理 112 ms</td><td>高层约每 1 s 刷新，低层约 30 Hz</td><td>未报告</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose">
+        <ul>
+          <li><strong>和 τ₀-VLA：</strong>两者都维护执行记忆，都把子任务的完成情况显式记下来。区别在于 τ₀ 的记忆和子任务生成是训练出来的，执行前还会用世界模型想象后果再决定；MotorMind 不训练，靠执行后的 Verifier 和重试。τ₀ 用「执行前评估」避免错误的承诺，MotorMind 用「执行后检查 + 中途打断」修正。</li>
+          <li><strong>和 ACoT-VLA：</strong>两者都认为语言子任务离电机指令太远。ACoT 在模型内部多生成一段动作草稿；MotorMind 让 VLM 在外部直接说出动作幅度。见 ACoT 页的对照。</li>
+          <li><strong>和 TT-VLA：</strong>都用「进度」作反馈，但 TT-VLA 把进度变成梯度，在回合内更新策略的 LoRA；MotorMind 把进度判断变成离散决策（继续、停、重试）。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="glossary">
+      <p class="eyebrow">术语表</p>
+      <h2>读这篇会遇到的词</h2>
+      <details class="gl"><summary>展开术语表</summary>
+        <dl>
+          <dt>harness</dt><dd>围绕模型的执行框架：提示、工具、调度、检查和重试逻辑的总和。</dd>
+          <dt>mid-level action</dt><dd>中层动作，本文指基座坐标系下带参数的 move / rotate / gripper，以及 wait、home。</dd>
+          <dt>action batch</dt><dd>Executor 一次提出的有序动作列表，由控制器依次执行。</dd>
+          <dt>action boundary</dt><dd>两个动作之间的时刻。STOP 告警只在这里生效。</dd>
+          <dt>Gate</dt><dd>案例图中控制器的安全检查，例如拒绝过低的下降或无效的闭合。</dd>
+          <dt>LIBERO-PRO</dt><dd>在 LIBERO 上加入语言、物体、位置、任务扰动的评测基准。</dd>
+          <dt>TimeScore</dt><dd>60 × 成功率 / 平均每回合秒数，单位百分点每分钟。</dd>
+          <dt>False done</dt><dd>模型宣布任务完成，但环境谓词判定未完成。</dd>
+          <dt>Stuck</dt><dd>卡住：反复提出无效动作，直到用完执行预算。</dd>
+          <dt>CaP-X / Harness VLA / VoLoAgent</dt><dd>三种智能体基线：生成机器人代码；VLM 规划 + 冻结 VLA 工具 + 探索记忆；VLM 规划 + 感知工具 + VLA 执行。</dd>
+        </dl>
+      </details>
+    </section>
+  </main>
+</div>
+<footer class="page">
+  <p>图全部来自论文 arXiv 源码（v1）里的原图；表 1–4 与附录表的数字取自 tex 表格，Figure 5、Figure 7 的数字取自矢量 PDF 的文字层。文中引用的「作者批注」是 tex 源码中以 <code>\huan{}</code> 宏写成、编译时不显示的内容。标「解读」的是我们的判断。</p>
+</footer>
+<dialog id="lb" aria-label="放大查看"><div class="box"><img id="lb-img" alt=""></div><div class="bar"><span id="lb-cap"></span><button type="button" id="lb-close">关闭</button></div></dialog>
+<div class="tip" id="tip" hidden></div>
+<script>
+(function(){
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const NS = 'http://www.w3.org/2000/svg';
+  const FMT = v => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(1)) : v);
+  function el(tag, attrs, text){ const e = document.createElementNS(NS, tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+
+  const tip = $('#tip');
+  function place(x, y){ const r = tip.getBoundingClientRect(); let l = x + 14, t = y + 14; if (l + r.width > innerWidth - 8) l = x - r.width - 14; if (t + r.height > innerHeight - 8) t = y - r.height - 14; tip.style.left = Math.max(8, l) + 'px'; tip.style.top = Math.max(8, t) + 'px'; }
+  document.addEventListener('pointerover', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) return; tip.textContent = t.getAttribute('data-tip'); tip.hidden = false; place(e.clientX, e.clientY); });
+  document.addEventListener('pointermove', e => { if (tip.hidden) return; if (!(e.target.closest && e.target.closest('[data-tip]'))) { tip.hidden = true; return; } place(e.clientX, e.clientY); });
+
+  const lb = $('#lb');
+  $$('figure.plate .zoom').forEach(b => b.addEventListener('click', () => { $('#lb-img').src = b.dataset.src; const c = b.parentElement.querySelector('figcaption b'); $('#lb-cap').textContent = c ? c.textContent : ''; if (lb.showModal) lb.showModal(); else lb.setAttribute('open', ''); }));
+  $('#lb-close').addEventListener('click', () => lb.close());
+  lb.addEventListener('click', e => { if (e.target === lb) lb.close(); });
+
+  const links = $$('.toc a');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(ents => ents.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id)); }), { rootMargin: '-35% 0px -60% 0px' });
+    $$('main section').forEach(s => io.observe(s));
+  }
+  function rawTable(host, head, rows){
+    const d = document.createElement('div'); d.className = 'tblwrap';
+    d.innerHTML = '<table class="t"><thead><tr>' + head.map((h, i) => '<th' + (i ? ' class="num"' : '') + '>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => r.grp ? '<tr class="grp"><th colspan="' + head.length + '">' + r.grp + '</th></tr>' : '<tr' + (r.best ? ' class="best"' : '') + '>' + r.cells.map((c, i) => i ? '<td class="num">' + c + '</td>' : '<th>' + c + '</th>').join('') + '</tr>').join('') + '</tbody></table>';
+    host.appendChild(d);
+  }
+  function seg(host, onPick){ $$('button', host).forEach(b => b.addEventListener('click', () => { $$('button', host).forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); onPick(b.dataset.k); })); }
+
+  function vgroups(svg, groups, series, opt){
+    opt = opt || {}; const W = opt.W || 760, H = opt.H || 250, L = 40, R = 10, T = opt.T || 22, B = opt.B || 40, lo = opt.lo || 0, hi = opt.max || 100;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.innerHTML = '';
+    const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    for (let g = lo; g <= hi + 1e-9; g += (opt.step || 20)) { svg.appendChild(el('line', { x1: L, x2: W - R, y1: y(g), y2: y(g), class: 'grid' })); svg.appendChild(el('text', { x: L - 6, y: y(g) + 4, 'text-anchor': 'end', class: 'tick' }, g)); }
+    const n = groups.length, gw = (W - L - R) / n, bw = Math.min(opt.bw || 24, (gw - 12) / series.length);
+    groups.forEach((gr, i) => {
+      const cx = L + gw * i + gw / 2, x0 = cx - bw * series.length / 2; let lastY = null;
+      if (gr.sep) svg.appendChild(el('line', { x1: L + gw * i, x2: L + gw * i, y1: T - 10, y2: H - 8, stroke: 'var(--ink-2)', 'stroke-dasharray': '3 3' }));
+      series.forEach((s, j) => {
+        const v = gr.vals[j]; if (v == null) return; const yy = y(Math.max(lo, v));
+        let ly = yy - 4; if (j && lastY != null && Math.abs(ly - lastY) < 11) ly = Math.min(ly, lastY - 11); lastY = ly;
+        svg.appendChild(el('rect', { x: x0 + j * bw + 1, y: yy, width: bw - 2, height: Math.max(1, y(lo) - yy), rx: 2, class: s.cls, 'data-tip': gr.name.replace(/\n/g, ' ') + ' · ' + s.name + '：' + FMT(v) + (opt.unit || '') }));
+        svg.appendChild(el('text', { x: x0 + j * bw + bw / 2, y: ly, 'text-anchor': 'middle', class: 'val', 'font-size': 9.5 }, FMT(v)));
+      });
+      gr.name.split('\n').forEach((w, k) => svg.appendChild(el('text', { x: cx, y: H - B + 16 + k * 13, 'text-anchor': 'middle', class: 'glabel', 'font-size': 11.5, 'font-weight': gr.bold ? 700 : 400 }, w)));
+    });
+    svg.appendChild(el('line', { x1: L, x2: W - R, y1: y(lo), y2: y(lo), class: 'base' }));
+    if (opt.title) svg.appendChild(el('text', { x: L, y: 12, class: 'tick' }, opt.title));
+    (opt.chance || []).forEach(c => { svg.appendChild(el('line', { x1: L + gw * c.from + 4, x2: L + gw * c.to - 4, y1: y(c.v), y2: y(c.v), stroke: 'var(--ink-2)', 'stroke-dasharray': '4 3', 'stroke-width': 1.2 })); });
+  }
+
+  /* ---------- hero ribbon ---------- */
+  (function(){
+    const ex = $('#rb-exec');
+    const steps = [['规划', 62, 48], ['观测', 114, 48], ['提议', 166, 48], ['执行', 218, 40], ['排队', 262, 40, 1], ['验证', 306, 56], ['重试', 366, 44], ['执行批次', 414, 92]];
+    steps.forEach(s => { ex.appendChild(el('rect', { x: s[1], y: 30, width: s[2], height: 28, rx: 6, fill: s[3] ? 'var(--surface-2)' : 'var(--hd-soft)', stroke: s[3] ? 'var(--line)' : 'var(--hd)' })); ex.appendChild(el('text', { x: s[1] + s[2] / 2, y: 49, 'text-anchor': 'middle', style: s[3] ? 'fill:var(--muted);text-decoration:line-through' : '' }, s[0])); });
+    const mo = $('#rb-mon');
+    [['观察', 110], ['观察', 160], ['STOP', 210, 1], ['观察', 380], ['观察', 440]].forEach(s => { mo.appendChild(el('rect', { x: s[1], y: 96, width: 44, height: 26, rx: 13, fill: s[2] ? 'var(--ex)' : 'var(--ex-soft)' })); mo.appendChild(el('text', { x: s[1] + 22, y: 114, 'text-anchor': 'middle', style: s[2] ? 'fill:var(--bg);font-weight:700' : '' }, s[0])); });
+  })();
+
+  /* ---------- diagnostic ---------- */
+  const DQ = [
+    { n: 'Qwen3.8-Flash-Next', v: [36.25, 55.00, 65.00], o: 52.08, l: 276, br: ['23/48', '0/19', '6/13'] },
+    { n: 'HY-Embodied-0.5\nMoT-2B', v: [20.00, 50.00, 47.50], o: 39.17, l: 402, br: ['10/48', '3/19', '3/13'] },
+    { n: 'Hy-Embodied-VLM\n1.0 A3B', v: [18.75, 43.75, 50.00], o: 37.50, l: 592, br: ['15/48', '0/19', '0/13'] },
+    { n: 'Cosmos3-Nano', v: [18.75, 50.00, 62.50], o: 43.75, l: 3035, br: ['13/48', '0/19', '2/13'] },
+    { n: 'GLM-5.3-Flash', v: [37.50, 52.50, 58.75], o: 49.58, l: 403, br: ['20/48', '3/19', '7/13'] },
+    { n: 'GPT-6 Astra', v: [60.00, 76.25, 82.50], o: 72.92, l: 8724, br: ['28/48', '12/19', '8/13'] }
+  ];
+  (function(){
+    const svg = $('#ch-diag');
+    vgroups(svg, DQ.map(d => ({ name: d.n, vals: d.v })), [{ name: '动作选择', cls: 'c-hd' }, { name: '进度判断', cls: 'c-bl' }, { name: '完成判断', cls: 'c-im' }], { H: 280, B: 52, step: 20, unit: '%' });
+    // chance lines: draw per group segments
+    const W = 760, L = 40, R = 10, T = 22, B = 52, H = 280, gw = (W - L - R) / DQ.length, bw = 24;
+    const y = v => T + (H - T - B) * (1 - v / 100);
+    DQ.forEach((d, i) => { const x0 = L + gw * i + gw / 2 - bw * 1.5; [[0, 7.1], [1, 50], [2, 50]].forEach(c => svg.appendChild(el('line', { x1: x0 + c[0] * bw, x2: x0 + (c[0] + 1) * bw, y1: y(c[1]), y2: y(c[1]), stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2', 'data-tip': '随机水平 ' + c[1] + '%' }))); svg.appendChild(el('text', { x: L + gw * i + gw / 2, y: 16, 'text-anchor': 'middle', class: 'tick', 'data-tip': d.n.replace('\n', ' ') + ' 平均每次查询 ' + d.l + ' ms' }, d.l + ' ms')); });
+    rawTable($('#raw-diag'), ['模型', '动作', '进度', '完成', '总体', '延迟 ms', '平移 (48)', '旋转 (19)', '夹爪 (13)'], DQ.map(d => ({ cells: [d.n.replace('\n', ' ')].concat(d.v.map(v => v.toFixed(2)), [d.o.toFixed(2), d.l], d.br) })));
+  })();
+
+  /* ---------- timeline replay ---------- */
+  (function(){
+    const SEGS = [
+      { a: 0, b: 7, n: '规划', c: 'var(--im)' },
+      { a: 7, b: 48, n: 'over · 失败', c: 'var(--warn)' },
+      { a: 49, b: 138, n: 'over_blue_cube · 恢复', c: 'var(--bl)' },
+      { a: 139, b: 174, n: 'take', c: 'var(--hd)' },
+      { a: 174, b: 196, n: 'lift', c: 'var(--hd)' },
+      { a: 196, b: 240, n: 'carry', c: 'var(--hd)' },
+      { a: 240, b: 266, n: 'put', c: 'var(--hd)' }
+    ];
+    const LANES = [['Planner / Verifier', 'var(--im)'], ['Executor', 'var(--hd)'], ['Monitor', 'var(--ex)'], ['Gate（控制器）', 'var(--warn)'], ['定位工具', 'var(--bl)'], ['机器人实测', 'var(--ink-2)']];
+    const EV = [
+      { t: 0, l: 0, s: 'Planner 把任务拆成 6 个带完成判据的子目标：over / take / lift / carry / put / retreat（retreat 最后没执行，任务在 task_done 时结束），用时 5.0 s。' },
+      { t: 5.8, l: 4, s: '定位工具：盒子已定位，两个固定视角一致（5.8 s）。' },
+      { t: 7, l: 1, s: 'Executor 第一批动作：forward 19、left 152、down 122 mm。图中只给出子目标起止时间，这个点标在子目标开始处。', approx: true },
+      { t: 7.5, l: 4, s: '定位工具：腕部近景显示方块在右侧 152 mm，但 Executor 写成了向左。这就是「定位/方向」类错误。', approx: true },
+      { t: 31.5, l: 2, s: 'Monitor：「夹爪正对着一只白碗，不是蓝色方块」（31.5 s）。' },
+      { t: 45.4, l: 2, s: 'Monitor 再次报告同样的问题（45.4 s）。子目标在 48 s 结束，判定失败。' },
+      { t: 49, l: 1, s: '恢复：Executor 向右 304 mm、向下 100 mm；之后 left 26、back 5、up 100 mm 微调。', approx: true },
+      { t: 85.8, l: 4, s: '定位工具：腕部近景，误差 ±29 mm（85.8 s）。' },
+      { t: 138.3, l: 0, s: 'Verifier：第二次检查时判定 over_blue_cube 完成（138.3 s）。' },
+      { t: 150, l: 3, s: 'Gate：拒绝一次闭合，因为工具还在方块顶面上方 25 mm，于是把下降量设为 139 mm。图中未给时刻，点位为示意。', approx: true },
+      { t: 160, l: 1, s: 'Executor：back 7、left 6、down 139 mm，关闭夹爪。', approx: true },
+      { t: 172.0, l: 5, s: '机器人实测：HELD，夹住（172.0 s）。' },
+      { t: 174.1, l: 0, s: 'Verifier：take 完成（174.1 s）。' },
+      { t: 176, l: 1, s: 'Executor：up 150 mm。', approx: true },
+      { t: 195.7, l: 0, s: 'Verifier：lift 完成，「净竖直位移 150 mm」，仍夹持（195.7 s）。' },
+      { t: 198, l: 1, s: 'Executor：back 179、right 49 mm。', approx: true },
+      { t: 200, l: 4, s: '定位工具：盒子，两个固定视角一致。', approx: true },
+      { t: 239.8, l: 0, s: 'Verifier：carry 完成（239.8 s）。' },
+      { t: 245, l: 3, s: 'Gate：连续拒绝 3 次下降（离箱沿 68 mm），改为向下 78 mm。点位为示意。', approx: true },
+      { t: 262.5, l: 5, s: 'Executor 打开夹爪 → 机器人实测 RELEASED（262.5 s）。' },
+      { t: 265.8, l: 0, s: 'Verifier：task_done，「蓝色方块清晰可见地躺在纸盒里」（265.8 s）。' }
+    ];
+    const svg = $('#tl-svg'), rng = $('#tl-range');
+    const x0 = 130, x1 = 748, X = t => x0 + (x1 - x0) * t / 270;
+    let sel = 4;
+    function draw(){
+      const now = +rng.value; svg.innerHTML = '';
+      SEGS.forEach(s => { svg.appendChild(el('rect', { x: X(s.a), y: 8, width: X(s.b) - X(s.a) - 1, height: 22, rx: 4, fill: 'color-mix(in oklab,' + s.c + ' 26%,var(--surface))', stroke: s.c, 'data-tip': s.n + '：' + s.a + '–' + s.b + ' s' })); if (X(s.b) - X(s.a) > 40) svg.appendChild(el('text', { x: X(s.a) + 5, y: 23, class: 'mono', style: 'fill:var(--ink)' }, s.n)); });
+      LANES.forEach((ln, i) => { const y = 52 + i * 36; svg.appendChild(el('text', { x: 4, y: y + 4 }, ln[0])); svg.appendChild(el('line', { x1: x0, x2: x1, y1: y, y2: y, stroke: 'var(--line)' })); });
+      for (let t = 0; t <= 270; t += 30) svg.appendChild(el('text', { x: X(t), y: 280, 'text-anchor': 'middle', class: 'mono' }, t + ' s'));
+      EV.forEach((e, i) => {
+        const g = el('g', { class: 'ev' + (i === sel ? ' sel' : ''), tabindex: 0, role: 'button', 'aria-label': e.t + ' 秒：' + e.s });
+        const y = 52 + e.l * 36; const past = e.t <= now;
+        g.appendChild(el('circle', { cx: X(e.t), cy: y, r: 7, fill: past ? LANES[e.l][1] : 'var(--surface)', stroke: LANES[e.l][1], 'stroke-width': 2, 'stroke-dasharray': e.approx ? '2 2' : '' }));
+        g.addEventListener('click', () => { sel = i; rng.value = e.t; draw(); });
+        g.addEventListener('keydown', k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); sel = i; rng.value = e.t; draw(); } });
+        svg.appendChild(g);
+      });
+      svg.appendChild(el('line', { x1: X(now), x2: X(now), y1: 4, y2: 262, stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+      const cur = SEGS.find(s => now >= s.a && now <= s.b) || SEGS.find(s => now < s.a);
+      const e = EV[sel];
+      $('#tl-say').innerHTML = '<b>' + now.toFixed(1) + ' s</b> · 当前阶段：' + (cur ? cur.n : '—') + '<br>选中事件（' + LANES[e.l][0] + '，' + e.t + ' s' + (e.approx ? '，时刻为示意' : '') + '）：' + e.s;
+    }
+    rng.addEventListener('input', () => { const now = +rng.value; let best = 0, bd = 1e9; EV.forEach((e, i) => { if (e.t <= now && now - e.t < bd) { bd = now - e.t; best = i; } }); sel = best; draw(); });
+    draw();
+  })();
+
+  /* ---------- main scatter ---------- */
+  const MR = [
+    { n: 'π0.5', c: 'FT', g: 'vf', b: [95.0, 100.0, 100.0, 98.3], bt: 5.9, p: [98.3, 95.0, 36.7, 23.3, 63.3], pt: 6.8 },
+    { n: 'MolmoAct2', c: 'FT', g: 'vf', b: [100, 100, 100, 100], bt: 6.6, p: [95.0, 90.0, 36.7, 30.0, 62.9], pt: 7.7 },
+    { n: 'OpenVLA / OFT', c: 'FT', g: 'vf', b: [95.0, 100.0, 100.0, 98.3], bt: 5.7, p: [96.7, 86.7, 11.7, 10.0, 51.2], pt: 6.7 },
+    { n: 'GR00T N1.5', c: 'FT', g: 'vf', b: [0.0, 95.0, 0.0, 31.7], bt: 15.6, p: [30.0, 30.0, 1.7, 16.7, 19.6], pt: 16.2 },
+    { n: 'VoLoAgent', c: 'FT VLA 工具', g: 'af', b: [55.0, 90.0, 100.0, 81.7], bt: 106.2, p: [88.3, 83.3, 45.0, 25.0, 60.4], pt: 216.9 },
+    { n: 'Harness VLA', c: '零样本', g: 'af', b: [35.0, 30.0, 30.0, 31.7], bt: 354.6, p: [30.0, 31.7, 28.3, 25.0, 28.8], pt: 342.5 },
+    { n: 'Harness VLA', c: 'S1 · 5 轮', g: 'af', b: [55.0, 50.0, 55.0, 53.3], bt: 1040.4, p: [65.0, 51.7, 50.0, 50.0, 54.2], pt: 1286.2 },
+    { n: 'Harness VLA', c: 'S1 · 10 轮', g: 'af', b: [70.0, 90.0, 80.0, 80.0], bt: 1764.0, p: [75.0, 66.7, 53.3, 66.7, 65.4], pt: 2184.1 },
+    { n: 'Harness VLA', c: 'S2 · 5 轮', g: 'af', b: null, bt: null, p: [55.0, 48.3, 43.3, 41.7, 47.1], pt: 1125.2 },
+    { n: 'Harness VLA', c: 'S2 · 10 轮', g: 'af', b: null, bt: null, p: [70.0, 58.3, 41.7, 45.0, 53.8], pt: 1866.2 },
+    { n: 'π0.5', c: '零样本', g: 'vz', b: [0, 0, 0, 0], bt: 8.3, p: [0, 0, 0, 0, 0], pt: 8.2 },
+    { n: 'MolmoAct2', c: '零样本', g: 'vz', b: [0, 0, 0, 0], bt: 9.4, p: [0, 0, 0, 0, 0], pt: 9.3 },
+    { n: 'OpenVLA / OFT', c: '零样本', g: 'vz', b: [0, 0, 0, 0], bt: 34.7, p: [0, 0, 0, 3.3, 0.8], pt: 34.4 },
+    { n: 'GR00T N1.5', c: '零样本', g: 'vz', b: [0, 0, 0, 0], bt: 6.3, p: [0, 0, 0, 0, 0], pt: 6.2 },
+    { n: 'CaP-X', c: '零样本', g: 'az', b: [5.0, 0.0, 5.0, 3.3], bt: 68.5, p: [15.0, 3.3, 1.7, 3.3, 5.8], pt: 72.4 },
+    { n: 'CaP-X', c: '5 轮', g: 'az', b: [25.0, 0.0, 15.0, 13.3], bt: 290.1, p: [25.0, 16.7, 16.7, 15.0, 18.3], pt: 270.2 },
+    { n: 'CaP-X', c: '10 轮', g: 'az', b: [25.0, 0.0, 15.0, 13.3], bt: 346.4, p: [26.7, 16.7, 16.7, 16.7, 19.2], pt: 320.4 },
+    { n: 'VoLoAgent', c: '零样本 VLA 工具', g: 'az', b: [0, 0, 0, 0], bt: 500.0, p: [0, 0, 0, 0, 0], pt: 500.0 },
+    { n: 'MotorMind', c: 'Qwen3.8-Flash-Next', g: 'mm', b: [45.0, 75.0, 80.0, 66.7], bt: 223.4, p: [58.3, 46.7, 51.7, 58.3, 53.8], pt: 248.5 }
+  ];
+  const GCOL = { vf: 'var(--base)', vz: 'var(--base-2)', af: 'var(--ex)', az: 'var(--im)', mm: 'var(--hd)' };
+  function scatter(which){
+    const svg = $('#ch-sc'); svg.innerHTML = '';
+    const W = 760, H = 380, L = 50, R = 20, T = 16, B = 40;
+    const lx = t => L + (W - L - R) * (Math.log10(t) - Math.log10(4)) / (Math.log10(3000) - Math.log10(4));
+    const y = v => T + (H - T - B) * (1 - v / 100);
+    [5, 10, 30, 100, 300, 1000, 3000].forEach(t => { svg.appendChild(el('line', { x1: lx(t), x2: lx(t), y1: T, y2: H - B, class: 'grid' })); svg.appendChild(el('text', { x: lx(t), y: H - B + 16, 'text-anchor': 'middle', class: 'tick' }, t + ' s')); });
+    for (let v = 0; v <= 100; v += 20) { svg.appendChild(el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid' })); svg.appendChild(el('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, v)); }
+    svg.appendChild(el('text', { x: (L + W - R) / 2, y: H - 6, 'text-anchor': 'middle', class: 'tick' }, '平均每回合墙钟时间（对数刻度）'));
+    svg.appendChild(el('text', { x: 12, y: (T + H - B) / 2, class: 'tick', transform: 'rotate(-90 12 ' + ((T + H - B) / 2) + ')', 'text-anchor': 'middle' }, '成功率 %'));
+    const mm = MR[MR.length - 1]; const ts = which === 'base' ? 60 * mm.b[3] / mm.bt : 60 * mm.p[4] / mm.pt;
+    let d = ''; for (let t = 4; t <= 3000; t *= 1.08) { const v = ts * t / 60; if (v > 100) break; d += (d ? 'L' : 'M') + lx(t).toFixed(1) + ' ' + y(v).toFixed(1); }
+    svg.appendChild(el('path', { d, fill: 'none', stroke: 'var(--muted)', 'stroke-dasharray': '5 4' }));
+    svg.appendChild(el('text', { x: lx(300) + 6, y: y(ts * 300 / 60) - 6, class: 'tick' }, 'TimeScore = ' + ts.toFixed(2)));
+    const labs = [];
+    MR.forEach(r => {
+      const sr = which === 'base' ? (r.b && r.b[3]) : r.p[4], t = which === 'base' ? r.bt : r.pt;
+      if (sr == null || t == null) return;
+      const cx = lx(t), cy = y(sr);
+      svg.appendChild(el('circle', { cx, cy, r: r.g === 'mm' ? 8 : 6, fill: GCOL[r.g], stroke: 'var(--surface)', 'stroke-width': 1.5, 'data-tip': r.n + '（' + r.c + '）：' + sr + '%，' + t + ' s，TimeScore ' + (60 * sr / t).toFixed(2) }));
+      const near = labs.find(l => l.g === r.g && Math.abs(l.x - cx) < 40 && Math.abs(l.y - cy) < 14);
+      if (near) { near.n += 1; return; }
+      labs.push({ g: r.g, x: cx, y: cy, n: 1, txt: r.n + (r.g !== 'mm' ? ' · ' + r.c : '') });
+    });
+    const placed = [];
+    labs.forEach(l => {
+      const right = l.x > W - 190; let ty = l.y - 10;
+      while (placed.some(p => Math.abs(p.x - l.x) < 120 && Math.abs(p.y - ty) < 12)) ty -= 12; placed.push({ x: l.x, y: ty });
+      svg.appendChild(el('text', { x: right ? l.x - 9 : l.x + 9, y: ty + 2, 'text-anchor': right ? 'end' : 'start', class: 'val' + (l.g === 'mm' ? ' hi' : ''), 'font-size': 10 }, l.txt + (l.n > 1 ? ' 等 ' + l.n + ' 个点' : '')));
+    });
+  }
+  seg($('#sc-pick'), k => scatter(k)); scatter('base');
+  rawTable($('#raw-main'), ['方法 · 配置', 'Goal', 'Spatial', 'Object', '基础 Avg.', '基础 T (s)', 'Semantic', 'Object', 'Position', 'Task', '扰动 Avg.', '扰动 T (s)'],
+    [{ grp: '微调策略 / 用微调策略的智能体' }].concat(MR.filter(r => r.g === 'vf' || r.g === 'af').map(r => ({ cells: [r.n + ' · ' + r.c].concat(r.b || ['–', '–', '–', '–'], [r.bt == null ? '–' : r.bt], r.p, [r.pt]) })),
+      [{ grp: '零样本方法' }], MR.filter(r => r.g === 'vz' || r.g === 'az' || r.g === 'mm').map(r => ({ cells: [r.n + ' · ' + r.c].concat(r.b, [r.bt], r.p, [r.pt]), best: r.g === 'mm' }))));
+
+  /* ---------- dynamic ---------- */
+  vgroups($('#ch-dyn'), [
+    { name: 'Dynamic Reasoning\n(10)', vals: [0, 0, 20, 30, 70] }, { name: 'Scene Shift\n(10)', vals: [70, 10, 50, 20, 90] },
+    { name: 'Dynamic Manipulation\n(5)', vals: [0, 0, 40, 20, 80] }, { name: 'Prompt Shift\n(5)', vals: [20, 0, 0, 60, 60] }
+  ], [{ name: 'π0.5', cls: 'c-b0' }, { name: 'GR00T N1.5', cls: 'c-b1' }, { name: 'MolmoAct2', cls: 'c-bl' }, { name: 'CaP-X', cls: 'c-im' }, { name: 'MotorMind', cls: 'c-hd' }], { unit: '%', bw: 26 });
+
+  /* ---------- real robot ---------- */
+  vgroups($('#ch-real'), [
+    { name: '蓝色方块\n→ 碗', vals: [100, 100] }, { name: '蓝色方块\n→ 盒', vals: [100, 100] }, { name: '玉米\n→ 碗', vals: [100, 100] }, { name: '玉米\n→ 盒', vals: [100, 80] },
+    { name: '电池\n→ 碗', vals: [90, 80] }, { name: '电池\n→ 盒', vals: [100, 90] }, { name: '平均', vals: [98, 92], bold: true, sep: true },
+    { name: '语义 T1', vals: [80, null], sep: true }, { name: '语义 T2', vals: [100, null] }, { name: '语义 T3', vals: [100, null] }, { name: '语义 T4', vals: [60, null] }
+  ], [{ name: '直接放置 / 语义任务', cls: 'c-hd' }, { name: '人为干扰', cls: 'c-ex' }], { unit: '%', bw: 22, B: 44 });
+
+  /* ---------- backbone ---------- */
+  (function(){
+    const svg = $('#ch-bb'); svg.innerHTML = '';
+    const S = ['Spatial', 'Object', 'Goal'], Q = { sr: [70, 80, 50], t: [199.0, 196.1, 234.9] }, G = { sr: [80, 100, 70], t: [370.4, 287.9, 280.9] };
+    const panels = [{ x: 50, w: 300, max: 100, step: 25, k: 'sr', t: '成功率 %' }, { x: 430, w: 300, max: 400, step: 100, k: 't', t: '每回合时间 s' }];
+    panels.forEach(p => {
+      const y = v => 20 + 160 * (1 - v / p.max);
+      svg.appendChild(el('text', { x: p.x, y: 12, class: 'tick' }, p.t));
+      for (let g = 0; g <= p.max; g += p.step) { svg.appendChild(el('line', { x1: p.x, x2: p.x + p.w, y1: y(g), y2: y(g), class: 'grid' })); svg.appendChild(el('text', { x: p.x - 6, y: y(g) + 4, 'text-anchor': 'end', class: 'tick' }, g)); }
+      S.forEach((s, i) => {
+        const cx = p.x + p.w * (i + .5) / 3;
+        [[Q, 'c-hd', 'Qwen3.8-Flash-Next'], [G, 'c-im', 'GPT-6 Sol']].forEach((m, j) => {
+          const v = m[0][p.k][i], x = cx - 30 + j * 30;
+          svg.appendChild(el('rect', { x, y: y(v), width: 28, height: 180 - y(v), rx: 2, class: m[1], 'data-tip': s + ' · ' + m[2] + '：' + v + (p.k === 'sr' ? '%' : ' s') }));
+          svg.appendChild(el('text', { x: x + 14, y: y(v) - 4, 'text-anchor': 'middle', class: 'val', 'font-size': 10 }, v));
+        });
+        svg.appendChild(el('text', { x: cx, y: 198, 'text-anchor': 'middle', class: 'glabel' }, s));
+      });
+      svg.appendChild(el('line', { x1: p.x, x2: p.x + p.w, y1: 180, y2: 180, class: 'base' }));
+    });
+    svg.appendChild(el('text', { x: 50, y: 222, class: 'tick' }, '平均：Qwen 66.7% / GPT-6 Sol 83.3%'));
+  })();
+
+  /* ---------- component ablation ---------- */
+  (function(){
+    const svg = $('#ch-abl'); svg.innerHTML = '';
+    const rows = [['完整系统', 66.7, '约 210', '19.05'], ['去掉重规划', 36.7, '103.3', '21.30'], ['去掉 Verifier', 60.0, '231.4', '15.56'], ['去掉 Planner', 0.0, '96.2', '0.00']];
+    const L = 130, W = 720, x = v => L + (W - L - 60) * v / 100;
+    for (let g = 0; g <= 100; g += 20) { svg.appendChild(el('line', { x1: x(g), x2: x(g), y1: 6, y2: 140, class: 'grid' })); svg.appendChild(el('text', { x: x(g), y: 156, 'text-anchor': 'middle', class: 'tick' }, g)); }
+    rows.forEach((r, i) => { const y = 10 + i * 32; svg.appendChild(el('text', { x: L - 10, y: y + 17, 'text-anchor': 'end', class: 'glabel', 'font-weight': i ? 400 : 700 }, r[0])); svg.appendChild(el('rect', { x: L, y: y + 4, width: Math.max(2, x(r[1]) - L), height: 20, rx: 3, class: i ? 'c-b0' : 'c-hd', 'data-tip': r[0] + '：' + r[1] + '%，' + r[2] + ' s，TimeScore ' + r[3] })); svg.appendChild(el('text', { x: Math.max(x(r[1]), L + 2) + 6, y: y + 18, class: 'val' }, r[1].toFixed(1) + (i ? '（' + (r[1] - 66.7).toFixed(1) + '）' : ''))); });
+  })();
+
+  /* ---------- budget ---------- */
+  const BUD = [['300 s', [40, 70, 90], 66.7, 159.8, 25.03], ['450 s（默认）', [50, 70, 80], 66.7, 210.0, 19.05], ['900 s', [40, 60, 50], 50.0, 320.0, 9.37], ['3,600 s', [50, 60, 70], 60.0, 296.4, 12.14]];
+  vgroups($('#ch-bud'), BUD.map(b => ({ name: b[0] + '\n均 ' + b[2] + '% · ' + b[3] + ' s', vals: b[1].concat([b[2]]) })), [{ name: 'Goal', cls: 'c-b1' }, { name: 'Spatial', cls: 'c-b0' }, { name: 'Object', cls: 'c-bl' }, { name: '平均', cls: 'c-hd' }], { unit: '%', B: 44, bw: 26 });
+  rawTable($('#raw-bud'), ['预算', 'Goal', 'Spatial', 'Object', 'Avg.', 'Time (s)', 'TimeScore'], BUD.map(b => ({ cells: [b[0]].concat(b[1], [b[2], b[3], b[4]]), best: b[0].indexOf('默认') > 0 })));
+
+  /* ---------- failure audit ---------- */
+  (function(){
+    const svg = $('#ch-fail'); svg.innerHTML = '';
+    const F = [['Base', 12, null, 14], ['Semantic', 39, 7, 49], ['Object', 31, 20, 56], ['Position', 27, 16, 45], ['Task', 17, 27, 45]];
+    const L = 90, W = 720, x = v => L + (W - L - 50) * v / 60;
+    for (let g = 0; g <= 60; g += 10) { svg.appendChild(el('line', { x1: x(g), x2: x(g), y1: 6, y2: 178, class: 'grid' })); svg.appendChild(el('text', { x: x(g), y: 194, 'text-anchor': 'middle', class: 'tick' }, g)); }
+    F.forEach((f, i) => {
+      const y = 10 + i * 34, c = f[2] || 0, rest = f[3] - f[1] - c;
+      svg.appendChild(el('text', { x: L - 10, y: y + 17, 'text-anchor': 'end', class: 'glabel' }, f[0]));
+      let acc = 0;
+      [[f[1], 'c-bl', '定位'], [c, 'c-ex', '完成判断'], [rest, 'c-b1', '其余']].forEach(s => { if (!s[0]) return; svg.appendChild(el('rect', { x: x(acc), y: y + 4, width: x(acc + s[0]) - x(acc) - 1, height: 22, rx: 2, class: s[1], 'data-tip': f[0] + ' · ' + s[2] + '：' + s[0] + (s[2] === '其余' ? '（由总数减出）' : '') })); if (s[0] >= 5) svg.appendChild(el('text', { x: (x(acc) + x(acc + s[0])) / 2, y: y + 19, 'text-anchor': 'middle', class: 'val', style: 'fill:var(--bg)' }, s[0])); acc += s[0]; });
+      svg.appendChild(el('text', { x: x(f[3]) + 6, y: y + 19, class: 'val hi' }, f[3]));
+    });
+  })();
+})();
+</script>
+</body>
+</html>

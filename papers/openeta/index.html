@@ -1,0 +1,1750 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=10dc99ea">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>OpenETA · Vis4Und</title>
+<meta name="description" content="OpenETA (arXiv:2608.03924 & ETA0-27B) 中文深度解读：以宿主受控接口构建单步改变世界的具身任务智能体（ETA）范式，并借腕部实测 TCP 坐标投影、按需像素深度查询与两阶段 SFT 将 27B 视觉语言模型转化为零动作头的毫米级具身智能体。">
+<style>
+.eta-dual{
+  display:grid;
+  grid-template-columns:1.08fr .92fr;
+  gap:0;
+  border-top:1px solid var(--line);
+}
+.eta-dual>.eta-pane+.eta-pane{
+  border-left:1px solid var(--line);
+}
+@media (max-width:720px){
+  .eta-dual{grid-template-columns:1fr}
+  .eta-dual>.eta-pane+.eta-pane{border-left:0;border-top:1px solid var(--line)}
+  .viz-read>span{white-space:normal}
+}
+.eta-pane{
+  padding:14px 16px;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.eta-pane-h{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px 10px;
+  font:500 12.5px/1.4 var(--f-sans);
+  color:var(--ink);
+}
+.eta-pane-h span{
+  font:400 11.5px/1.35 var(--f-mono);
+  color:var(--muted);
+}
+.eta-cot{
+  padding:9px 11px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--bg);
+  font:400 13.5px/1.6 var(--f-serif);
+  color:var(--ink-2);
+}
+.eta-cot b{
+  font:600 12px/1.3 var(--f-sans);
+  color:var(--ink);
+  display:block;
+  margin-bottom:3px;
+}
+.eta-code{
+  margin:0;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--bg);
+  font:400 11.6px/1.55 var(--f-mono);
+  color:var(--ink-2);
+  white-space:pre-wrap;
+  word-break:break-word;
+  max-height:178px;
+  overflow-y:auto;
+}
+.eta-receipt{
+  padding:9px 11px;
+  border:1px solid var(--callout-line);
+  border-radius:5px;
+  background:var(--callout);
+  font:400 11.8px/1.55 var(--f-mono);
+  color:var(--ink-2);
+}
+.eta-receipt[data-status="bad"]{
+  background:var(--bad-soft);
+  border-color:color-mix(in srgb,var(--bad) 32%,var(--line));
+}
+.eta-receipt[data-status="warn"]{
+  background:var(--warn-soft);
+  border-color:color-mix(in srgb,var(--warn) 32%,var(--line));
+}
+.eta-steps{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+}
+.eta-step-btn{
+  font:500 11.8px/1.25 var(--f-mono);
+  padding:5px 8px;
+  border-radius:4px;
+  border:1px solid var(--line-2);
+  background:var(--bg);
+  color:var(--ink-2);
+  cursor:pointer;
+  transition:border-color .12s,background .12s,color .12s;
+}
+.eta-step-btn:hover{border-color:var(--ink-2);color:var(--ink)}
+.eta-step-btn[aria-current="step"]{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:var(--on-accent);
+}
+.eta-pair-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0;
+}
+@media (max-width:640px){.eta-pair-grid{grid-template-columns:1fr}}
+.eta-box{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 15px/1.68 var(--f-serif);
+  color:var(--ink-2);
+}
+.eta-box b.eta-box-t{
+  display:block;
+  font:600 13.5px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:5px;
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-08</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2608.03924" target="_blank" rel="noopener">arXiv:2608.03924</a>
+      <span>·</span>
+      <span>Shanghai Innovation Institute · Fudan University · OpenMOSS</span>
+    </p>
+    <h1>OpenETA</h1>
+    <p class="blog-subtitle">以宿主受控接口隔离规划推理与物理执行权限，强制每执行一次改变世界的动作后必须获取新鲜观测；并在后续开源模型 ETA0-27B 中仅凭腕部实测 TCP 坐标投影、按需像素深度查询与两阶段 SFT，将通用 27B 视觉语言模型转化为不带外部动作头的毫米级具身智能体。</p>
+    <p class="blog-byline">ETA: A New Agentic Paradigm for Embodied Tasks · Yitong Chen*, Zezheng Huai*, Sixian Li*, Yubang Wang*, Haozhe Zhang*, Yifei Zhang* 等 · <a href="https://openmoss.ai/OpenETA/" target="_blank" rel="noopener">Project</a> · <a href="https://github.com/OpenMOSS/OpenETA" target="_blank" rel="noopener">Code</a> · <a href="https://huggingface.co/collections/OpenMOSS-Team/openeta" target="_blank" rel="noopener">ETA0-27B Weights</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/openeta-paradigm.jpg" alt="VLA、WAM 与 ETA 三种具身范式的角色对比">
+      <figcaption>图 1（原文 Figure 2）：从端到端动作预测到任务级闭环的三类范式分工。VLA 直接将观测与语言映射为动作序列；WAM 在执行前于模型内部预测未来状态与动作；ETA 则令规划器每次仅发出一条受宿主接口校验的结构化工具指令，以执行后的真实环境回执与新鲜观测驱动下一轮任务决策。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>两阶段公开演进与统一运行时不变量</strong>：OpenETA 包含两部分公开成果——8 月的 <code>arXiv:2608.03924</code>（v1 框架论文）形式化定义 <code>Agent–Interface–World</code> 闭环协议，严格执行“<strong>每次只允许一个改变世界的动作，之后必须刷新观测</strong>”；12 月开源的 <code>ETA0-27B</code>（<code>OpenMOSS/OpenETA@0c85066</code> 及项目页，无独立论文）将同一闭环内化进 <code>Qwen3.8-27B</code>，把 44 个外部重型工具收缩为 5 类原生毫米级原语。</li>
+          <li><strong>极简几何接口显著优于重型级联工具链</strong>：在 v1 论文中，挂载 SAM 3、AnyGrasp、cuRobo 等 44 个工具的 <code>gpt-5.6-Luna</code> 在 LIBERO 400 局固定矩阵上仅获 <strong>14.0%（56/400）</strong>，<strong>62.5%</strong> 的失败源于超时；而仅暴露 <code>observe</code>、<code>mark_point</code>、<code>move_to</code> 三个工具的 <strong>OpenETA for Codex</strong> 在无任何 VLA 或专用策略的条件下，令 <code>gpt-5.6-Sol</code> 在 130 项 LIBERO 任务上达到 <strong>70.8% Pass@1（92/130）</strong> 与 <strong>90.0% Pass@5（117/130）</strong>。</li>
+          <li><strong>零动作头毫米级闭环与两阶段 SFT</strong>：<code>ETA0-27B</code> 不外挂扩散或流匹配动作头，每轮读取外部 RGB 与叠加实测工具中心点（TCP）基座坐标轴的腕部 RGB（$512\times 512$）及相机标定，按需发起零仿真步消耗的 <code>mark_point</code> / <code>bbox</code> 深度查询，直接输出以当前实测位姿为起点的毫米位移与轴角度旋转（<code>move_to</code> / <code>motion_traj</code>）；全参数两阶段 SFT 融合 13 个公开数据集与强模型闭环轨迹（尚未引入 RL），且未混入编程数据，在 <strong>SWE-bench Pro V2（90.81% vs. 基座 91.43%）</strong> 上保持通用编程能力零退化。</li>
+          <li><strong>域内跃升与域外泛化的鲜明反差</strong>：在同一 Harness 下，<code>ETA0-27B</code> 将训练数据包含的 <strong>LIBERO（400 局）</strong> 从基座 <strong>18.25%</strong> 推升至 <strong>83.25%（+65.00 pp）</strong>，<strong>LIBERO-Pro（1,000 局）</strong> 从 <strong>19.70%</strong> 升至 <strong>78.20%（+58.50 pp）</strong>；但在训练未见过的 <strong>RoboCasa（240 局）</strong> 上仅从 <strong>35.83%</strong> 升至 <strong>40.42%（+4.59 pp，仅多成功 11 局）</strong>，同时完整报告了五组文本自我进化 <strong>0 项晋升</strong>、上层大模型每 3 步干预反使成功率从 <strong>36/50</strong> 跌至 <strong>13–20/50</strong> 等负面结果。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>在软件工程与数字自动化中，基于大语言模型的编程智能体（Coding Agents，如 ReAct、Codex 类系统）已经建立起成熟的长时程问题求解范式：分解高层目标、每次调用一个原子工具（文件读写、Shell 执行、检索）、读取确定性的执行输出，并在出错时依靠真实反馈自我修正。然而，将这套数字智能体闭环直接迁入物理机器人操控时，现有具身系统却面临深刻的结构性断层。</p>
+
+      <p>当前主流机器人学习主要沿两条路径演进，但均未能兼顾<strong>跨任务泛化（generality）</strong>、<strong>长程可控可审计（controllability）</strong>与<strong>经验安全复用（self-improvement）</strong>：</p>
+      <ul>
+        <li><strong>端到端动作预测范式（VLA 与 WAM）</strong>：视觉-语言-动作模型（如 RT-2、OpenVLA、Octo、$\pi_0$、$\pi_{0.5}$、GR00T N1）在通用多模态骨干外挂载专用动作离散词表或扩散/流匹配动作头，将图像与指令直接映射为高频底层控制块；世界动作模型（WAM，如 DreamZero、DreamDojo）进一步在潜空间或视频空间内预测未来帧与动作。这类方法把三维手眼几何、相机内外参标定与特定本体运动学全部耦合进示范数据拟合中，泛化边界受限于机器人遥操作数据覆盖度，且多步开环动作块在长时程任务中极难中途审查与纠偏。</li>
+        <li><strong>程序生成与重型模块化工具管线（Code-as-Policies 与级联感知工具链）</strong>：VoxPoser、ReKep、CaP-X、ASPIRE 等方法利用 VLM 生成控制代码或串联分割（SAM 3）、6-DoF 抓取生成（AnyGrasp / Contact-GraspNet）、放置估计（AnyPlace）与碰撞规划（cuRobo）等外部专家模型。然而，一方面<strong>物理工具返回与数字工具截然不同</strong>——文件写入返回成功即代表磁盘状态已更新，而机械臂“闭合夹爪指令执行成功”绝不意味着物体已被稳固夹持；另一方面，过多黑盒工具级联会拉长推理链路并放大跨模块几何误差，使系统在复杂多物体场景中频繁因单点感知偏差或预算耗尽而停摆。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/digital-to-embodied-agent-quiet-academic-blue-20260801.jpg" alt="从数字智能体到具身智能体：受宿主管控的可信物理世界接口">
+        <figcaption>图 2（原文 Figure 3）：从数字智能体到具身智能体的概念桥梁。数字环境中工具返回直接可读且无物理风险；物理世界中，模型意图与底层硬件之间必须插入一层受宿主管控的可信物理接口（Trusted Physical-World Interface），以强制核验执行权限、环境回执与动作后的新鲜观测。</figcaption>
+      </figure>
+
+      <p>围绕如何不外挂动作头、不丧失可审计性而让推理型 VLM 直接闭环操控物理机械臂，上海创智学院与复旦大学 OpenMOSS 团队分两步推进了 <strong>OpenETA</strong> 项目（本文严格区分两阶段的证据来源）：</p>
+      <div class="eta-pair-grid">
+        <div class="eta-box">
+          <b class="eta-box-t">第一阶段：ETA 范式与框架论文（arXiv:2608.03924，2026-08）</b>
+          提出<strong>具身任务智能体（Embodied Task Agent, ETA）</strong>协议，将规划智能与执行权限彻底解耦；开源 44 工具完整版 OpenETA 与仅含 3 个几何原语的 <strong>OpenETA for Codex</strong> 插件，建立预注册审计清单、四重自我进化晋升闸门与 UR5e 真机接口契约。
+        </div>
+        <div class="eta-box">
+          <b class="eta-box-t">第二阶段：原生毫米级开源模型 ETA0-27B（仓库 main@0c85066，2026-12）</b>
+          舍弃外部专家工具级联，不加任何动作头，仅靠腕部实测 TCP 坐标轴投影与按需像素深度查询（<code>mark_point</code> / <code>bbox</code>），通过两阶段全参数 SFT 将开源 <code>Qwen3.8-27B</code> 训练成直接输出毫米/度级控制原语的闭环具身智能体（目前开源代码、权重与评测页，尚无独立论文）。
+        </div>
+      </div>
+
+      <h2 id="method">方法拆解</h2>
+
+      <h3>1. ETA 协议：三层信任边界与单步改变世界不变量</h3>
+      <p>在 <code>arXiv:2608.03924</code>（Section 3–4 与 Appendix F）中，ETA 将整个具身运行时划分为三个职责与信任边界严格隔离的角色：<strong>规划智能体（Agent）</strong>、<strong>宿主接口（Host-Owned Interface）</strong>与<strong>物理/仿真世界（World）</strong>。</p>
+      <p>在第 $t$ 个决策轮次，规划器 $\pi_{\mathrm{agent}}$ 根据自然语言任务目标 $g$、当前新鲜观测 $o_t$ 以及工作记忆 $m_t$（含历史轨迹、环境回执与未清偿义务），输出一条结构化指令 $c_t$（顶层类型仅限 <code>tool_call</code> 或无物理副作用的文本 <code>response</code>，遵循 <code>openeta.agent_command.v1</code> 契约）：</p>
+
+      <div class="eq">
+        $$c_t = \pi_{\mathrm{agent}}(g,\, o_t,\, m_t).\tag{1}$$
+      </div>
+
+      <p>智能体不具备直接操作仿真器句柄或硬件驱动的权限。位于模型控制域之外的宿主运行时（Interface）在派发任何原子动作 $a_t$ 前，依次校验参数结构、工具契约、数据溯源（provenance）、权限边界与前置证据义务：</p>
+
+      <div class="eq">
+        $$a_t = \begin{cases} \operatorname{dispatch}(c_t), & \operatorname{gate}(c_t,\, o_t,\, m_t) = \mathrm{pass},\\[4pt] \varnothing, & \text{otherwise}. \end{cases}\tag{2}$$
+      </div>
+
+      <p>世界层（通过 <code>Simulator MCP</code> 或 <code>Real-robot MCP</code> 服务隔离特权真值状态，防止强编程模型通过读取仿真器内部对象“作弊”）执行 $a_t$ 后，返回标准化工具结果 $y_t$（<code>openeta.tool_result.v1</code>）、经宿主签发认证的环境回执 $e_t$（<code>openeta.environment_receipt.v1</code>，绑定会话 ID 与执行 ID，普通工具或模型文本无法伪造官方奖励）以及更新后的新鲜观测 $o_{t+1}$。所有 ETA 执行均受以下核心<strong>运行时不变量（Runtime Invariant）</strong>约束：</p>
+
+      <div class="def">
+        <b>单步物理变更不变量</b>：每次仅允许执行<strong>一个</strong>会改变世界状态的动作（<code>world_mutating</code>）；在该动作完成（或传输超时状态未知）之后、下一次状态依赖动作派发之前，系统<strong>必须</strong>获取一次新鲜观测以清偿状态刷新义务（连续 3 次刷新失败则安全停机，严禁凭陈旧图像盲猜）。
+      </div>
+
+      <p>在 v1 完整版快照（<code>main@135a7edc7e60</code>，Table 1 与 Appendix F.5）中，宿主共注册 <strong>44 个原子工具</strong>，按副作用严格声明为四类：<strong>16 个只读工具（<code>read_only</code>）</strong>（如 <code>observe</code>、<code>molmopoint</code>、<code>sam3</code>、<code>enhance_depth</code>）、<strong>12 个规划工具（<code>planning</code>）</strong>（如 <code>anygrasp</code>、<code>contact_graspnet</code>、<code>graspgenx</code>、<code>anyplace</code>、<code>ik_preview_check</code>）、<strong>9 个记账工具（<code>bookkeeping</code>）</strong>（如 <code>save_memory</code>、<code>compact_memory</code>、<code>register_skill</code>）与 <strong>7 个改变世界的原子动作（<code>world_mutating</code> / AtomAction）</strong>（如 <code>move_to</code>、<code>follow_eef_trajectory</code>、<code>gripper_control</code>）。只读与规划工具可在有界条件下批处理，而 <code>world_mutating</code> 必须单步串行并触发观测义务。同时，工作记忆显式维护四项运行时义务（Appendix Table 19）：<strong>新鲜观测（Fresh observation）</strong>、<strong>多候选显式目标确认（Target selection）</strong>、<strong>抓取候选切换溯源（Grasp candidate）</strong>与<strong>释放前置条件核验（Release prerequisite）</strong>——一次完整的抓取放置由此构成一条不可篡改的证据链（图 3）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/evidence-chain-quiet-academic-blue-20260801.jpg" alt="OpenETA 可审计抓取放置证据链：推理决策、环境回执与动作后新鲜观测分离存储">
+        <figcaption>图 3（原文 Figure 8 / Appendix A）：一条可审计的抓取-放置证据链。从资产参考检索、场景定位、显式候选确认、抓取位姿提议，到每次动作回执、动作后新鲜图像（<code>FRESH OBS</code>）、附着/目标关系校验直至宿主认证的官方奖励（<code>REWARD = 1</code>），模型推理与环境事实被严格分离记录。</figcaption>
+      </figure>
+
+      <p>极具启发性的是，v1 论文同时构建了极简插件 <strong>OpenETA for Codex</strong>（Section 5.1.2），砍掉全部外部检测、分割与 6-DoF 抓取网络，仅向多模态规划器暴露 <strong>3 个具身几何工具</strong>：</p>
+      <ul>
+        <li><code>observe</code>：按需请求 $512\times 512$ 实时第三人称视角、腕部视角，或沿世界坐标系 $X, Y, Z$ 三轴合成的正交三视图；</li>
+        <li><code>mark_point</code>：将模型在 2D 画面上选定的像素映射为 3D 世界坐标——支持<strong>多视图模式</strong>（在一张正交图上选点后，工具在其余两张视图上画出投影射线供模型二次选点交会）与<strong>单视图模式</strong>（沿相机射线求取首个可见物体表面交点）；</li>
+        <li><code>move_to</code>：支持绝对位姿或相对位姿增量，以更直观的<strong>接近方向向量（approach direction）</strong>与<strong>夹爪连线向量（jaw direction）</strong>替代欧拉角定义姿态；每次执行后返回实测夹爪开度供模型判断是否夹持成功，并在执行闭合动作前渲染目标夹爪姿态预览供模型复核。</li>
+      </ul>
+
+      <h3>2. ETA0-27B：零动作头毫米级原语、腕部 TCP 投影与按需深度查询</h3>
+      <p>既然强多模态规划器仅凭 3 个基础几何原语就能超越 44 个重型工具级联，能否将这套空间推理与单步纠偏能力直接训练进一个<strong>开源 27B 视觉语言模型</strong>，彻底摆脱对闭源 API 和外部动作头的依赖？这正是第二阶段 <code>ETA0-27B</code>（基于 <code>Qwen3.8-27B</code>，仓库 <code>eta0/harness.py</code>）的核心设计。</p>
+
+      <p><strong>双视角输入与腕部实测 TCP 坐标轴叠加</strong>：在每一轮交互中，Harness 按固定顺序向模型组装一条多模态消息：</p>
+      <ol>
+        <li><strong>外部全局 RGB 图像（<code>External RGB</code>，$512\times 512$）</strong>：保持原始画面不叠加任何几何标记，用于观察全局场景布局、遮挡与容器位置；</li>
+        <li><strong>叠加实测 TCP 坐标轴的腕部 RGB 图像（<code>Wrist RGB with measured TCP overlay</code>，$512\times 512$）</strong>：利用正运动学读取的当前实测工具中心点（TCP）位姿 $\mathbf{p}^{\mathrm{base}}_{\mathrm{tcp}}$ 与标定好的腕部相机内外参 $\mathbf{K}_{\mathrm{wrist}},\, {}^{C}\mathbf{T}_{B}$，将<strong>机器人基座坐标系 <code>robot0_base</code> 的三根正交轴平移至夹爪中心</strong>后透视投影到腕部图像上——<strong>红 $X$、绿 $Y$、蓝 $Z$ 每条轴物理长度固定为 $5\text{ cm}$（$50\text{ mm}$），每 $1\text{ cm}$（$10\text{ mm}$）绘制一格刻度</strong>，并用一条<strong>白线</strong>连接两根平行手指以标示夹爪合拢方向；</li>
+        <li><strong>结构化实测状态 JSON（<code>measured_state</code>）</strong>：包含任务文本、防陈旧令牌 <code>observation_id</code>、参考系 <code>"robot0_base"</code>、当前末端实测位置 <code>eef_pose_base</code>（单位 $\text{mm}$）与轴角旋转向量 <code>rotation_vector_deg</code>（单位 $^{\circ}$）、夹爪实测开度 <code>gripper_open_width_mm</code>、上一步动作实测执行反馈 <code>previous_execution</code>，以及外部与腕部双相机的内参矩阵 <code>K_image_px</code> 和外参变换 <code>T_robot_base_from_camera_optical_mm</code>。</li>
+      </ol>
+
+      <p><strong>为什么腕部 TCP 标尺之外还必须引入“按需深度查询”？</strong> 腕部图像上的 $1\text{ cm}$ 刻度是通过针孔相机模型 $\mathbf{u} = \pi(\mathbf{K}\mathbf{X}_C)$ 在<strong>当前 TCP 所在光学深度 $Z_{\mathrm{tcp}}$</strong> 上绘制的，其像素跨度为 $\Delta u_{\mathrm{tcp}} = f_x \cdot \frac{10\text{ mm}}{Z_{\mathrm{tcp}}}$。当机械臂悬停在桌面上方时，桌面目标物体的真实光学深度 $Z_{\mathrm{obj}} > Z_{\mathrm{tcp}}$；由于透视缩尺（perspective foreshortening），目标平面上同样的像素跨度实际对应更大的横向物理位移 $\Delta X_{\mathrm{true}} = \Delta X_{\mathrm{ruler}} \cdot \frac{Z_{\mathrm{obj}}}{Z_{\mathrm{tcp}}}$。若仅靠单目画面比对 TCP 刻度，模型不仅纵向距离全凭猜测，横向位移也会产生比例为 $1 - Z_{\mathrm{tcp}}/Z_{\mathrm{obj}}$ 的系统性欠估计。</p>
+
+      <p>为此，<code>ETA0-27B</code> 不在每轮灌入庞大的稠密点云，而是提供两个<strong>消耗 0 个仿真步（<code>executed_ticks: 0</code>）的按需深度查询原语</strong>（每次观测两者合计最多调用 4 次，<code>eta0/visual_query.py</code>）：</p>
+      <ul>
+        <li><code>mark_point(camera, pixel)</code>：模型指定相机与单个像素 $(u, v)$，Harness 读取深度图该像素的精确光学深度 $d_{\mathrm{opt}}$（<code>optical_depth_mm</code>），沿射线反投影并刚体变换至基座系：
+          $$\mathbf{p}^{\mathrm{base}}_{\mathrm{surf}} = {}^{B}\mathbf{T}_{C}\!\left(d_{\mathrm{opt}}\,\mathbf{K}^{-1}[u,\, v,\, 1]^{\top}\right),\qquad \Delta\mathbf{p}_{\mathrm{tcp}\to\mathrm{surf}} = \mathbf{p}^{\mathrm{base}}_{\mathrm{surf}} - \mathbf{p}^{\mathrm{base}}_{\mathrm{tcp}},$$
+          直接返回基座三维坐标 <code>surface_point_reference_mm</code> 与从当前夹爪中心指向该表面点的精确毫米位移 <code>tcp_to_surface_mm</code>。若该像素深度缺失则如实返回 <code>geometry_valid: false</code>，<strong>绝不静默拿邻近像素顶替</strong>（仅额外附带 $7\times 7$ 邻域分位数 <code>local_depth_p10_p50_p90_mm</code> 供模型参考）。</li>
+        <li><code>bbox(camera, bbox_xyxy_px)</code>：模型框选一块矩形像素区域 $[x_0, y_0, x_1, y_1]$，Harness 不做实例分割（<code>segmented: false</code>，桌面与夹爪若在框内也会一并计入），独立返回框内所有有效深度点在基座系 $X, Y, Z$ 三轴上的毫米分位数分布（<code>min, p01, p05, p10, p50, p90, p95, p99, max</code>）。</li>
+      </ul>
+
+      <!-- Interactive 1: Closed-Loop Episode Simulator -->
+      <figure class="blog-figure viz" id="viz-loop">
+        <div class="viz-h">
+          <b>交互实验台 1 · OpenETA 思考—查深度—毫米原语闭环模拟器</b>
+          <span id="eta-loop-badge">Turn 1 / 6 · 按需深度查询开启</span>
+        </div>
+
+        <div class="viz-ctrl">
+          <div class="seg" id="eta-depth-seg" role="group" aria-label="感知模式切换">
+            <button type="button" data-v="depth" aria-pressed="true">按需深度查询 (mark_point / bbox)</button>
+            <button type="button" data-v="rgb" aria-pressed="false">纯 RGB 目测 (禁用深度查询)</button>
+          </div>
+          <div class="seg" id="eta-fmt-seg" role="group" aria-label="动作协议格式">
+            <button type="button" data-v="json" aria-pressed="true">step6000 JSON</button>
+            <button type="button" data-v="xml" aria-pressed="false">1204 XML</button>
+          </div>
+          <button type="button" class="btn ghost" id="eta-stale-btn">注入过期 observation_id 测试闸门</button>
+        </div>
+
+        <div class="viz-ctrl" style="justify-content:space-between">
+          <div class="eta-steps" id="eta-step-tabs" role="tablist" aria-label="回合轮次"></div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn ghost" id="eta-prev-btn">上一轮</button>
+            <button type="button" class="btn" id="eta-next-btn">下一轮</button>
+          </div>
+        </div>
+
+        <div class="eta-dual">
+          <div class="eta-pane">
+            <div class="eta-pane-h">
+              <b>腕部相机 TCP 叠加视图 &amp; 基座系 XZ 剖面轨迹</b>
+              <span id="eta-obs-id">obs_id: view1-tick0</span>
+            </div>
+            <svg id="eta-loop-svg" viewBox="0 0 430 356" aria-label="腕部 TCP 投影与基座系毫米轨迹视图"></svg>
+          </div>
+
+          <div class="eta-pane">
+            <div class="eta-pane-h">
+              <b>模型思维链摘要 &amp; 单步输出原语</b>
+              <span id="eta-stage-tag">stage: mark_point · 0 ticks</span>
+            </div>
+            <div class="eta-cot" id="eta-cot-box"></div>
+            <pre class="eta-code" id="eta-cmd-box"></pre>
+            <div class="eta-pane-h">
+              <b>Host Interface 闸门校验 &amp; 环境回执</b>
+              <span id="eta-gate-tag">gate: PASS</span>
+            </div>
+            <div class="eta-receipt" id="eta-rcpt-box"></div>
+          </div>
+        </div>
+
+        <div class="viz-read" id="eta-loop-read"></div>
+        <figcaption>任务示意：将桌面上的薯片罐抓起并放入右侧收纳篮（<code>robot0_base</code> 毫米坐标系）。切换上方<strong>「按需深度查询」</strong>与<strong>「纯 RGB 目测」</strong>可对比每轮决策：开启深度查询时，Turn 1–2 通过零仿真步的 <code>mark_point</code> 与 <code>bbox</code> 精确解算 <code>tcp_to_surface_mm</code>，使 Turn 3 <code>move_to</code> 一步落入罐体有效夹持高度（$Z=65\text{ mm}$）；禁用深度查询时，模型照搬 TCP 平面 $1\text{ cm}$ 刻度目测桌面远端物体，纵向欠下探 $38\text{ mm}$、横向欠移 $24\text{ mm}$，导致 Turn 4 悬空空抓并在 Turn 5 复查时被迫重规划。点击<strong>「注入过期 observation_id 测试闸门」</strong>可观察宿主接口如何直接拦截陈旧观测指令且不推进物理步。</figcaption>
+      </figure>
+
+      <h3>3. 毫米级动作原语契约与长上下文裁剪</h3>
+      <p>在动作执行侧，<code>ETA0-27B</code> 每次回复<strong>严格只允许发出一项操作</strong>（一个物理动作或一次只读查询）。物理控制摒弃所有隐藏的自动抓取、自动避障、路径补点或静默重试机制，全部由以下结构化原语显式表达（<code>eta0_sim/actions.txt</code>）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>原语接口</th>
+              <th>核心参数（均定义于 <code>robot0_base</code>）</th>
+              <th>仿真推进步数</th>
+              <th>执行语义与安全边界</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>move_to</code></td>
+              <td><code>delta_position_mm: [dx,dy,dz]</code><br><code>delta_rotation_vector_deg: [rx,ry,rz]</code><br><code>gripper_command: "open"|"close"|"hold"</code><br><code>horizon_ticks: 1..60</code></td>
+              <td class="num">1–60 步<br>(20 Hz, ≤3 s)</td>
+              <td>位移始终从<strong>当前实测位姿</strong> <code>eef_pose_base</code> 起算（非上一轮目标值），从机制上杜绝残差跨步累积；姿态采用基座系轴角向量 $\mathbf{R}_{\mathrm{target}} = \mathbf{R}_{\Delta}\mathbf{R}_{\mathrm{current}}$，位置线性插值、姿态 SLERP；段内夹爪状态恒定，原地开合需单发位移为零的动作。</td>
+            </tr>
+            <tr>
+              <td><code>motion_traj</code></td>
+              <td><code>knots: [{tick, position_base_mm, rotation_vector_deg}, ...]</code><br><code>gripper_command</code>, <code>horizon_ticks: 1..60</code></td>
+              <td class="num">1–60 步<br>(20 Hz, ≤3 s)</td>
+              <td>遵循 <code>interactive-keynodes-mm-rotvec-v1</code> 协议，指定第 $0$ 步至末步若干关键节点的<strong>基座系绝对位姿</strong>；Harness 不自动补点亦不避障，与 <code>move_to</code> 共享动作预算。</td>
+            </tr>
+            <tr>
+              <td><code>mark_point</code></td>
+              <td><code>camera: "wrist"|"external"</code><br><code>pixel_xy_px: [u, v]</code></td>
+              <td class="num">0 步</td>
+              <td>返回单点光学深度、基座三维坐标与 <code>tcp_to_surface_mm</code>；单次观测内与 <code>bbox</code> 合计上限 4 次。</td>
+            </tr>
+            <tr>
+              <td><code>bbox</code></td>
+              <td><code>camera: "wrist"|"external"</code><br><code>bbox_xyxy_px: [x0, y0, x1, y1]</code></td>
+              <td class="num">0 步</td>
+              <td>返回框内所有有效深度点（不分割前景与桌面）的 $X, Y, Z$ 独立毫米分位数（<code>min..max</code>）。</td>
+            </tr>
+            <tr>
+              <td><code>check_task_completion</code></td>
+              <td><code>observation_id</code></td>
+              <td class="num">0 步</td>
+              <td>向仿真器查询子目标达成情况（JSON 版默认开启，XML <code>1204</code> 版强制关闭）。</td>
+            </tr>
+            <tr>
+              <td><code>finish</code></td>
+              <td><code>observation_id</code></td>
+              <td class="num">0 步</td>
+              <td>主动宣告回合结束；但任务成败<strong>仅由仿真器或环境可信回执判定</strong>（若中途目标已达成，仿真器会立即结束回合而无需等待 <code>finish</code>）。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>异常拦截、打断与 262K 上下文管理</strong>：当模型输出缺省/多余字段、参数越界或 <code>observation_id</code> 与最新观测不匹配时，Harness 拒绝执行并原样返回错误原因（计入调用预算，默认上限 <code>max_calls = 360</code>、<code>max_actions = 120</code>）；执行过程中若末端跟踪误差超过 <strong>$180\text{ mm}$</strong>，控制器立即中断当前轨迹并强制重新采集观测。为在长达数十轮的多模态闭环中控制显存与延迟，Harness 在 262K 上下文窗口内实施分级裁剪（<code>docs/context-compaction.md</code>）：<strong>图像仅保留最近 8 次观测</strong>（单次请求总像素上限 $25{,}165{,}824\text{ px}$，更早图像替换为显式省略标记）；历史动作、回执与思维链文本默认全留，一旦总上下文超过 <strong>200K tokens</strong>，系统将早期历史压缩为自然语言摘要并丢弃被摘要覆盖的旧思维链，同时保持底层审计日志 <code>trace.jsonl</code> 完整无损。</p>
+
+      <!-- Interactive 2: Perspective Foreshortening & Ray Back-projection Lab -->
+      <figure class="blog-figure viz" id="viz-persp">
+        <div class="viz-h">
+          <b>交互实验台 2 · 腕部 TCP 标尺透视缩尺误差与射线反投影几何剖析</b>
+          <span id="eta-persp-badge">透视比例 Z_tcp / Z_obj = 0.56</span>
+        </div>
+
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="eta-frustum-svg" viewBox="0 0 380 265" aria-label="腕部相机视锥与 TCP 平面 vs 物体平面几何侧视图"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="eta-wristproj-svg" viewBox="0 0 380 265" aria-label="腕部 512x512 成像平面：TCP 50mm 标尺投影与目标像素偏移"></svg>
+          </div>
+        </div>
+
+        <div class="viz-ctrl">
+          <label>TCP 距相机深度 $Z_{\mathrm{tcp}}$
+            <input type="range" id="eta-z-tcp" min="110" max="240" step="5" value="150">
+            <output id="eta-z-tcp-out">150 mm</output>
+          </label>
+          <label>目标表面深度 $Z_{\mathrm{obj}}$
+            <input type="range" id="eta-z-obj" min="150" max="420" step="5" value="270">
+            <output id="eta-z-obj-out">270 mm</output>
+          </label>
+          <label>目标真实横向偏移 $\Delta X_{\mathrm{true}}$
+            <input type="range" id="eta-dx-true" min="-110" max="110" step="5" value="75">
+            <output id="eta-dx-true-out">+75 mm</output>
+          </label>
+        </div>
+
+        <div class="viz-read" id="eta-persp-read"></div>
+        <figcaption>左图为腕部相机光学视锥侧视图，右图为对应的 $512\times 512$ 腕部成像画面（设焦距 $f_x = 440\text{ px}$）。拖动滑块可见：当目标桌面深度 $Z_{\mathrm{obj}}$ 大于夹爪中心深度 $Z_{\mathrm{tcp}}$ 时，画面中绘制在 TCP 平面上的 $50\text{ mm}$ 红色 $+X$ 标尺（每格 $10\text{ mm}$）在视觉上被放大；若模型不查深度而直接用画面上的 TCP 刻度尺丈量目标像素偏移 $\Delta u$，读出的表观位移 $\hat{\Delta X}_{\mathrm{naive}} = \Delta X_{\mathrm{true}}\cdot(Z_{\mathrm{tcp}}/Z_{\mathrm{obj}})$ 会产生显著横向欠冲，而调用一次 <code>mark_point(wrist, [u, v])</code> 读取 $d_{\mathrm{opt}} = Z_{\mathrm{obj}}$ 即可精确还原三维位移 $(\Delta X_{\mathrm{true}},\, Z_{\mathrm{obj}} - Z_{\mathrm{tcp}})$。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>仓库原文契约：step6000 JSON 动作、1204 XML 动作与深度查询返回字段</summary>
+        <div>
+          <p><code>ETA0-27B</code> 公开了两个采用不同输出语法的权重版本（两套系统提示词不可混用）：<code>step6000</code> 使用 JSON，在其基础上继续微调 1,575 步的 <code>1204</code> 使用 <code>&lt;action&gt;</code> XML 标签并强制禁用 <code>check_task_completion</code>：</p>
+<pre><code># (A) eta0_sim/actions.txt (step6000 JSON 格式)
+All positions and lengths are millimetres in robot0_base. Rotation vectors
+are axis-angle vectors in degrees, NOT Euler angles.
+
+{"stage": "move_to", "observation_id": "COPY_CURRENT",
+ "delta_position_mm": [dx, dy, dz], "delta_rotation_vector_deg": [rx, ry, rz],
+ "gripper_command": "open", "horizon_ticks": 30}
+
+{"stage": "motion_traj", "schema_version": "interactive-keynodes-mm-rotvec-v1",
+ "observation_id": "COPY_CURRENT", "coordinate_frame": "robot0_base",
+ "control_hz": 20, "horizon_ticks": 30, "gripper_command": "open",
+ "knots": [{"tick": 0,  "position_base_mm": [x0, y0, z0], "rotation_vector_deg": [rx0, ry0, rz0]},
+           {"tick": 29, "position_base_mm": [x1, y1, z1], "rotation_vector_deg": [rx1, ry1, rz1]}]}
+
+# (B) research/prompts/eta0_1204_xml_system.txt (1204 XML 格式)
+&lt;action&gt;
+  &lt;stage&gt;move_to&lt;/stage&gt;
+  &lt;observation_id&gt;COPY_CURRENT&lt;/observation_id&gt;
+  &lt;delta_position_mm&gt;dx dy dz&lt;/delta_position_mm&gt;
+  &lt;delta_rotation_vector_deg&gt;drx dry drz&lt;/delta_rotation_vector_deg&gt;
+  &lt;gripper_command&gt;open&lt;/gripper_command&gt;
+  &lt;horizon_ticks&gt;30&lt;/horizon_ticks&gt;
+&lt;/action&gt;
+
+# (C) eta0/visual_query.py 深度查询返回核心字段
+# mark_point -> {"optical_depth_mm", "surface_point_reference_mm", "tcp_to_surface_mm",
+#                "geometry_valid": true|false, "local_depth_p10_p50_p90_mm", "executed_ticks": 0}
+# bbox       -> {"axis_percentiles_mm": {"x": {min,p01..p99,max}, "y": {...}, "z": {...}},
+#                "segmented": false, "axes_are_independent": true, "executed_ticks": 0}</code></pre>
+        </div>
+      </details>
+
+      <h3>4. 两阶段 SFT 数据配方（无 RL）与受约束自我进化闸门</h3>
+      <p>与完全抛弃监督微调、从零在仿真器中做在线强化学习的路线（如 PEAR）相反，<code>ETA0-27B</code> <strong>目前仅使用两阶段监督微调（SFT），尚未执行强化学习（RL 被官方列为下一阶段计划）</strong>：</p>
+      <ul>
+        <li><strong>Stage 1 多源全参数 SFT</strong>：以 <code>Qwen3.8-27B</code> 为起点，在 <strong>262K 长上下文</strong>下做全参数微调（学习率、批大小与总 GPU 小时数官方未披露）。训练语料汇总 <strong>13 个公开具身与空间数据集</strong>以及<strong>经哈希校验的强模型闭环成功轨迹</strong>（过滤掉全部失败轨迹，且<strong>未混入任何通用编程数据</strong>）。按训练 token 占比划分为五部分（图 4）：真机操作轨迹占 <strong>30%</strong>（AgiBot 单臂与双臂，18.7K 条）、仿真操作轨迹占 <strong>30%</strong>（8 个来源，<strong>明确包含 LIBERO 与 LIBERO-Pro</strong>，以及 RLBench、VLABench 与强模型闭环轨迹）、3D 路点与末端位姿占 <strong>25%</strong>（约 126 万条）、多步任务规划占 <strong>10%</strong>（约 134 万条）、2D 定位与 PointQA 占 <strong>5%</strong>。</li>
+        <li><strong>Stage 2 高质量闭环工具调用微调</strong>：在 Stage 1 权重上用高质量闭环交互轨迹对齐单步推理与工具调用格式，产出 <code>step6000</code> 与 XML 版 <code>1204</code>，并配套训练投机解码草稿模型 <code>DFlash2</code> 与 NVFP4 量化权重（单轮推理采样超参数：$T=0.8$，$\text{top-}p=0.95$，$\text{top-}k=20$，重复惩罚 $1.08$，单轮最大输出 16K tokens）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <p class="fig-title">图 4 · ETA0-27B Stage 1 多源 SFT 训练 Token 构成比例（官方项目页披露）</p>
+        <div class="viz" style="margin:0">
+          <div class="viz-stage">
+            <svg viewBox="0 0 760 218" aria-label="ETA0-27B Stage 1 训练数据按 Token 占比条形图">
+              <text x="168" y="34" text-anchor="end" style="font-size:12.5px;fill:var(--ink)">真机操作轨迹</text>
+              <rect x="180" y="18" width="240" height="22" rx="3" fill="var(--c3)"/>
+              <text x="428" y="34" class="m" style="font-weight:600;fill:var(--ink)">30%</text>
+              <text x="470" y="34" style="font-size:12px;fill:var(--muted)">AgiBot 单臂 / 双臂真机，共 18.7K 条轨迹</text>
+
+              <text x="168" y="74" text-anchor="end" style="font-size:12.5px;font-weight:600;fill:var(--ink)">仿真操作轨迹</text>
+              <rect x="180" y="58" width="240" height="22" rx="3" fill="var(--c2)"/>
+              <text x="428" y="74" class="m" style="font-weight:600;fill:var(--c2)">30%</text>
+              <text x="470" y="74" style="font-size:12px;font-weight:500;fill:var(--c2)">8 个来源：含 LIBERO、LIBERO-Pro、RLBench、VLABench 等</text>
+
+              <text x="168" y="114" text-anchor="end" style="font-size:12.5px;fill:var(--ink)">3D 路点与末端位姿</text>
+              <rect x="180" y="98" width="200" height="22" rx="3" fill="var(--c1)"/>
+              <text x="388" y="114" class="m" style="font-weight:600;fill:var(--ink)">25%</text>
+              <text x="430" y="114" style="font-size:12px;fill:var(--muted)">约 126 万条三维空间路点与 6D 末端位姿监督</text>
+
+              <text x="168" y="154" text-anchor="end" style="font-size:12.5px;fill:var(--ink)">多步任务规划</text>
+              <rect x="180" y="138" width="80" height="22" rx="3" fill="var(--c4)"/>
+              <text x="268" y="154" class="m" style="font-weight:600;fill:var(--ink)">10%</text>
+              <text x="310" y="154" style="font-size:12px;fill:var(--muted)">约 134 万条长时程子目标分解与状态追踪样本</text>
+
+              <text x="168" y="194" text-anchor="end" style="font-size:12.5px;fill:var(--ink)">2D 定位与 PointQA</text>
+              <rect x="180" y="178" width="40" height="22" rx="3" fill="var(--c5)"/>
+              <text x="228" y="194" class="m" style="font-weight:600;fill:var(--ink)">5%</text>
+              <text x="262" y="194" style="font-size:12px;fill:var(--muted)">二维边界框、像素指点、二维轨迹与空间问答</text>
+            </svg>
+          </div>
+        </div>
+        <figcaption>仿真操作轨迹（暖棕高亮，30%）明确涵盖 LIBERO 与 LIBERO-Pro 及强模型闭环蒸馏轨迹，未包含 RoboCasa；这一构成直接决定了后文评测中域内基准与域外基准的巨大增益落差。</figcaption>
+      </figure>
+
+      <p><strong>v1 受约束非参数自我进化（arXiv:2608.03924 Section 6）</strong>：除参数微调外，v1 论文系统研究了智能体能否从历史审计轨迹 $T$ 中自动提炼文本经验更新 $u$（测试了三类粒度：修改完整流程提示的 <code>Task-local Skill</code>、仅在任务完全匹配时加载的 <code>Exact-task Playbook</code>、以及对比同任务成功与失败轨迹提炼单阶段符号触发规则的 <code>Stage-local Delta</code>）。为防止有缺陷的文本经验污染物理执行，运行时要求任何候选 $u$ 必须同时通过四道合取晋升闸门（原文公式 3）：</p>
+
+      <div class="eq">
+        $$\operatorname{Promote}(u) = D(u) \land Q(u) \land R(u) \land H(u),\tag{3}$$
+      </div>
+
+      <p>其中 $D(u)$ 为确定性契约检查（严禁在经验中硬编码世界坐标、复用历史位姿、重定义原子工具或绕过目标确认/附着检查/官方奖励），$Q(u)$ 为上下文隔离的独立审查通过，$R(u)$ 为同任务同随机种子重放成功复现，$H(u)$ 为配对留出种子（held-out seeds）上取得客观成功率净增益且零安全/契约退化。</p>
+
+      <h2 id="experiments">实验与结果</h2>
+
+      <h3>1. v1 论文仿真评测：44 工具完整矩阵 vs. Codex 极简三工具接口</h3>
+      <p><code>arXiv:2608.03924</code>（Section 5 与 Appendix B–D）严格区分了两种不可混用的评测指标（原文公式 4–5）：对 $N$ 项任务在种子集 $\mathcal{S}$ 上的笛卡尔积固定矩阵成功率 $\mathrm{Success}_{\mathrm{fixed}} = \frac{1}{N|\mathcal{S}|}\sum_{i=1}^{N}\sum_{s\in\mathcal{S}} r_{i,s}$，以及按固定顺序种子 $1\dots k$ 统计的任务覆盖率 $\mathrm{Pass@}k = \frac{1}{N}\sum_{i=1}^{N}\max_{1\le j\le k} r_{i,j}$（其中 $r_{i,j}\in\{0,1\}$ 仅接受宿主认证的官方环境正奖励）。图 5 按精确比例重绘了 v1 论文的两组主实验结果。</p>
+
+      <figure class="blog-figure">
+        <p class="fig-title">图 5 · v1 论文仿真主结果：44 工具固定矩阵（Table 2, 4）与 Codex 三工具 130 任务 Pass@$k$（Figure 4, Table 7）</p>
+        <div class="viz" style="margin:0">
+          <div class="viz-stage scroll">
+            <svg viewBox="0 0 780 318" style="min-width:640px" aria-label="OpenETA v1 44工具固定矩阵成功率、失败分布与 Codex 三工具 Pass@k 曲线">
+              <!-- Left Panel: Full OpenETA 44 Tools -->
+              <text x="16" y="24" class="t" style="font-size:13px">A. Full OpenETA（44 工具 + Luna，40×10 固定矩阵）</text>
+              <text x="16" y="42" style="font-size:11.5px;fill:var(--muted)">与右图共用 0–100% 纵轴比例（200 px = 100%）</text>
+
+              <!-- Suite bars: x0=132, 2.0 px per % -->
+              <line x1="132" y1="54" x2="332" y2="54" stroke="var(--line)" stroke-width="1"/>
+              <text x="124" y="73" text-anchor="end" style="font-size:12px">Spatial</text>
+              <rect x="132" y="60" width="200" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="60" width="16" height="16" rx="2" fill="var(--c3)"/>
+              <text x="154" y="73" class="m" style="font-size:11.5px;fill:var(--ink)">8.0% (8/100)</text>
+
+              <text x="124" y="101" text-anchor="end" style="font-size:12px">Object</text>
+              <rect x="132" y="88" width="200" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="88" width="52" height="16" rx="2" fill="var(--c1)"/>
+              <text x="190" y="101" class="m" style="font-size:11.5px;fill:var(--ink)">26.0% (26/100)</text>
+
+              <text x="124" y="129" text-anchor="end" style="font-size:12px">Goal</text>
+              <rect x="132" y="116" width="200" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="116" width="42" height="16" rx="2" fill="var(--c1)"/>
+              <text x="180" y="129" class="m" style="font-size:11.5px;fill:var(--ink)">21.0% (21/100)</text>
+
+              <text x="124" y="157" text-anchor="end" style="font-size:12px">LIBERO-10</text>
+              <rect x="132" y="144" width="200" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="144" width="2" height="16" rx="1" fill="var(--bad)"/>
+              <text x="140" y="157" class="m" style="font-size:11.5px;fill:var(--bad)">1.0% (1/100)</text>
+
+              <text x="124" y="187" text-anchor="end" class="t" style="font-size:12px">Overall</text>
+              <rect x="132" y="174" width="200" height="18" rx="2" fill="var(--surface-2)"/>
+              <rect x="132" y="174" width="28" height="18" rx="2" fill="var(--ink)"/>
+              <text x="166" y="188" class="m" style="font-size:12px;font-weight:600;fill:var(--ink)">14.0% (56/400) · 均 43.4 轮</text>
+
+              <!-- Stacked Failure Breakdown: 344 failures = 320 px (x: 16..336) -->
+              <text x="16" y="222" class="t" style="font-size:12px">344 局失败的互斥终止原因分布（Table 4）</text>
+              <!-- 62.5% = 200.0px, 19.19% = 61.4px, 10.17% = 32.6px, 6.98% = 22.3px, 1.16% = 3.7px -->
+              <rect x="16" y="232" width="200.0" height="20" fill="var(--bad)"/>
+              <rect x="216.0" y="232" width="61.4" height="20" fill="var(--c2)"/>
+              <rect x="277.4" y="232" width="32.6" height="20" fill="var(--c5)"/>
+              <rect x="310.0" y="232" width="22.3" height="20" fill="var(--c4)"/>
+              <rect x="332.3" y="232" width="3.7" height="20" fill="var(--muted)"/>
+
+              <text x="116" y="246" text-anchor="middle" class="m" style="font-size:11px;fill:var(--on-accent);font-weight:600">timeout 62.5% (215)</text>
+              <text x="246.7" y="246" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--on-accent)">ask 19.2%</text>
+
+              <text x="16" y="270" style="font-size:11px;fill:var(--muted)">■ episode_timeout 215 (62.5%)　■ ask_human 66 (19.2%)</text>
+              <text x="16" y="287" style="font-size:11px;fill:var(--muted)">■ max_turns 35 (10.2%)　■ no_reward 24 (7.0%)　■ infra/other 4 (1.2%)</text>
+              <text x="16" y="305" style="font-size:11px;fill:var(--muted)">总耗时 19.59 h · 228.2M tokens · 仅 18/40 项任务曾成功 ≥1 次</text>
+
+              <!-- Divider -->
+              <line x1="366" y1="14" x2="366" y2="306" stroke="var(--line)" stroke-width="1"/>
+
+              <!-- Right Panel: OpenETA for Codex Pass@k (130 tasks, y: 254 -> 59, 1.5 px per task) -->
+              <text x="388" y="24" class="t" style="font-size:13px">B. OpenETA for Codex（仅 3 工具，130 任务 Pass@k）</text>
+              <text x="388" y="42" style="font-size:11.5px;fill:var(--muted)">observe + mark_point + move_to · 无任何 VLA 或专用策略</text>
+
+              <!-- Y gridlines: y = 254 - 1.5 * tasks -->
+              <g stroke="var(--line)" stroke-width="1">
+                <line x1="436" y1="254" x2="736" y2="254"/>
+                <line x1="436" y1="215" x2="736" y2="215" stroke-dasharray="3 3"/>
+                <line x1="436" y1="176" x2="736" y2="176" stroke-dasharray="3 3"/>
+                <line x1="436" y1="137" x2="736" y2="137" stroke-dasharray="3 3"/>
+                <line x1="436" y1="98" x2="736" y2="98" stroke-dasharray="3 3"/>
+                <line x1="436" y1="59" x2="736" y2="59" stroke-dasharray="3 3"/>
+              </g>
+              <g class="m" style="font-size:10.5px;fill:var(--muted)" text-anchor="end">
+                <text x="430" y="258">0%</text>
+                <text x="430" y="219">20%</text>
+                <text x="430" y="180">40%</text>
+                <text x="430" y="141">60%</text>
+                <text x="430" y="102">80%</text>
+                <text x="430" y="63">100%</text>
+              </g>
+
+              <!-- X ticks: k=1..5 at x = 456, 520, 584, 648, 712 -->
+              <g class="m" style="font-size:11px;fill:var(--muted)" text-anchor="middle">
+                <text x="456" y="273">Pass@1</text>
+                <text x="520" y="273">Pass@2</text>
+                <text x="584" y="273">Pass@3</text>
+                <text x="648" y="273">Pass@4</text>
+                <text x="712" y="273">Pass@5</text>
+              </g>
+
+              <!-- Luna: 21 (222.5), 41 (192.5), 53 (174.5), 60 (164.0), 62 (161.0) -->
+              <polyline fill="none" stroke="var(--c3)" stroke-width="2" points="456,222.5 520,192.5 584,174.5 648,164.0 712,161.0"/>
+              <g fill="var(--c3)">
+                <circle cx="456" cy="222.5" r="3.5"/>
+                <circle cx="520" cy="192.5" r="3.5"/>
+                <circle cx="584" cy="174.5" r="3.5"/>
+                <circle cx="648" cy="164.0" r="3.5"/>
+                <circle cx="712" cy="161.0" r="3.5"/>
+              </g>
+              <text x="456" y="236" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--c3)">16.2%</text>
+              <text x="718" y="165" class="m" style="font-size:11px;font-weight:600;fill:var(--c3)">Luna 47.7%</text>
+
+              <!-- Terra: 58 (167.0), 61 (162.5), 71 (147.5), 80 (134.0), 83 (129.5) -->
+              <polyline fill="none" stroke="var(--c2)" stroke-width="2" points="456,167.0 520,162.5 584,147.5 648,134.0 712,129.5"/>
+              <g fill="var(--c2)">
+                <circle cx="456" cy="167.0" r="3.5"/>
+                <circle cx="520" cy="162.5" r="3.5"/>
+                <circle cx="584" cy="147.5" r="3.5"/>
+                <circle cx="648" cy="134.0" r="3.5"/>
+                <circle cx="712" cy="129.5" r="3.5"/>
+              </g>
+              <text x="456" y="159" text-anchor="middle" class="m" style="font-size:10.5px;fill:var(--c2)">44.6%</text>
+              <text x="718" y="133" class="m" style="font-size:11px;font-weight:600;fill:var(--c2)">Terra 63.8%</text>
+
+              <!-- Sol: 92 (116.0), 104 (98.0), 113 (84.5), 114 (83.0), 117 (78.5) -->
+              <polyline fill="none" stroke="var(--c1)" stroke-width="2.4" points="456,116.0 520,98.0 584,84.5 648,83.0 712,78.5"/>
+              <g fill="var(--c1)">
+                <circle cx="456" cy="116.0" r="4"/>
+                <circle cx="520" cy="98.0" r="4"/>
+                <circle cx="584" cy="84.5" r="4"/>
+                <circle cx="648" cy="83.0" r="4"/>
+                <circle cx="712" cy="78.5" r="4"/>
+              </g>
+              <text x="456" y="107" text-anchor="middle" class="m" style="font-size:11px;font-weight:600;fill:var(--c1)">70.8% (92)</text>
+              <text x="718" y="82" class="m" style="font-size:11.5px;font-weight:600;fill:var(--c1)">Sol 90.0%</text>
+
+              <text x="388" y="305" style="font-size:11px;fill:var(--muted)">注：Codex 版额外合成正交三视图；Pass@5 解出任务数：Luna 62 / Terra 83 / Sol 117（共 130 题）</text>
+            </svg>
+          </div>
+        </div>
+        <figcaption>左：完整版 44 工具在 40 任务 $\times$ 10 种子的预注册固定矩阵上总成功率仅 14.0%（56/400；剔除 3 局仿真器句柄超时污染后诊断值为 56/397 = 14.11%），长时程 LIBERO-10 仅成功 1/100 局。右：仅保留 3 个几何原语的 OpenETA for Codex 在全部 5 套共 130 项 LIBERO 任务（含 LIBERO-90）上随规划器能力单调跃升，<code>gpt-5.6-Sol</code> 首轮种子即解出 92/130（70.8%），5 次种子内解出 117/130（90.0%）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>v1 论文原始数据表：44 工具资源分层（Table 3）与 Codex 分套件 Pass@1–5 明细（Appendix Table 7）</summary>
+        <div>
+          <p><strong>1. 44 工具完整版成功局与失败局资源消耗分层（原文 Table 3，仅统计 397 局具备完整资源记录的样本）</strong>：成功局平均 30.7 轮、耗时 1,045.0 秒（17.4 分钟）；失败局平均 45.5 轮、耗时 1,866.6 秒（31.1 分钟，Spatial/Object/Goal 超时上限 1,800 秒，LIBERO-10 超时上限 3,600 秒）：</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>结局分层</th>
+                  <th>完整记录局数 $n$</th>
+                  <th>平均规划轮数</th>
+                  <th>平均工具调用数</th>
+                  <th>平均单局挂钟时间 (s)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>官方奖励成功 (Success)</td>
+                  <td class="num">56</td>
+                  <td class="num">30.7</td>
+                  <td class="num">30.7</td>
+                  <td class="num">1045.0</td>
+                </tr>
+                <tr>
+                  <td>任务失败 (Failure)</td>
+                  <td class="num">341</td>
+                  <td class="num">45.5</td>
+                  <td class="num">45.2</td>
+                  <td class="num">1866.6</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>2. OpenETA for Codex 三规划器在 5 大 LIBERO 套件上的 Pass@$k$ 任务解出数（原文 Appendix B.2 Table 7，medium 推理强度）</strong>：注意 <code>gpt-5.6-Sol</code> 在 Spatial（Pass@1 即 10/10）、Object（Pass@3 达 10/10）与最难的长程 LIBERO-10（Pass@1 达 7/10、Pass@3 达 10/10）上全部满分清零：</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>规划器 (Planner)</th>
+                  <th>套件 (Suite)</th>
+                  <th>任务数</th>
+                  <th>Pass@1</th>
+                  <th>Pass@2</th>
+                  <th>Pass@3</th>
+                  <th>Pass@4</th>
+                  <th>Pass@5</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GPT-5.6 Luna</td>
+                  <td>Spatial / Object / Goal / LIBERO-10</td>
+                  <td class="num">10 / 10 / 10 / 10</td>
+                  <td class="num">4 / 1 / 1 / 0</td>
+                  <td class="num">7 / 2 / 3 / 1</td>
+                  <td class="num">8 / 2 / 5 / 2</td>
+                  <td class="num">9 / 3 / 5 / 2</td>
+                  <td class="num">9 / 3 / 6 / 2</td>
+                </tr>
+                <tr>
+                  <td>GPT-5.6 Luna</td>
+                  <td>LIBERO-90 / <strong>合计</strong></td>
+                  <td class="num">90 / <strong>130</strong></td>
+                  <td class="num">15 / <strong>21 (16.2%)</strong></td>
+                  <td class="num">28 / <strong>41 (31.5%)</strong></td>
+                  <td class="num">36 / <strong>53 (40.8%)</strong></td>
+                  <td class="num">41 / <strong>60 (46.2%)</strong></td>
+                  <td class="num">42 / <strong>62 (47.7%)</strong></td>
+                </tr>
+                <tr>
+                  <td>GPT-5.6 Terra</td>
+                  <td>Spatial / Object / Goal / LIBERO-10</td>
+                  <td class="num">10 / 10 / 10 / 10</td>
+                  <td class="num">8 / 1 / 6 / 2</td>
+                  <td class="num">8 / 2 / 6 / 2</td>
+                  <td class="num">8 / 4 / 6 / 3</td>
+                  <td class="num">10 / 4 / 6 / 3</td>
+                  <td class="num">10 / 6 / 6 / 3</td>
+                </tr>
+                <tr>
+                  <td>GPT-5.6 Terra</td>
+                  <td>LIBERO-90 / <strong>合计</strong></td>
+                  <td class="num">90 / <strong>130</strong></td>
+                  <td class="num">41 / <strong>58 (44.6%)</strong></td>
+                  <td class="num">43 / <strong>61 (46.9%)</strong></td>
+                  <td class="num">50 / <strong>71 (54.6%)</strong></td>
+                  <td class="num">57 / <strong>80 (61.5%)</strong></td>
+                  <td class="num">58 / <strong>83 (63.8%)</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>GPT-5.6 Sol</strong></td>
+                  <td>Spatial / Object / Goal / LIBERO-10</td>
+                  <td class="num">10 / 10 / 10 / 10</td>
+                  <td class="num">10 / 8 / 8 / 7</td>
+                  <td class="num">10 / 9 / 8 / 8</td>
+                  <td class="num">10 / 10 / 8 / 10</td>
+                  <td class="num">10 / 10 / 8 / 10</td>
+                  <td class="num">10 / 10 / 8 / 10</td>
+                </tr>
+                <tr>
+                  <td><strong>GPT-5.6 Sol</strong></td>
+                  <td>LIBERO-90 / <strong>合计</strong></td>
+                  <td class="num">90 / <strong>130</strong></td>
+                  <td class="num">59 / <strong>92 (70.8%)</strong></td>
+                  <td class="num">69 / <strong>104 (80.0%)</strong></td>
+                  <td class="num">75 / <strong>113 (86.9%)</strong></td>
+                  <td class="num">76 / <strong>114 (87.7%)</strong></td>
+                  <td class="num">79 / <strong>117 (90.0%)</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>2. ETA0-27B 开源模型评测：域内跃升、域外 RoboCasa 瓶颈与通用能力保持</h3>
+      <p>在 <code>ETA0-27B</code> 官方评测中（相同初始状态、相同系统提示词、每任务 60 分钟上限、2$\times$H200 BF16 TP2 + 262K 上下文 + <code>DFlash2</code> 投机解码），团队在总计 <strong>1,640 个仿真任务回合</strong>上配对对比了微调前的基座 <code>Qwen3.8-27B</code>、中间检查点 <code>step2500</code> 与正式发布版 <code>ETA0-27B</code>，并进一步测试了跨模型同 Harness 表现、通用代码基准保持率以及上层大模型分层干预（图 6）。</p>
+
+      <figure class="blog-figure">
+        <p class="fig-title">图 6 · ETA0-27B 综合评测：域内 vs. 域外泛化对比、同 Harness 横向对照、编程能力保持与分层指挥消融</p>
+        <div class="viz" style="margin:0">
+          <div class="viz-stage scroll">
+            <svg viewBox="0 0 780 468" style="min-width:650px" aria-label="ETA0-27B 域内域外成功率、LIBERO横向对比、SWE-bench保持率与双系统消融图">
+              <!-- Top Section: In-domain vs Unseen OOD (x0 = 186, 100% = 400 px -> 4.0 px per %) -->
+              <text x="16" y="24" class="t" style="font-size:13px">A. 同一套 Harness 下三基准进展：域内训练见过 vs. 域外未见过（1,640 局配对评测）</text>
+              <g style="font-size:11px;fill:var(--muted)">
+                <rect x="520" y="13" width="10" height="10" rx="2" fill="var(--line-2)"/>
+                <text x="534" y="22">基座 Qwen3.8-27B</text>
+                <rect x="634" y="13" width="10" height="10" rx="2" fill="var(--c3)"/>
+                <text x="648" y="22">step2500</text>
+                <rect x="708" y="13" width="10" height="10" rx="2" fill="var(--c1)"/>
+                <text x="722" y="22">发布版</text>
+              </g>
+
+              <!-- LIBERO (400, Seen): Base 18.25% (73px), step2500 59.75% (239px), Release 83.25% (333px) -->
+              <text x="176" y="54" text-anchor="end" class="t" style="font-size:12px">LIBERO (400 局)</text>
+              <text x="176" y="70" text-anchor="end" style="font-size:11px;fill:var(--c1)">训练见过 · 域内</text>
+              <rect x="186" y="38" width="400" height="11" rx="2" fill="var(--surface-2)"/>
+              <rect x="186" y="38" width="73.0" height="11" rx="2" fill="var(--line-2)"/>
+              <text x="265" y="47" class="m" style="font-size:10.5px;fill:var(--muted)">18.25% (73/400)</text>
+
+              <rect x="186" y="52" width="239.0" height="11" rx="2" fill="var(--c3)"/>
+              <text x="431" y="61" class="m" style="font-size:10.5px;fill:var(--c3)">59.75%</text>
+
+              <rect x="186" y="66" width="333.0" height="13" rx="2" fill="var(--c1)"/>
+              <text x="526" y="77" class="m" style="font-size:11.5px;font-weight:600;fill:var(--c1)">83.25% (333/400, +65.00 pp)</text>
+
+              <!-- LIBERO-Pro (1000, Seen): Base 19.70% (78.8px), step2500 55.90% (223.6px), Release 78.20% (312.8px) -->
+              <text x="176" y="110" text-anchor="end" class="t" style="font-size:12px">LIBERO-Pro (1,000 局)</text>
+              <text x="176" y="126" text-anchor="end" style="font-size:11px;fill:var(--c1)">训练见过 · 域内</text>
+              <rect x="186" y="94" width="400" height="11" rx="2" fill="var(--surface-2)"/>
+              <rect x="186" y="94" width="78.8" height="11" rx="2" fill="var(--line-2)"/>
+              <text x="271" y="103" class="m" style="font-size:10.5px;fill:var(--muted)">19.70% (197/1,000)</text>
+
+              <rect x="186" y="108" width="223.6" height="11" rx="2" fill="var(--c3)"/>
+              <text x="416" y="117" class="m" style="font-size:10.5px;fill:var(--c3)">55.90%</text>
+
+              <rect x="186" y="122" width="312.8" height="13" rx="2" fill="var(--c1)"/>
+              <text x="506" y="133" class="m" style="font-size:11.5px;font-weight:600;fill:var(--c1)">78.20% (782/1,000, +58.50 pp)</text>
+
+              <!-- RoboCasa (240, Unseen OOD): Base 35.83% (143.3px), step2500 25.42% (101.7px), Release 40.42% (161.7px) -->
+              <text x="176" y="166" text-anchor="end" class="t" style="font-size:12px">RoboCasa (240 局)</text>
+              <text x="176" y="182" text-anchor="end" style="font-size:11px;font-weight:600;fill:var(--c2)">训练未见 · 域外 OOD</text>
+              <rect x="186" y="150" width="400" height="11" rx="2" fill="var(--surface-2)"/>
+              <rect x="186" y="150" width="143.3" height="11" rx="2" fill="var(--line-2)"/>
+              <text x="335" y="159" class="m" style="font-size:10.5px;fill:var(--muted)">35.83% (86/240)</text>
+
+              <rect x="186" y="164" width="101.7" height="11" rx="2" fill="var(--bad)"/>
+              <text x="294" y="173" class="m" style="font-size:10.5px;fill:var(--bad)">25.42% (−10.41 pp，阶段性退化)</text>
+
+              <rect x="186" y="178" width="161.7" height="13" rx="2" fill="var(--c2)"/>
+              <text x="355" y="189" class="m" style="font-size:11.5px;font-weight:600;fill:var(--c2)">40.42% (97/240, 仅 +4.59 pp / +11 局)</text>
+
+              <line x1="16" y1="208" x2="764" y2="208" stroke="var(--line)" stroke-width="1"/>
+
+              <!-- Bottom-Left: LIBERO 400 Same-Harness Comparison (x0 = 158, 100% = 190 px -> 1.9 px per %) -->
+              <text x="16" y="232" class="t" style="font-size:13px">B. LIBERO 400 局对比（区分同 Harness 与跨协议*）</text>
+
+              <text x="150" y="261" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">ETA0 (2×H200 BF16)</text>
+              <rect x="158" y="248" width="190" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="158" y="248" width="158.2" height="16" rx="2" fill="var(--c1)"/>
+              <text x="322" y="261" class="m" style="font-size:11px;font-weight:600;fill:var(--c1)">83.25%</text>
+
+              <text x="150" y="289" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">ETA0 (1×5090 NVFP4)</text>
+              <rect x="158" y="276" width="190" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="158" y="276" width="147.3" height="16" rx="2" fill="var(--c1)" opacity="0.82"/>
+              <text x="311" y="289" class="m" style="font-size:11px;fill:var(--ink)">77.50%</text>
+
+              <text x="150" y="317" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">PEAR (同 Harness 复测)</text>
+              <rect x="158" y="304" width="190" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="158" y="304" width="124.0" height="16" rx="2" fill="var(--c3)"/>
+              <!-- Marker for PEAR self-reported 74.4% = 141.4 px -->
+              <line x1="299.4" y1="301" x2="299.4" y2="323" stroke="var(--c2)" stroke-width="2" stroke-dasharray="2 2"/>
+              <text x="305" y="317" class="m" style="font-size:10.5px;fill:var(--ink-2)">65.25% (自报* 74.4%)</text>
+
+              <text x="150" y="345" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">Kimi K3.1 Pro (同 Harness)</text>
+              <rect x="158" y="332" width="190" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="158" y="332" width="121.3" height="16" rx="2" fill="var(--c3)"/>
+              <text x="285" y="345" class="m" style="font-size:11px;fill:var(--ink-2)">63.85%</text>
+
+              <text x="150" y="373" text-anchor="end" style="font-size:11.5px;fill:var(--muted)">GPT-6 Astra max / med*</text>
+              <rect x="158" y="360" width="190" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="158" y="360" width="153.1" height="8" rx="1.5" fill="var(--line-2)"/>
+              <rect x="158" y="368" width="93.7" height="8" rx="1.5" fill="var(--muted)"/>
+              <text x="317" y="373" class="m" style="font-size:10.5px;fill:var(--muted)">80.6% / 49.3%*</text>
+
+              <text x="150" y="401" text-anchor="end" style="font-size:11.5px;fill:var(--muted)">GPT-6.1 Sol max / med*</text>
+              <rect x="158" y="388" width="190" height="16" rx="2" fill="var(--surface-2)"/>
+              <rect x="158" y="388" width="144.8" height="8" rx="1.5" fill="var(--line-2)"/>
+              <rect x="158" y="396" width="91.4" height="8" rx="1.5" fill="var(--muted)"/>
+              <text x="309" y="401" class="m" style="font-size:10.5px;fill:var(--muted)">76.2% / 48.1%*</text>
+
+              <text x="16" y="432" style="font-size:10.8px;fill:var(--muted)">* 转引自 PEAR 博客（2,000 局协议 + PEAR 自有 Harness），不可与同 Harness</text>
+              <text x="16" y="448" style="font-size:10.8px;fill:var(--muted)">400 局结果直接等价对比；虚线标出 PEAR 跨 Harness 复测的 −9.15 pp 落差。</text>
+
+              <!-- Vertical divider -->
+              <line x1="422" y1="218" x2="422" y2="454" stroke="var(--line)" stroke-width="1"/>
+
+              <!-- Bottom-Right Top: Coding retention (x0 = 566, 100% = 140 px -> 1.4 px per %) -->
+              <text x="438" y="232" class="t" style="font-size:13px">C. 通用编程能力保持（未混入编程 SFT 数据）</text>
+
+              <text x="558" y="258" text-anchor="end" style="font-size:11.5px">SWE-bench Pro V2</text>
+              <rect x="566" y="245" width="128.0" height="8" rx="1.5" fill="var(--line-2)"/>
+              <rect x="566" y="255" width="127.1" height="8" rx="1.5" fill="var(--c1)"/>
+              <text x="701" y="259" class="m" style="font-size:10.5px;fill:var(--ink)">91.43→90.81%</text>
+
+              <text x="558" y="287" text-anchor="end" style="font-size:11.5px">LiveCodeBench v6</text>
+              <rect x="566" y="274" width="110.5" height="8" rx="1.5" fill="var(--line-2)"/>
+              <rect x="566" y="284" width="111.3" height="8" rx="1.5" fill="var(--c1)"/>
+              <text x="685" y="288" class="m" style="font-size:10.5px;fill:var(--ink)">78.96→79.53%</text>
+
+              <!-- Bottom-Right Bottom: Hierarchical Supervisor Ablation (50 states, 50 = 140 px -> 2.8 px per win) -->
+              <text x="438" y="324" class="t" style="font-size:13px">D. 上层大模型每 3 步干预消融（50 个初始状态）</text>
+
+              <text x="558" y="349" text-anchor="end" style="font-size:11.5px;font-weight:600;fill:var(--ink)">仅用 ETA0-27B</text>
+              <rect x="566" y="337" width="140" height="14" rx="2" fill="var(--surface-2)"/>
+              <rect x="566" y="337" width="100.8" height="14" rx="2" fill="var(--c1)"/>
+              <text x="673" y="349" class="m" style="font-size:11px;font-weight:600;fill:var(--c1)">36 / 50 (72%)</text>
+
+              <text x="558" y="373" text-anchor="end" style="font-size:11.5px">+ Kimi 上层指挥</text>
+              <rect x="566" y="361" width="140" height="14" rx="2" fill="var(--surface-2)"/>
+              <rect x="566" y="361" width="56.0" height="14" rx="2" fill="var(--c6)"/>
+              <text x="628" y="373" class="m" style="font-size:11px;fill:var(--c6)">20 / 50 (40%)</text>
+
+              <text x="558" y="397" text-anchor="end" style="font-size:11.5px">+ Qwen 上层指挥</text>
+              <rect x="566" y="385" width="140" height="14" rx="2" fill="var(--surface-2)"/>
+              <rect x="566" y="385" width="44.8" height="14" rx="2" fill="var(--c6)"/>
+              <text x="617" y="397" class="m" style="font-size:11px;fill:var(--c6)">16 / 50 (32%)</text>
+
+              <text x="558" y="421" text-anchor="end" style="font-size:11.5px">+ DeepSeek 指挥</text>
+              <rect x="566" y="409" width="140" height="14" rx="2" fill="var(--surface-2)"/>
+              <rect x="566" y="409" width="36.4" height="14" rx="2" fill="var(--c6)"/>
+              <text x="609" y="421" class="m" style="font-size:11px;fill:var(--c6)">13 / 50 (26%)</text>
+
+              <text x="438" y="448" style="font-size:10.8px;fill:var(--muted)">注：双系统 v1 实验同时改动了多项提示设置，后续改为仅在卡住时介入。</text>
+            </svg>
+          </div>
+        </div>
+        <figcaption>数据来自 OpenETA 官方项目页与模型卡。（A）三项基准总成功率从基座 21.71%（356/1,640）升至 73.90%（1,212/1,640），但新增的 856 次成功中 845 次来自训练见过的 LIBERO 与 LIBERO-Pro，未见过的 RoboCasa 仅净增 11 局。（B）单卡消费级 RTX 5090 运行 NVFP4 量化版亦达 77.50%。（C）两阶段具身 SFT 未损伤通用代码修复与竞赛编程分数。（D）高频插入更大模型做上层规划反而严重破坏单模型闭环节奏。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原始数据全表：1,640 局明细、DFlash2 推理吞吐加速、子目标查询消融与 v1 自我进化五组实验</summary>
+        <div>
+          <p><strong>1. ETA0-27B 仿真基准明细与训练进程对照（官方项目页）</strong>：</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>评测基准</th>
+                  <th>Stage 1 是否包含</th>
+                  <th>Qwen3.8-27B 基座</th>
+                  <th>step2500 (中间步)</th>
+                  <th>ETA0-27B 发布版</th>
+                  <th>相对基座净变化</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>LIBERO (400 局)</td>
+                  <td>包含（域内）</td>
+                  <td class="num">73/400 (18.25%)</td>
+                  <td class="num">59.75%</td>
+                  <td class="num">333/400 (83.25%)</td>
+                  <td class="num">+260 局 (+65.00 pp)</td>
+                </tr>
+                <tr>
+                  <td>LIBERO-Pro (1,000 局)</td>
+                  <td>包含（域内）</td>
+                  <td class="num">197/1,000 (19.70%)</td>
+                  <td class="num">55.90%</td>
+                  <td class="num">782/1,000 (78.20%)</td>
+                  <td class="num">+585 局 (+58.50 pp)</td>
+                </tr>
+                <tr>
+                  <td>RoboCasa (240 局)</td>
+                  <td><strong>未包含（域外 OOD）</strong></td>
+                  <td class="num">86/240 (35.83%)</td>
+                  <td class="num">25.42%</td>
+                  <td class="num">97/240 (40.42%)</td>
+                  <td class="num">+11 局 (+4.59 pp)</td>
+                </tr>
+                <tr>
+                  <td><strong>合计 (1,640 局)</strong></td>
+                  <td>—</td>
+                  <td class="num"><strong>356/1,640 (21.71%)</strong></td>
+                  <td class="num">—</td>
+                  <td class="num"><strong>1,212/1,640 (73.90%)</strong></td>
+                  <td class="num"><strong>+856 局 (+52.19 pp)</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>2. DFlash2 投机解码与 NVFP4 量化推理吞吐及单局耗时（官方模型卡与项目页）</strong>：注意 H200 不支持原生 W4A4 指令，运行 NVFP4 时回退至 W4A16 因反量化开销反而慢于 BF16；而在原生支持 FP4 的单卡 RTX 5090 上配合 <code>DFlash2</code> 可达 <strong>160.2 tok/s</strong>。LIBERO 成功局平均挂钟耗时为 <strong>5.96 min</strong>（对比同 Harness 下基座 18.62 min、Kimi K3.1 Pro 63.3 min，以及 PEAR 自报 6.61 min）：</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>精度配置</th>
+                  <th>硬件平台</th>
+                  <th>无投机解码 (tok/s)</th>
+                  <th>启用 DFlash2 (tok/s)</th>
+                  <th>LIBERO 成功率 / 披露来源</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>BF16</td>
+                  <td>1$\times$H200</td>
+                  <td class="num">24.23</td>
+                  <td class="num">77.07 (3.18$\times$)</td>
+                  <td>未单列 / 模型卡</td>
+                </tr>
+                <tr>
+                  <td>NVFP4 (退回 W4A16)</td>
+                  <td>1$\times$H200</td>
+                  <td class="num">16.92</td>
+                  <td class="num">58.27 (3.44$\times$)</td>
+                  <td>未单列 / 模型卡</td>
+                </tr>
+                <tr>
+                  <td>BF16 (TP2)</td>
+                  <td>2$\times$H200</td>
+                  <td class="num">原文未披露</td>
+                  <td class="num">206.1</td>
+                  <td><strong>83.25%</strong> / 项目页</td>
+                </tr>
+                <tr>
+                  <td>NVFP4</td>
+                  <td>1$\times$RTX 5090</td>
+                  <td class="num">原文未披露</td>
+                  <td class="num">160.2</td>
+                  <td><strong>77.50%</strong> / 项目页（模型卡标注未测）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p><strong>3. 仿真器进度查询消融（<code>check_task_completion</code>，200 对配对实验，<code>step2500</code>）</strong>：开启查询成功 <strong>138/200（69.0%）</strong>，关闭查询成功 <strong>131/200（65.5%）</strong>；但在仅开启时成功的 33 对样本中，有 24 对全程一次也未调用过该查询，表明 3.5 pp 的差异主要源于采样随机波动。</p>
+
+          <p><strong>4. v1 论文受约束自我进化五组配对实验汇总（<code>arXiv:2608.03924</code> Table 4 &amp; Appendix E Table 13–16，LIBERO Spatial）</strong>：五组探索实验中 <strong>0 个候选通过晋升闸门</strong>。以样本量最大的精确任务剧本（Exact-task Playbook，3 任务 $\times$ 10 留出种子 = 30 对）为例，加载成功轨迹提炼的剧本后，官方成功率从基线的 <strong>4/30（13.3%）</strong> 降至 <strong>1/30（3.3%，精确双侧 McNemar $p=0.375$）</strong>，通过附着检查（Attachment PASS）的局数从 <strong>14</strong> 跌至 <strong>5</strong>，到达 AnyPlace 阶段从 <strong>12</strong> 跌至 <strong>4</strong>，而平均规划轮数从 <strong>42.8</strong> 增至 <strong>49.3</strong>、超时局数从 <strong>18</strong> 增至 <strong>23</strong>：</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>经验更新形式</th>
+                  <th>配对评测规模</th>
+                  <th>官方奖励成功数（基线 vs. 候选）</th>
+                  <th>晋升闸门结论与主因</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Online multi-round Skill</td>
+                  <td>10 任务 $\times$ 1 种子 $\times$ 3 轮（2 批次）</td>
+                  <td class="num">$0\to 1\to 0/10$；$0\to 0\to 3/10$</td>
+                  <td><strong>拒绝</strong>：单轮偶发成功无法在后续轮次稳定保持。</td>
+                </tr>
+                <tr>
+                  <td>Task-local Skill</td>
+                  <td>3 任务 $\times$ 10 留出种子（60 局）</td>
+                  <td class="num">0/30 vs. 0/30</td>
+                  <td><strong>拒绝</strong>：无奖励增益，且 Attachment PASS 从 5 降至 1、AnyPlace 从 3 降至 0。</td>
+                </tr>
+                <tr>
+                  <td>Exact-task Playbook</td>
+                  <td>3 任务 $\times$ 10 留出种子（60 局）</td>
+                  <td class="num">4/30 (13.3%) vs. 1/30 (3.3%)</td>
+                  <td><strong>拒绝</strong>：额外核查步骤推高轮数（42.8$\to$49.3）与超时（18$\to$23），成功率退化。</td>
+                </tr>
+                <tr>
+                  <td>Stage-local Delta v1</td>
+                  <td>3 对同种子重放（6 局）</td>
+                  <td class="num">0/3 vs. 0/3</td>
+                  <td><strong>拒绝</strong>：未复现源任务成功（$R(u)=\mathrm{false}$），不进入留出集评测。</td>
+                </tr>
+                <tr>
+                  <td>Contrastive Delta v2</td>
+                  <td>1 对有效同种子重放（Task 2, seed 0）</td>
+                  <td class="num">0/1 vs. 0/1</td>
+                  <td><strong>拒绝</strong>：未改变失败根因，反新增 1 次提前张开夹爪契约违规。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>3. 定性轨迹可审计性与跨平台真机部署</h3>
+      <p>与仅输出终端成败标量的黑盒策略不同，OpenETA 的每次工具调用均保存动作后新鲜帧、阶段标签与宿主回执，使多物体长程任务中的子目标切换与错误定位可直接回放核查（图 7）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/sim-demo1-en.jpg" alt="OpenETA 在 LIBERO-10 双物体长程任务上的本地可审计成功轨迹面板">
+        <figcaption>图 7（原文 Figure 5）：LIBERO-10 双物体任务（将奶油奶酪盒与黄油一并放入篮中，共 60 次工具调用）的可审计轨迹面板。每次目标确认、闭合夹爪、放置提议、释放与最终可信奖励（<code>TRUSTED OFFICIAL REWARD = 1</code>）均以动作后新鲜观测帧为决策边界（注：原文声明该图仅用于展示运行时语义，不计入 400 局冻结矩阵分母）。</figcaption>
+      </figure>
+
+      <p>在物理真机侧，两阶段工作分别在不同机械臂本体上验证了同一套 <code>Agent–Interface–World</code> 闭环协议的可迁移性：</p>
+      <ul>
+        <li><strong>v1 论文 UR5e + Robotiq 定性集成（<code>arXiv:2608.03924</code> Section 7 &amp; Appendix G）</strong>：论文将正式证据等级严格界定为<strong>接口级集成（interface integration，快照 <code>main@135a7edc7e60</code>）</strong>，不宣称统计成功率；在保留的开发录像中完成了海绵抓放至托盘的完整闭环（接触接近、上提 $80\text{ mm}$ 附着探测校验、5 路点无碰撞搬运与放置，见图 8），并暴露了 RealSense D435i/L515 真实深度残缺与侧向抓取触发加速度保护急停两项工程瓶颈。</li>
+        <li><strong>v2 <code>ETA0-27B</code> 真机零样本部署（官方项目页，Franka 单臂与松灵 Piper 双臂）</strong>：模型未在测试所用的 DROID <strong>Franka</strong> 或 <strong>Piper</strong> 硬件上微调（Stage 1 含 AgiBot 真机轨迹），复用与仿真完全一致的毫米原语协议。在 Franka 上，常规桌面抓放（蔬菜、海绵、积木入篮/入盘）成功 <strong>9/10</strong>（单局 6–8 个动作、耗时 103–166 秒，物体滑脱后会自主看图重抓）；未见物体成功 <strong>3/5</strong>（薯片罐、药盒、立罐成功，细马克笔失败）；仅给一次上下文真机示范（无坐标提示）的插花任务跑通 <strong>1 次（181 秒，16 次调用 / 10 个动作）</strong>；在三相机<strong>松灵 Piper 双臂</strong>平台上完成了双臂协同抓骨头与紫薯装盘定性演示（未报告定量成功率）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/ur5e_sponge_success_keyframes.jpg" alt="UR5e 机械臂与 Robotiq 夹爪执行海绵抓放至托盘的闭环关键帧">
+        <figcaption>图 8（原文 Figure 6）：UR5e + Robotiq 海绵入托盘真机定性演示关键帧。左上：接触接近（<code>move_to</code>）；右上：上提 $80\text{ mm}$ 探针动作并完成附着门控核验（<code>Attachment gate: PASS</code>）；左下：5 路点搬运轨迹；右下：放置完成。原文强调该图为单次开发录像抽帧，不构成真机成功率统计证据。</figcaption>
+      </figure>
+
+      <h2 id="insights">关键洞察</h2>
+      <ol>
+        <li><strong>对具备强视觉推理能力的模型而言，“极简几何原语”比“44 个专家工具级联”更抗脆弱</strong>：v1 完整版将分割、6D 抓取与放置拆给 44 个工具，看似减轻了规划器负担，实则切断了原始像素与动作几何之间的端到端纠偏通路——上游分割掩码或深度点云一旦偏差，下游候选队列便整体失效，最终 86% 的回合陷于超时或求助。而 Codex 版砍至 3 个原语、<code>ETA0-27B</code> 砍至 5 个毫米原语后，模型能够在同一多模态上下文中直接观察夹爪与物体的相对错位并在下一轮用几毫米增量实时修正，证实“薄接口 + 厚模型推理”是更优的具身智能体分工。</li>
+        <li><span class="interp">解读</span><strong>在像素到毫米的桥梁设计上，OpenETA 走出了一条介于纯 RL 内化与全量深度注入之间的中间路线</strong>：横向对比同期原生机器人使用智能体（RUA）——PEAR 画面不画任何辅助线、不接深度相机，完全靠大规模仿真在线 RL 把手眼几何逼入权重；EASG 在腕部画局部 TCP 轴并每轮由深度相机截断正前方 $+Z$ 射线；RoMA 不画叠加层但在思维链中显式求解相机标定射线方程。OpenETA 则用“腕部投影平移后的基座坐标轴”消除方向与正负号歧义，用“按需零步数消耗的 <code>mark_point</code> / <code>bbox</code>”按需消除单目透视尺度误差，再配合“<code>move_to</code> 永远从当前实测位姿起算”，在不改模型架构的前提下兼顾了空间可读性与零累积控制误差。</li>
+        <li><strong>Harness 协议与预算本身足以造成近 10 个百分点的评测摇摆</strong>：PEAR 在自身 2,000 局协议与 Harness 下自报 LIBERO 达 74.40%，但将其原封不动迁入 OpenETA 的 Harness 与 400 局协议复测后降至 <strong>65.25%（$-9.15\text{ pp}$）</strong>。这一交叉复测数据揭示：在闭环具身智能体评测中，坐标参考系表述、观测历史裁剪窗口、执行受阻时的文本反馈格式与超时上限均为强混杂变量，脱离同一 Harness 的跨论文排行榜数字只能作粗略量级参考。</li>
+        <li><strong>未经底层状态接地的高层自然语言“经验”与“跨步指挥”极易沦为负资产</strong>：无论是 v1 论文中加载成功轨迹提炼的精确任务剧本（成功率从 13.3% 跌至 3.3%，超时显著增加），还是 <code>ETA0-27B</code> 中每 3 步引入更大模型下达高层指令（成功率从 36/50 跌至 13–20/50），都指向同一机制——纯文本层面的反思或场外指导无法改善底层抓取几何精度，反而会诱导执行模型插入冗余的复查与姿态微调步骤，在有限时间与上下文预算内引发级联超时。</li>
+      </ol>
+
+      <h2 id="limitations">局限与疑点</h2>
+
+      <h3>论文与官方已披露的局限</h3>
+      <ul>
+        <li><strong>闭环推理延迟高昂，离实时灵巧控制差距悬殊</strong>：由于每次物理变更后都必须等待新一帧观测并重新运行 27B 模型长思维链推理，v1 完整版成功局平均耗时达 <strong>17.4 分钟</strong>；即便 <code>ETA0-27B</code> 借助 2$\times$H200 与 <code>DFlash2</code> 将生成吞吐推至 206.1 tok/s，LIBERO 单局成功平均仍需 <strong>5.96 分钟</strong>，真机一次简单抓放耗时 <strong>103–166 秒</strong>，尚无法应对动态移动目标或高频力控接触任务。</li>
+        <li><strong>真实传感器深度残缺与细小物体瓶颈</strong>：<code>mark_point</code> 与 <code>bbox</code> 直接依赖深度相机读数；v1 UR5e 实验已暴露消费级 RGB-D 相机（RealSense D435i / L515）在反光、透明或边缘处的空洞难以靠单目深度增强彻底修复，<code>ETA0-27B</code> 真机测试中细马克笔抓放亦告失败。</li>
+        <li><strong>强化学习闭环尚未打通</strong>：如图 9 路线图所示，将可信审计轨迹（Trusted Rollouts）送入后训练并通过留出集回归测试闭环演进（尤其是引入在线或离线 RL 突破 SFT 数据天花板）目前仍停留在下一阶段研究目标。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/openeta-roadmap-quiet-academic-blue-20260801.jpg" alt="OpenETA 研究路线图：从单臂任务闭环到多智能体协同与可验证经验训练">
+        <figcaption>图 9（原文 Figure 7）：OpenETA 分阶段演进路线图。从当前单臂抓取放置/铰接任务迈向双臂多智能体协同与高动态接触操控，每一阶段均由可复现成功率、安全性与留出集无退化门控（Gate 1 / Gate 2）把关；底部自进化训练闭环为规划中的研究目标而非当前版本已实现能力。</figcaption>
+      </figure>
+
+      <h3>独立审视与方法论疑点</h3>
+      <ul>
+        <li><span class="interp">解读</span><strong>域内（+65.00 pp）与域外（+4.59 pp）泛化落差巨大，SFT 的跨环境几何泛化证据依然薄弱</strong>：<code>ETA0-27B</code> 在 1,640 局总榜上看似取得 +52.19 pp 的惊人跃升，但拆解数据来源可见，<strong>98.7% 的净增成功局（845/856）来自 Stage 1 训练集已包含的 LIBERO 与 LIBERO-Pro</strong>；而在真正检验零样本跨环境泛化的未见基准 <strong>RoboCasa（240 局）</strong> 上，<code>ETA0-27B</code> 相比基座 <code>Qwen3.8-27B</code> 仅从 <strong>35.83%</strong> 升至 <strong>40.42%（仅多成功 11 局）</strong>，且训练中途的 <code>step2500</code> 检查点甚至跌至 <strong>25.42%</strong>（低于微调前基座 10.41 pp）。对比完全不接触 LIBERO 数据、仅在 5,000 个合成环境中训练即在 LIBERO-Pro 零样本取得 56.1% 的 RoMA，纯多源 SFT 究竟内化了多少普适手眼几何规律、又有多少比重是在记忆特定仿真器资产与相机外参分布，仍需在更多严格隔离的未见环境中加以证伪。</li>
+        <li><span class="interp">解读</span><strong>v2 开源版本的成绩口径与权重归属存在披露断层</strong>：相比 v1 论文近乎严苛的 SHA-256 预注册审计规范，12 月发布的 <code>ETA0-27B</code> 在实验透明度上存在三处模糊地带：（1）公开仓库提供 JSON 版 <code>step6000</code> 与 XML 版 <code>1204</code> 两套权重，模型卡明确声明两者分数不可互认，但项目页未交代 83.25% 主成绩出自哪一权重；（2）仓库 <code>eta0/run.py</code> 默认开启改写后的 LIBERO 指令（<code>--instruction-mode revised</code>）与仿真器进度查询（<code>--completion-query</code>），官方未披露正式跑分时这两项开关的状态；（3）NVFP4 模型卡写明尚未测试仿真成功率与 RTX 5090，项目页却给出了 5090 NVFP4 达 77.50% 的结果，文档间尚未对齐。此外，其 LIBERO-Pro 采用 1,000 局协议，不可与 RoMA（56.1%）和 PEAR（65.9%）采用的 3,000 局协议直接横向比大小。</li>
+        <li><span class="interp">解读</span><strong>核心训练成本与单轮 Token 开销缺失，真机定量样本量过小</strong>：<code>ETA0-27B</code> 未披露两阶段 SFT 的总训练 token 量、学习率调度、GPU 小时数，亦未公布评测时每轮思维链平均消耗多少 tokens 与多少秒；通用基准仅评测了代码任务（SWE-bench Pro V2 与 LiveCodeBench v6），缺乏通用多模态视觉理解基准（如 MMMU、MathVista）的遗忘检验；真机评测虽然展示了亮眼的视频，但带有明确成功分母的定量试验总计仅 <strong>15 次</strong>（常规桌面 9/10 + 未见物体 3/5），尚不足以支撑稳健的物理可靠性结论。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <ul>
+            <li><strong>ETA（Embodied Task Agent，具身任务智能体）</strong>：以高层多模态规划器为核心、通过受宿主管控的原子工具接口与物理世界做单步闭环交互的智能体范式，区别于直接输出连续动作序列的端到端 VLA。</li>
+            <li><strong>Host-Owned Interface（宿主受控接口）</strong>：独立于模型之外的运行时软件层，负责注册工具契约、校验参数与观测新鲜度、拦截越权或前置证据缺失的物理调用，并核发可信环境回执。</li>
+            <li><strong>Environment Receipt（可信环境回执，<code>openeta.environment_receipt.v1</code>）</strong>：由宿主直接从仿真器或底层硬件传感器采信并绑定当前执行会话 ID 的状态变更与奖励凭证，防止模型文本或普通工具虚报任务完成。</li>
+            <li><strong>Measured TCP Overlay（腕部实测 TCP 坐标轴投影）</strong>：根据机械臂正运动学实测位姿与手眼标定矩阵，将基座坐标系 $X, Y, Z$ 轴平移至夹爪工具中心点（TCP）并按真实物理尺度（$5\text{ cm}$ 轴长、$1\text{ cm}$ 刻度）绘制在腕部相机图像上的视觉接地层。</li>
+            <li><strong>On-Demand Depth Querying（按需深度查询，<code>mark_point</code> / <code>bbox</code>）</strong>：模型在单目图像尺度拿不准时主动发起的零仿真步只读查询，由 Harness 读取对应像素或矩形框内的深度相机数据并换算为基座系毫米坐标或分位数。</li>
+            <li><strong>DFlash2</strong>：与 <code>ETA0-27B</code> 配套发布的投机解码（Speculative Decoding）草稿模型，在不改变主模型输出分布的前提下在 1$\times$H200 上实现 $3.18\times\text{–}3.44\times$ 解码加速。</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  // =========================================================================
+  // Interactive 1: OpenETA Think - Query Depth - mm Primitive Closed-Loop Sim
+  // =========================================================================
+  const episodes = {
+    depth: [
+      {
+        obsId: 'view1-tick0',
+        stage: 'mark_point',
+        ticks: 0,
+        tcp: [446, -12, 250],
+        gripper: 'open (80 mm)',
+        queryType: 'point',
+        queryPx: [122, 92],
+        cotTitle: 'Turn 1 思考：定位薯片罐顶面中心像素，查精确深度',
+        cot: '外部图确认薯片罐位于左前方、收纳篮在右侧 (+Y)。腕部图上罐顶中心约在像素 (122, 92)，但桌面比当前 TCP (Z=250 mm) 远得多，单靠 TCP 标尺目测会有透视缩尺误差，先调 mark_point 读取精确三维位移。',
+        jsonCmd: `{\n  "stage": "mark_point",\n  "observation_id": "view1-tick0",\n  "camera": "wrist",\n  "pixel_xy_px": [122, 92]\n}`,
+        xmlCmd: `<action>\n  <stage>mark_point</stage>\n  <observation_id>view1-tick0</observation_id>\n  <camera>wrist</camera>\n  <pixel_xy_px>122 92</pixel_xy_px>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `visual_query receipt (executed_ticks: 0, geometry_valid: true)\noptical_depth_mm: 224.0 | surface_point_reference_mm: [538.0, -54.0, 118.0]\ntcp_to_surface_mm: [+92.0, -42.0, -132.0] | queries_used: 1/4`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view1-tick0',
+        stage: 'bbox',
+        ticks: 0,
+        tcp: [446, -12, 250],
+        gripper: 'open (80 mm)',
+        queryType: 'bbox',
+        queryBox: [168, 56, 224, 118],
+        cotTitle: 'Turn 2 思考：同一观测下用 bbox 核查右侧收纳篮高度包络',
+        cot: '刚才 mark_point 未推进物理步，observation_id 仍为 view1-tick0。顺便框选右侧收纳篮区域查询 Z 轴分位数，确认篮沿最高点 p95=128 mm，后续搬运巡航高度需高于 175 mm 以免刮碰篮壁。',
+        jsonCmd: `{\n  "stage": "bbox",\n  "observation_id": "view1-tick0",\n  "camera": "wrist",\n  "bbox_xyxy_px": [336, 112, 448, 236]\n}`,
+        xmlCmd: `<action>\n  <stage>bbox</stage>\n  <observation_id>view1-tick0</observation_id>\n  <camera>wrist</camera>\n  <bbox_xyxy_px>336 112 448 236</bbox_xyxy_px>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `visual_query receipt (executed_ticks: 0, segmented: false)\naxis_percentiles_mm.x: {p10: 505, p50: 540, p90: 575}\naxis_percentiles_mm.y: {p10: +112, p50: +148, p90: +184}\naxis_percentiles_mm.z: {p10: 12, p50: 68, p95: 128} | queries_used: 2/4`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view1-tick0',
+        stage: 'move_to',
+        ticks: 35,
+        tcp: [538, -54, 65],
+        prevTcp: [446, -12, 250],
+        gripper: 'open (80 mm)',
+        cotTitle: 'Turn 3 思考：按实测位移一步下探包络罐身中上部',
+        cot: '罐顶位于 [538, -54, 118] mm，夹爪需再下探约 53 mm 包住罐身中部（目标 Z=65 mm），相对当前实测 TCP [446, -12, 250] 位移为 [+92, -42, -185] mm，保持夹爪张开。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view1-tick0",\n  "delta_position_mm": [92, -42, -185],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "open",\n  "horizon_ticks": 35\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view1-tick0</observation_id>\n  <delta_position_mm>92 -42 -185</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>open</gripper_command>\n  <horizon_ticks>35</horizon_ticks>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `world_mutating executed (35 ticks @ 20 Hz) -> FRESH OBS REQUIRED\nmeasured eef_pose_base: [537.6, -53.8, 65.2] mm (tracking err: 0.5 mm < 180 mm)\nnew observation_id minted: view2-tick35`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view2-tick35',
+        stage: 'move_to',
+        ticks: 15,
+        tcp: [538, -54, 65],
+        prevTcp: [538, -54, 65],
+        gripper: 'close (66 mm · 夹持受阻稳固)',
+        cotTitle: 'Turn 4 思考：新腕部图确认白线横跨罐身，原地闭合夹爪',
+        cot: '新鲜观测 view2-tick35 显示两指连线（白线）居中跨过薯片罐直径。OpenETA 规定段内夹爪状态不变，故单发一次位移为零的 close 指令闭合夹爪，切勿假定闭合必成功，下一步再看实测开度。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view2-tick35",\n  "delta_position_mm": [0, 0, 0],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "close",\n  "horizon_ticks": 15\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view2-tick35</observation_id>\n  <delta_position_mm>0 0 0</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>close</gripper_command>\n  <horizon_ticks>15</horizon_ticks>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `world_mutating executed (15 ticks) -> FRESH OBS view3-tick50\ngripper_open_width_mm: 66.2 mm (non-zero stall indicates cylindrical contact)\nmeasured eef_pose_base: [537.7, -53.9, 65.1] mm`,
+        canPicked: true,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view3-tick50',
+        stage: 'motion_traj',
+        ticks: 50,
+        tcp: [540, 148, 155],
+        prevTcp: [538, -54, 65],
+        knots: [[538, -54, 65], [539, 45, 205], [540, 148, 155]],
+        gripper: 'hold (66 mm · 携罐移动)',
+        cotTitle: 'Turn 5 思考：实测开度 66.2 mm 确认抓牢，用 motion_traj 越过篮沿',
+        cot: '夹爪停在 66.2 mm 而非 0 mm，且腕部画面罐体紧贴指尖。根据 Turn 2 查得的篮沿高度 p95=128 mm，构造三节点绝对位姿轨迹：先拔高至 Z=205 mm 跨过篮壁，再落至收纳篮中心上方 [540, +148, 155] mm。',
+        jsonCmd: `{\n  "stage": "motion_traj",\n  "schema_version": "interactive-keynodes-mm-rotvec-v1",\n  "observation_id": "view3-tick50",\n  "coordinate_frame": "robot0_base",\n  "control_hz": 20, "horizon_ticks": 50, "gripper_command": "hold",\n  "knots": [\n    {"tick": 0,  "position_base_mm": [538, -54, 65],  "rotation_vector_deg": [180, 0, 0]},\n    {"tick": 24, "position_base_mm": [539,  45, 205], "rotation_vector_deg": [180, 0, 0]},\n    {"tick": 49, "position_base_mm": [540, 148, 155], "rotation_vector_deg": [180, 0, 0]}\n  ]\n}`,
+        xmlCmd: `<action>\n  <stage>motion_traj</stage>\n  <observation_id>view3-tick50</observation_id>\n  <gripper_command>hold</gripper_command>\n  <horizon_ticks>50</horizon_ticks>\n  <knots>\n    <knot tick="0"  pos="538 -54 65"  rot="180 0 0"/>\n    <knot tick="24" pos="539 45 205"  rot="180 0 0"/>\n    <knot tick="49" pos="540 148 155" rot="180 0 0"/>\n  </knots>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `world_mutating executed (50 ticks) -> FRESH OBS view4-tick100\nmeasured eef_pose_base: [540.1, 147.8, 154.9] mm | gripper_open_width_mm: 66.1 mm\nobject visually verified directly above basket cavity`,
+        canPicked: true,
+        canPos: [540, 148, 150]
+      },
+      {
+        obsId: 'view4-tick100',
+        stage: 'move_to',
+        ticks: 15,
+        tcp: [540, 148, 155],
+        prevTcp: [540, 148, 155],
+        gripper: 'open (80 mm · 释放入篮)',
+        cotTitle: 'Turn 6 思考：新画面确认薯片罐对准篮心，张开夹爪触发官方奖励',
+        cot: 'view4-tick100 外部与腕部双视角均确认罐身处于篮筐正上方且未脱手，发出原地 open 动作释放物体；仿真器谓词检测到罐体落入篮内即刻核发官方奖励并终止回合。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view4-tick100",\n  "delta_position_mm": [0, 0, 0],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "open",\n  "horizon_ticks": 15\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view4-tick100</observation_id>\n  <delta_position_mm>0 0 0</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>open</gripper_command>\n  <horizon_ticks>15</horizon_ticks>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `openeta.environment_receipt.v1 (host-attested)\nofficial_reward: 1.0 | terminated: true | total_ticks: 115 (5.75 s sim)\nEPISODE VERDICT: TRUSTED SUCCESS (6 calls, 4 world_mutating actions)`,
+        canPicked: false,
+        canPos: [540, 148, 65]
+      }
+    ],
+    rgb: [
+      {
+        obsId: 'view1-tick0',
+        stage: 'move_to',
+        ticks: 35,
+        tcp: [514, -38, 103],
+        prevTcp: [446, -12, 250],
+        gripper: 'open (80 mm)',
+        cotTitle: 'Turn 1 思考（无深度查询）：照搬腕部 TCP 1cm 刻度目测罐体位移',
+        cot: '未启用深度查询。腕部图上罐顶中心距 TCP 原点约 6.8 格红轴刻度，误当成 ΔX=+68 mm（实际因桌面更远应为 +92 mm）；纵向距离仅凭图像大小猜测下探 ΔZ=-147 mm（停在 Z=103 mm，实际需降至 65 mm）。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view1-tick0",\n  "delta_position_mm": [68, -26, -147],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "open",\n  "horizon_ticks": 35\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view1-tick0</observation_id>\n  <delta_position_mm>68 -26 -147</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>open</gripper_command>\n  <horizon_ticks>35</horizon_ticks>\n</action>`,
+        rcptStatus: 'warn',
+        rcpt: `world_mutating executed (35 ticks) -> FRESH OBS view2-tick35\nmeasured eef_pose_base: [514.1, -38.0, 103.0] mm\nWARNING (geometric truth): TCP undershot X by 24 mm and hovers 38 mm too high!`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view2-tick35',
+        stage: 'move_to',
+        ticks: 15,
+        tcp: [514, -38, 103],
+        prevTcp: [514, -38, 103],
+        gripper: 'close (1.2 mm · 空抓闭合！)',
+        cotTitle: 'Turn 2 思考（无深度查询）：俯视视角产生遮挡错觉，提前闭合夹爪',
+        cot: '在腕部俯视图中夹爪指尖恰好遮挡在罐顶正前上方，单目难以分辨剩余 38 mm 高度差，误判已经到位并发出 close 指令。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view2-tick35",\n  "delta_position_mm": [0, 0, 0],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "close",\n  "horizon_ticks": 15\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view2-tick35</observation_id>\n  <delta_position_mm>0 0 0</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>close</gripper_command>\n  <horizon_ticks>15</horizon_ticks>\n</action>`,
+        rcptStatus: 'bad',
+        rcpt: `world_mutating executed (15 ticks) -> FRESH OBS view3-tick50\ngripper_open_width_mm: 1.2 mm (FULLY CLOSED ON AIR — EMPTY GRASP!)\nofficial_reward: 0.0`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view3-tick50',
+        stage: 'move_to',
+        ticks: 15,
+        tcp: [514, -38, 103],
+        prevTcp: [514, -38, 103],
+        gripper: 'open (80 mm · 发现空抓重张)',
+        cotTitle: 'Turn 3 思考：新鲜回执暴露开度仅 1.2 mm，单步闭环捕获空抓失败',
+        cot: '关键闭环纠偏时刻：若为多步开环策略此时已空手移向篮筐；但 ETA 强制读取 view3-tick50，看到 gripper_open_width_mm=1.2 mm 且薯片罐仍在原处，立即重新张开夹爪准备补救。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view3-tick50",\n  "delta_position_mm": [0, 0, 0],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "open",\n  "horizon_ticks": 15\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view3-tick50</observation_id>\n  <delta_position_mm>0 0 0</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>open</gripper_command>\n  <horizon_ticks>15</horizon_ticks>\n</action>`,
+        rcptStatus: 'warn',
+        rcpt: `world_mutating executed (15 ticks) -> FRESH OBS view4-tick65\ngripper_open_width_mm: 80.0 mm | recovery cost: +2 extra mutating actions`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view4-tick65',
+        stage: 'move_to',
+        ticks: 25,
+        tcp: [537, -53, 66],
+        prevTcp: [514, -38, 103],
+        gripper: 'open (80 mm)',
+        cotTitle: 'Turn 4 思考：近距离下透视失真缩小，二次微调对齐罐身',
+        cot: '此时 TCP 距罐顶仅剩约 40 mm，Z_tcp / Z_obj 接近 1，腕部 1 cm 刻度在近处终于恢复准确！从当前实测位姿 [514, -38, 103] 再补 [+23, -15, -37] mm（相对实测位姿，无旧误差累加）。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view4-tick65",\n  "delta_position_mm": [23, -15, -37],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "open",\n  "horizon_ticks": 25\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view4-tick65</observation_id>\n  <delta_position_mm>23 -15 -37</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>open</gripper_command>\n  <horizon_ticks>25</horizon_ticks>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `world_mutating executed (25 ticks) -> FRESH OBS view5-tick90\nmeasured eef_pose_base: [537.0, -53.0, 66.0] mm (now aligned with can body)`,
+        canPicked: false,
+        canPos: [538, -54, 60]
+      },
+      {
+        obsId: 'view5-tick90',
+        stage: 'move_to',
+        ticks: 15,
+        tcp: [537, -53, 66],
+        prevTcp: [537, -53, 66],
+        gripper: 'close (66 mm · 二次抓牢)',
+        cotTitle: 'Turn 5 思考：二次闭合夹爪，实测开度 66.1 mm 验证成功',
+        cot: 'view5-tick90 显示手指已包夹罐身，再次执行原地 close。虽然靠多轮视觉伺服挽回了空抓，但已多耗费 55 个物理步与 2 轮大模型长思维链延迟。',
+        jsonCmd: `{\n  "stage": "move_to",\n  "observation_id": "view5-tick90",\n  "delta_position_mm": [0, 0, 0],\n  "delta_rotation_vector_deg": [0, 0, 0],\n  "gripper_command": "close",\n  "horizon_ticks": 15\n}`,
+        xmlCmd: `<action>\n  <stage>move_to</stage>\n  <observation_id>view5-tick90</observation_id>\n  <delta_position_mm>0 0 0</delta_position_mm>\n  <delta_rotation_vector_deg>0 0 0</delta_rotation_vector_deg>\n  <gripper_command>close</gripper_command>\n  <horizon_ticks>15</horizon_ticks>\n</action>`,
+        rcptStatus: 'ok',
+        rcpt: `world_mutating executed (15 ticks) -> FRESH OBS view6-tick105\ngripper_open_width_mm: 66.1 mm (GRASP VERIFIED on 2nd attempt)`,
+        canPicked: true,
+        canPos: [537, -53, 60]
+      },
+      {
+        obsId: 'view6-tick105',
+        stage: 'motion_traj',
+        ticks: 55,
+        tcp: [540, 148, 122],
+        prevTcp: [537, -53, 66],
+        knots: [[537, -53, 66], [539, 50, 134], [540, 148, 122]],
+        gripper: 'hold (擦碰篮壁风险)',
+        cotTitle: 'Turn 6 思考（无 bbox 篮高先验）：搬运高度偏低，罐底擦碰收纳篮边缘',
+        cot: '由于未用 bbox 查收纳篮上沿高度 (128 mm)，模型凭经验设定中间巡航点 Z=134 mm，罐底（低于 TCP 约 45 mm）在跨入篮筐时擦碰篮壁，需额外轮次解卡——直观体现了长程多物体任务超时率攀升的根源。',
+        jsonCmd: `{\n  "stage": "motion_traj",\n  "schema_version": "interactive-keynodes-mm-rotvec-v1",\n  "observation_id": "view6-tick105",\n  "coordinate_frame": "robot0_base",\n  "control_hz": 20, "horizon_ticks": 55, "gripper_command": "hold",\n  "knots": [\n    {"tick": 0,  "position_base_mm": [537, -53,  66], "rotation_vector_deg": [180, 0, 0]},\n    {"tick": 27, "position_base_mm": [539,  50, 134], "rotation_vector_deg": [180, 0, 0]},\n    {"tick": 54, "position_base_mm": [540, 148, 122], "rotation_vector_deg": [180, 0, 0]}\n  ]\n}`,
+        xmlCmd: `<action>\n  <stage>motion_traj</stage>\n  <observation_id>view6-tick105</observation_id>\n  <gripper_command>hold</gripper_command>\n  <horizon_ticks>55</horizon_ticks>\n  <knots>\n    <knot tick="0"  pos="537 -53 66"  rot="180 0 0"/>\n    <knot tick="27" pos="539 50 134"  rot="180 0 0"/>\n    <knot tick="54" pos="540 148 122" rot="180 0 0"/>\n  </knots>\n</action>`,
+        rcptStatus: 'warn',
+        rcpt: `world_mutating executed (55 ticks) -> FRESH OBS view7-tick160\nrim contact detected: can bottom Z=89 mm < basket rim Z=128 mm\nofficial_reward: 0.0 (requires extra lift-and-realign turns)`,
+        canPicked: true,
+        canPos: [539, 118, 124]
+      }
+    ]
+  };
+
+  let loopMode = 'depth';
+  let fmtMode = 'json';
+  let stepIdx = 0;
+  let staleInjected = false;
+
+  const loopSvg = document.getElementById('eta-loop-svg');
+  const stepTabs = document.getElementById('eta-step-tabs');
+  const loopBadge = document.getElementById('eta-loop-badge');
+  const obsIdEl = document.getElementById('eta-obs-id');
+  const stageTagEl = document.getElementById('eta-stage-tag');
+  const cotBox = document.getElementById('eta-cot-box');
+  const cmdBox = document.getElementById('eta-cmd-box');
+  const gateTag = document.getElementById('eta-gate-tag');
+  const rcptBox = document.getElementById('eta-rcpt-box');
+  const loopRead = document.getElementById('eta-loop-read');
+  const staleBtn = document.getElementById('eta-stale-btn');
+
+  function buildStepTabs() {
+    stepTabs.innerHTML = '';
+    const list = episodes[loopMode];
+    list.forEach((s, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'eta-step-btn';
+      b.textContent = `T${i + 1} · ${s.stage}`;
+      if (i === stepIdx) b.setAttribute('aria-current', 'step');
+      b.addEventListener('click', () => {
+        stepIdx = i;
+        staleInjected = false;
+        renderLoop();
+      });
+      stepTabs.appendChild(b);
+    });
+  }
+
+  function renderLoop() {
+    const list = episodes[loopMode];
+    if (stepIdx >= list.length) stepIdx = list.length - 1;
+    buildStepTabs();
+    const cur = list[stepIdx];
+
+    loopBadge.textContent = `Turn ${stepIdx + 1} / ${list.length} · ${loopMode === 'depth' ? '按需深度查询开启' : '纯 RGB 目测'}`;
+    obsIdEl.textContent = `current obs_id: ${cur.obsId}`;
+    staleBtn.textContent = staleInjected ? '恢复合法 observation_id' : '注入过期 observation_id 测试闸门';
+
+    if (staleInjected) {
+      stageTagEl.textContent = `stage: ${cur.stage} · BLOCKED (0 ticks)`;
+      cotBox.innerHTML = `<b>闸门压力测试：模型引用了过期观测令牌 view0-stale</b>若模型在长上下文中误拿旧观测 ID 发出物理动作，Host Interface 会在 Equation (2) 处直接拒绝派发，不推进任何物理仿真步，并将精确不匹配原因写回下一轮上下文。`;
+      const rawCmd = fmtMode === 'json' ? cur.jsonCmd : cur.xmlCmd;
+      cmdBox.textContent = rawCmd.replace(cur.obsId, 'view0-stale');
+      gateTag.textContent = 'gate: REJECTED (stale_observation_id)';
+      rcptBox.dataset.status = 'bad';
+      rcptBox.textContent = `HOST GATE REJECTION (openeta.tool_result.v1: success=false, executed_ticks=0)\nerror: observation_id "view0-stale" != current "${cur.obsId}".\nRuntime Invariant enforced: action_dispatched = ∅ (calls_used +1, world unchanged).`;
+    } else {
+      stageTagEl.textContent = `stage: ${cur.stage} · ${cur.ticks} ticks`;
+      cotBox.innerHTML = `<b>${cur.cotTitle}</b>${cur.cot}`;
+      cmdBox.textContent = fmtMode === 'json' ? cur.jsonCmd : cur.xmlCmd;
+      gateTag.textContent = 'gate: PASS (schema + obs_id verified)';
+      rcptBox.dataset.status = cur.rcptStatus;
+      rcptBox.textContent = cur.rcpt;
+    }
+
+    // Draw dual SVG: Top = Wrist Camera View (x:8..236, y:8..172) + Legend/Info (x:246..422)
+    // Bottom = Base-frame XZ/YZ Side Trajectory View (x:8..422, y:186..348)
+    loopSvg.innerHTML = '';
+
+    // 1. Wrist RGB Viewport
+    loopSvg.appendChild(el('rect', { x: 8, y: 8, width: 228, height: 162, rx: 5, fill: 'var(--bg)', stroke: 'var(--line-2)' }));
+    loopSvg.appendChild(el('text', { x: 16, y: 23, class: 'm', style: 'font-size:10.5px;fill:var(--muted)' }, 'Wrist RGB + Measured TCP Overlay'));
+
+    // Tabletop grid inside wrist view
+    for (let gx = 36; gx <= 212; gx += 44) {
+      loopSvg.appendChild(el('line', { x1: gx, y1: 30, x2: gx, y2: 164, stroke: 'var(--line)', 'stroke-width': 0.7 }));
+    }
+    for (let gy = 48; gy <= 156; gy += 36) {
+      loopSvg.appendChild(el('line', { x1: 14, y1: gy, x2: 230, y2: gy, stroke: 'var(--line)', 'stroke-width': 0.7 }));
+    }
+
+    // Basket in wrist view (right side)
+    const basketShiftX = (cur.tcp[1] - (-12)) * -0.32;
+    const bx = 176 + basketShiftX;
+    loopSvg.appendChild(el('rect', { x: bx, y: 58, width: 48, height: 56, rx: 4, fill: 'var(--surface-2)', stroke: 'var(--c2)', 'stroke-width': 1.4 }));
+    loopSvg.appendChild(el('rect', { x: bx + 6, y: 64, width: 36, height: 44, rx: 2, fill: 'var(--bg)', stroke: 'var(--line-2)', 'stroke-width': 1 }));
+    loopSvg.appendChild(el('text', { x: bx + 24, y: 90, 'text-anchor': 'middle', style: 'font-size:9.5px;fill:var(--c2)' }, '收纳篮'));
+
+    // Chips can in wrist view
+    const tcpX = 116, tcpY = 112;
+    const heightScale = Math.max(0.55, Math.min(1.45, 220 / Math.max(85, cur.tcp[2] + 35)));
+    let canScreenX, canScreenY;
+    if (cur.canPicked) {
+      canScreenX = tcpX;
+      canScreenY = tcpY;
+    } else if (cur.canPos[1] > 100) {
+      canScreenX = bx + 24;
+      canScreenY = 86;
+    } else {
+      canScreenX = tcpX + (cur.canPos[1] - cur.tcp[1]) * 0.42;
+      canScreenY = tcpY - (cur.canPos[0] - cur.tcp[0]) * 0.22;
+    }
+    const canR = 15 * heightScale;
+    loopSvg.appendChild(el('circle', { cx: canScreenX, cy: canScreenY, r: canR, fill: 'var(--c5s)', stroke: 'var(--c5)', 'stroke-width': 1.8 }));
+    loopSvg.appendChild(el('text', { x: canScreenX, y: canScreenY + 3.5, 'text-anchor': 'middle', style: 'font-size:9.5px;font-weight:600;fill:var(--c5)' }, '薯片'));
+
+    // Gripper fingers + white finger-span line at TCP center (tcpX, tcpY)
+    const jawHalf = cur.gripper.startsWith('open') ? 26 : (cur.gripper.includes('1.2') ? 4 : 17);
+    loopSvg.appendChild(el('line', { x1: tcpX - jawHalf, y1: tcpY, x2: tcpX + jawHalf, y2: tcpY, stroke: 'var(--ink)', 'stroke-width': 1.8, 'stroke-dasharray': '3 2' }));
+    loopSvg.appendChild(el('rect', { x: tcpX - jawHalf - 5, y: tcpY - 9, width: 5, height: 18, rx: 1.5, fill: 'var(--ink-2)' }));
+    loopSvg.appendChild(el('rect', { x: tcpX + jawHalf, y: tcpY - 9, width: 5, height: 18, rx: 1.5, fill: 'var(--ink-2)' }));
+
+    // Projected robot0_base TCP axes: Red +X (up-forward), Green +Y (right), Blue +Z (up-left foreshortened) with 5 ticks (1cm each)
+    const axLen = 40;
+    // +X axis (upward in wrist view = forward in robot0_base)
+    loopSvg.appendChild(el('line', { x1: tcpX, y1: tcpY, x2: tcpX, y2: tcpY - axLen, stroke: 'var(--bad)', 'stroke-width': 2 }));
+    // +Y axis (rightward in wrist view)
+    loopSvg.appendChild(el('line', { x1: tcpX, y1: tcpY, x2: tcpX + axLen, y2: tcpY, stroke: 'var(--c1)', 'stroke-width': 2 }));
+    // +Z axis (diagonal projection)
+    loopSvg.appendChild(el('line', { x1: tcpX, y1: tcpY, x2: tcpX - 22, y2: tcpY - 24, stroke: 'var(--acc-dist)', 'stroke-width': 2 }));
+    for (let t = 1; t <= 5; t++) {
+      const f = (axLen / 5) * t;
+      loopSvg.appendChild(el('line', { x1: tcpX - 2.5, y1: tcpY - f, x2: tcpX + 2.5, y2: tcpY - f, stroke: 'var(--bad)', 'stroke-width': 1.1 }));
+      loopSvg.appendChild(el('line', { x1: tcpX + f, y1: tcpY - 2.5, x2: tcpX + f, y2: tcpY + 2.5, stroke: 'var(--c1)', 'stroke-width': 1.1 }));
+    }
+    loopSvg.appendChild(el('circle', { cx: tcpX, cy: tcpY, r: 3.2, fill: 'var(--bg)', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+    loopSvg.appendChild(el('text', { x: tcpX + 5, y: tcpY - axLen + 4, class: 'm', style: 'font-size:9.5px;font-weight:600;fill:var(--bad)' }, '+X'));
+    loopSvg.appendChild(el('text', { x: tcpX + axLen + 3, y: tcpY + 3, class: 'm', style: 'font-size:9.5px;font-weight:600;fill:var(--c1)' }, '+Y'));
+    loopSvg.appendChild(el('text', { x: tcpX - 34, y: tcpY - 25, class: 'm', style: 'font-size:9.5px;font-weight:600;fill:var(--acc-dist)' }, '+Z'));
+
+    // Visual Query overlay (mark_point crosshair or bbox rectangle)
+    if (!staleInjected && cur.queryType === 'point') {
+      const qx = canScreenX, qy = canScreenY;
+      loopSvg.appendChild(el('circle', { cx: qx, cy: qy, r: 8, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.6 }));
+      loopSvg.appendChild(el('line', { x1: qx - 12, y1: qy, x2: qx + 12, y2: qy, stroke: 'var(--accent)', 'stroke-width': 1.4 }));
+      loopSvg.appendChild(el('line', { x1: qx, y1: qy - 12, x2: qx, y2: qy + 12, stroke: 'var(--accent)', 'stroke-width': 1.4 }));
+      loopSvg.appendChild(el('text', { x: qx - 42, y: qy - 13, class: 'm', style: 'font-size:9.5px;font-weight:600;fill:var(--accent)' }, 'mark_point'));
+    } else if (!staleInjected && cur.queryType === 'bbox') {
+      loopSvg.appendChild(el('rect', { x: bx - 3, y: 55, width: 54, height: 62, rx: 3, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.8, 'stroke-dasharray': '4 2' }));
+      loopSvg.appendChild(el('text', { x: bx - 2, y: 51, class: 'm', style: 'font-size:9.5px;font-weight:600;fill:var(--accent)' }, 'bbox p95_z=128'));
+    }
+
+    // Top-right mini status card inside SVG (x: 246..422, y: 8..170)
+    loopSvg.appendChild(el('rect', { x: 246, y: 8, width: 176, height: 162, rx: 5, fill: 'var(--surface)', stroke: 'var(--line)' }));
+    loopSvg.appendChild(el('text', { x: 256, y: 27, class: 't', style: 'font-size:11.5px' }, '腕部叠加层说明'));
+    const notes = [
+      ['红X / 绿Y / 蓝Z', '基座轴平移至实测 TCP'],
+      ['轴长 50 mm', '每格刻度 = 10 mm'],
+      ['虚线指间连线', '标示夹爪合拢方向'],
+      ['注意透视效应', '刻度仅在 TCP 深度准']
+    ];
+    notes.forEach(([k, v], idx) => {
+      const ny = 48 + idx * 30;
+      loopSvg.appendChild(el('text', { x: 256, y: ny, class: 'm', style: 'font-size:10.5px;font-weight:600;fill:var(--ink)' }, k));
+      loopSvg.appendChild(el('text', { x: 256, y: ny + 13, style: 'font-size:10.2px;fill:var(--muted)' }, v));
+    });
+
+    // 2. Bottom Elevation View: robot0_base Y-Z plane (-100..+210 mm Y, 0..270 mm Z)
+    loopSvg.appendChild(el('rect', { x: 8, y: 180, width: 414, height: 168, rx: 5, fill: 'var(--bg)', stroke: 'var(--line-2)' }));
+    loopSvg.appendChild(el('text', { x: 18, y: 197, class: 'm', style: 'font-size:10.5px;fill:var(--muted)' }, '基座系侧视剖面 (Y-Z, mm) · 桌面 Z=0 · 篮壁高 Z=128 mm'));
+
+    const mapY = (yMm) => 86 + (yMm + 60) * 1.18; // -60 -> 86, +148 -> 331
+    const mapZ = (zMm) => 324 - zMm * 0.46;       // 0 -> 324, 250 -> 209
+
+    // Tabletop line Z=0
+    loopSvg.appendChild(el('line', { x1: 24, y1: 324, x2: 406, y2: 324, stroke: 'var(--line-2)', 'stroke-width': 1.5 }));
+    for (const zTick of [0, 100, 200]) {
+      const zy = mapZ(zTick);
+      loopSvg.appendChild(el('line', { x1: 44, y1: zy, x2: 402, y2: zy, stroke: 'var(--line)', 'stroke-width': 0.7, 'stroke-dasharray': '2 3' }));
+      loopSvg.appendChild(el('text', { x: 40, y: zy + 3.5, 'text-anchor': 'end', class: 'm', style: 'font-size:9.5px;fill:var(--muted)' }, `${zTick}`));
+    }
+
+    // Basket in elevation: Y in [112, 184], Z in [0, 128]
+    const bY1 = mapY(112), bY2 = mapY(184), bZTop = mapZ(128), bZBot = mapZ(0);
+    loopSvg.appendChild(el('path', {
+      d: `M ${bY1} ${bZTop} L ${bY1} ${bZBot} L ${bY2} ${bZBot} L ${bY2} ${bZTop}`,
+      fill: 'var(--c2s)', stroke: 'var(--c2)', 'stroke-width': 2
+    }));
+    loopSvg.appendChild(el('text', { x: (bY1 + bY2) / 2, y: 339, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--c2)' }, '收纳篮 (+148 mm)'));
+
+    // Chips can in elevation (height 118 mm, center Z = canPos[2])
+    const cY = mapY(cur.canPos[1]);
+    const cZBot = mapZ(cur.canPos[2] - 58);
+    const cZTop = mapZ(cur.canPos[2] + 58);
+    loopSvg.appendChild(el('rect', {
+      x: cY - 12, y: cZTop, width: 24, height: Math.max(12, cZBot - cZTop), rx: 3,
+      fill: 'var(--c5s)', stroke: 'var(--c5)', 'stroke-width': 1.6
+    }));
+    loopSvg.appendChild(el('text', { x: mapY(-54), y: 339, 'text-anchor': 'middle', style: 'font-size:10px;fill:var(--muted)' }, '罐初始位 (-54 mm)'));
+
+    // Historical TCP trajectory up to stepIdx
+    const pts = [];
+    for (let k = 0; k <= stepIdx; k++) {
+      const st = list[k];
+      if (k === stepIdx && staleInjected) break;
+      if (st.knots) {
+        st.knots.forEach((kn) => pts.push([mapY(kn[1]), mapZ(kn[2])]));
+      } else {
+        pts.push([mapY(st.tcp[1]), mapZ(st.tcp[2])]);
+      }
+    }
+    if (pts.length > 1) {
+      loopSvg.appendChild(el('polyline', {
+        points: pts.map((p) => p.join(',')).join(' '),
+        fill: 'none', stroke: loopMode === 'depth' ? 'var(--c1)' : 'var(--c2)',
+        'stroke-width': 2, 'stroke-dasharray': '4 2'
+      }));
+    }
+
+    // Current TCP marker
+    const dispTcp = (staleInjected && stepIdx > 0) ? list[stepIdx - 1].tcp : (staleInjected ? [446, -12, 250] : cur.tcp);
+    const tx = mapY(dispTcp[1]), tz = mapZ(dispTcp[2]);
+    loopSvg.appendChild(el('line', { x1: tx, y1: 186, x2: tx, y2: tz - 8, stroke: 'var(--ink-2)', 'stroke-width': 2.2 }));
+    loopSvg.appendChild(el('path', {
+      d: `M ${tx - 9} ${tz - 8} L ${tx + 9} ${tz - 8} M ${tx - 9} ${tz - 8} L ${tx - 9} ${tz + 5} M ${tx + 9} ${tz - 8} L ${tx + 9} ${tz + 5}`,
+      fill: 'none', stroke: staleInjected ? 'var(--bad)' : 'var(--c1)', 'stroke-width': 2.2
+    }));
+    loopSvg.appendChild(el('circle', { cx: tx, cy: tz, r: 3.5, fill: staleInjected ? 'var(--bad)' : 'var(--c1)' }));
+
+    // Cumulative stats
+    let cumTicks = 0, mutCount = 0;
+    for (let k = 0; k <= stepIdx; k++) {
+      if (k === stepIdx && staleInjected) continue;
+      cumTicks += list[k].ticks;
+      if (list[k].ticks > 0) mutCount++;
+    }
+    loopRead.innerHTML =
+      `<span>实测 TCP：<b>[${dispTcp[0]}, ${dispTcp[1]}, ${dispTcp[2]}] mm</b></span>` +
+      `<span>夹爪：<b>${cur.gripper}</b></span>` +
+      `<span>累计改变世界动作：<b>${mutCount} 次</b></span>` +
+      `<span>累计仿真步：<b>${cumTicks} ticks (${(cumTicks / 20).toFixed(2)} s)</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('eta-depth-seg'), (v) => {
+    loopMode = v;
+    stepIdx = 0;
+    staleInjected = false;
+    renderLoop();
+  });
+  V4U.seg(document.getElementById('eta-fmt-seg'), (v) => {
+    fmtMode = v;
+    renderLoop();
+  });
+  document.getElementById('eta-prev-btn').addEventListener('click', () => {
+    stepIdx = Math.max(0, stepIdx - 1);
+    staleInjected = false;
+    renderLoop();
+  });
+  document.getElementById('eta-next-btn').addEventListener('click', () => {
+    stepIdx = Math.min(episodes[loopMode].length - 1, stepIdx + 1);
+    staleInjected = false;
+    renderLoop();
+  });
+  staleBtn.addEventListener('click', () => {
+    staleInjected = !staleInjected;
+    renderLoop();
+  });
+  V4U.onTheme(renderLoop);
+
+  // =========================================================================
+  // Interactive 2: Wrist TCP Ruler Perspective Foreshortening & Ray Geometry
+  // =========================================================================
+  const fSvg = document.getElementById('eta-frustum-svg');
+  const wSvg = document.getElementById('eta-wristproj-svg');
+  const zTcpIn = document.getElementById('eta-z-tcp');
+  const zObjIn = document.getElementById('eta-z-obj');
+  const dxTrueIn = document.getElementById('eta-dx-true');
+  const zTcpOut = document.getElementById('eta-z-tcp-out');
+  const zObjOut = document.getElementById('eta-z-obj-out');
+  const dxTrueOut = document.getElementById('eta-dx-true-out');
+  const perspBadge = document.getElementById('eta-persp-badge');
+  const perspRead = document.getElementById('eta-persp-read');
+
+  function renderPersp() {
+    const zTcp = Number(zTcpIn.value);
+    let zObj = Number(zObjIn.value);
+    if (zObj < zTcp + 10) {
+      zObj = zTcp + 10;
+      zObjIn.value = String(zObj);
+    }
+    const dxTrue = Number(dxTrueIn.value);
+
+    zTcpOut.textContent = `${zTcp} mm`;
+    zObjOut.textContent = `${zObj} mm`;
+    dxTrueOut.textContent = `${dxTrue >= 0 ? '+' : ''}${dxTrue} mm`;
+
+    const fx = 440; // wrist focal length in px for 512x512 camera
+    const ratio = zTcp / zObj;
+    const uObj = 256 + (fx * dxTrue) / zObj;
+    const pxPer10mmTcp = (fx * 10) / zTcp;
+    const pxPer10mmObj = (fx * 10) / zObj;
+    const dxNaive = dxTrue * ratio;
+    const errMm = dxTrue - dxNaive;
+    const dzToSurf = zObj - zTcp;
+
+    perspBadge.textContent = `透视缩尺比 Z_tcp / Z_obj = ${ratio.toFixed(2)} · 单目横向误差 ${Math.abs(errMm).toFixed(1)} mm`;
+
+    // Left SVG: Side/Top Frustum (Camera optical center at top y=26, depth Z goes downward to y=246)
+    fSvg.innerHTML = '';
+    fSvg.appendChild(el('text', { x: 12, y: 18, class: 't', style: 'font-size:12px' }, '1. 腕部相机光学视锥几何（X-Z 截面）'));
+
+    const camX = 190, camY = 36;
+    const zToY = (z) => camY + (z / 440) * 206;
+    const xToScreen = (x) => camX + x * 1.05;
+
+    // Frustum boundary rays (at Z=430, half-width ~ 430 * 256 / 440 = 250 mm -> clipped nicely)
+    fSvg.appendChild(el('line', { x1: camX, y1: camY, x2: camX - 165, y2: zToY(430), stroke: 'var(--line-2)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    fSvg.appendChild(el('line', { x1: camX, y1: camY, x2: camX + 165, y2: zToY(430), stroke: 'var(--line-2)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    fSvg.appendChild(el('line', { x1: camX, y1: camY, x2: camX, y2: zToY(430), stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    // Camera icon
+    fSvg.appendChild(el('rect', { x: camX - 16, y: camY - 10, width: 32, height: 12, rx: 2, fill: 'var(--ink)' }));
+    fSvg.appendChild(el('text', { x: camX + 22, y: camY, class: 'm', style: 'font-size:10px;fill:var(--muted)' }, '腕部光心 (0,0)'));
+
+    // TCP plane at zTcp
+    const yTcp = zToY(zTcp);
+    fSvg.appendChild(el('line', { x1: 28, y1: yTcp, x2: 352, y2: yTcp, stroke: 'var(--c1)', 'stroke-width': 1.2, 'stroke-dasharray': '4 2' }));
+    // 50 mm TCP +X ruler on TCP plane
+    fSvg.appendChild(el('line', { x1: camX, y1: yTcp, x2: xToScreen(50), y2: yTcp, stroke: 'var(--bad)', 'stroke-width': 3 }));
+    fSvg.appendChild(el('circle', { cx: camX, cy: yTcp, r: 3.5, fill: 'var(--c1)' }));
+    fSvg.appendChild(el('text', { x: 30, y: yTcp - 5, class: 'm', style: 'font-size:10px;fill:var(--c1)' }, `TCP 平面 Z=${zTcp} mm (50 mm 标尺)`));
+
+    // Object surface plane at zObj
+    const yObj = zToY(zObj);
+    fSvg.appendChild(el('line', { x1: 28, y1: yObj, x2: 352, y2: yObj, stroke: 'var(--c2)', 'stroke-width': 1.5 }));
+    fSvg.appendChild(el('text', { x: 30, y: yObj + 14, class: 'm', style: 'font-size:10px;fill:var(--c2)' }, `目标表面 Z=${zObj} mm (ΔZ=${dzToSurf} mm)`));
+
+    // Ray from camera through TCP plane intersection to true target point (dxTrue, zObj)
+    const targetX = xToScreen(dxTrue);
+    const naiveX = xToScreen(dxNaive);
+    fSvg.appendChild(el('line', { x1: camX, y1: camY, x2: targetX, y2: yObj, stroke: 'var(--accent)', 'stroke-width': 1.8 }));
+
+    // Apparent intersection on TCP plane (dxNaive)
+    fSvg.appendChild(el('circle', { cx: naiveX, cy: yTcp, r: 4, fill: 'var(--bg)', stroke: 'var(--bad)', 'stroke-width': 1.8 }));
+    // Vertical drop showing error between dxNaive and dxTrue
+    fSvg.appendChild(el('line', { x1: naiveX, y1: yTcp, x2: naiveX, y2: yObj, stroke: 'var(--bad)', 'stroke-width': 1.2, 'stroke-dasharray': '2 2' }));
+    if (Math.abs(targetX - naiveX) > 3) {
+      fSvg.appendChild(el('line', { x1: naiveX, y1: yObj - 7, x2: targetX, y2: yObj - 7, stroke: 'var(--bad)', 'stroke-width': 2 }));
+    }
+
+    // True object marker
+    fSvg.appendChild(el('circle', { cx: targetX, cy: yObj, r: 5.5, fill: 'var(--c5)', stroke: 'var(--ink)', 'stroke-width': 1.2 }));
+    fSvg.appendChild(el('text', {
+      x: Math.min(342, Math.max(38, targetX)),
+      y: yObj - 12,
+      'text-anchor': 'middle',
+      class: 'm',
+      style: 'font-size:10px;font-weight:600;fill:var(--ink)'
+    }, `真实点 (${dxTrue >= 0 ? '+' : ''}${dxTrue} mm)`));
+
+    // Right SVG: Simulated 512x512 Wrist Image Projection
+    wSvg.innerHTML = '';
+    wSvg.appendChild(el('text', { x: 12, y: 18, class: 't', style: 'font-size:12px' }, '2. 腕部 512×512 画面中的标尺与目标投影'));
+
+    // Viewport box: 512 px mapped to 280 px wide (scale = 280 / 512 = 0.546875)
+    const vpX = 50, vpY = 30, vpW = 280, vpH = 212;
+    const sPx = vpW / 512;
+    const cx = vpX + vpW / 2, cy = vpY + 122;
+
+    wSvg.appendChild(el('rect', { x: vpX, y: vpY, width: vpW, height: vpH, rx: 5, fill: 'var(--bg)', stroke: 'var(--line-2)' }));
+    wSvg.appendChild(el('line', { x1: cx, y1: vpY, x2: cx, y2: vpY + vpH, stroke: 'var(--line)', 'stroke-width': 0.8, 'stroke-dasharray': '2 3' }));
+    wSvg.appendChild(el('line', { x1: vpX, y1: cy, x2: vpX + vpW, y2: cy, stroke: 'var(--line)', 'stroke-width': 0.8, 'stroke-dasharray': '2 3' }));
+
+    // Projected target cylinder at uObj
+    const objScreenX = vpX + uObj * sPx;
+    const objScreenR = Math.max(7, (fx * 28 / zObj) * sPx);
+    wSvg.appendChild(el('circle', { cx: objScreenX, cy: cy, r: objScreenR, fill: 'var(--c5s)', stroke: 'var(--c5)', 'stroke-width': 1.8 }));
+    // mark_point crosshair on target
+    wSvg.appendChild(el('line', { x1: objScreenX - 9, y1: cy, x2: objScreenX + 9, y2: cy, stroke: 'var(--accent)', 'stroke-width': 1.4 }));
+    wSvg.appendChild(el('line', { x1: objScreenX, y1: cy - 9, x2: objScreenX, y2: cy + 9, stroke: 'var(--accent)', 'stroke-width': 1.4 }));
+    wSvg.appendChild(el('text', {
+      x: Math.min(vpX + vpW - 44, Math.max(vpX + 44, objScreenX)),
+      y: cy - objScreenR - 6,
+      'text-anchor': 'middle',
+      class: 'm',
+      style: 'font-size:9.8px;font-weight:600;fill:var(--accent)'
+    }, `u=${Math.round(uObj)} px`));
+
+    // Projected TCP 50 mm +X ruler (horizontal right for clear visual ruler comparison) & -X ghost ticks
+    const ruler50Screen = 5 * pxPer10mmTcp * sPx;
+    wSvg.appendChild(el('line', { x1: cx, y1: cy, x2: cx + ruler50Screen, y2: cy, stroke: 'var(--bad)', 'stroke-width': 2.6 }));
+    wSvg.appendChild(el('line', { x1: cx, y1: cy, x2: cx, y2: cy - ruler50Screen * 0.85, stroke: 'var(--c1)', 'stroke-width': 2.2 }));
+    for (let k = -10; k <= 10; k++) {
+      if (k === 0) continue;
+      const tx = cx + k * pxPer10mmTcp * sPx;
+      if (tx < vpX + 4 || tx > vpX + vpW - 4) continue;
+      const isMain = k > 0 && k <= 5;
+      wSvg.appendChild(el('line', {
+        x1: tx, y1: cy - (isMain ? 5 : 3),
+        x2: tx, y2: cy + (isMain ? 5 : 3),
+        stroke: isMain ? 'var(--bad)' : 'var(--muted)',
+        'stroke-width': isMain ? 1.5 : 0.9,
+        opacity: isMain ? '1' : '0.45'
+      }));
+    }
+    wSvg.appendChild(el('circle', { cx, cy, r: 3.5, fill: 'var(--bg)', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+    wSvg.appendChild(el('text', { x: cx + 4, y: vpY + 18, class: 'm', style: 'font-size:10px;fill:var(--muted)' }, `TCP 平面 1 cm = ${pxPer10mmTcp.toFixed(1)} px | 目标面 1 cm = ${pxPer10mmObj.toFixed(1)} px`));
+
+    // Comparison bracket between TCP center and target pixel
+    const bY = vpY + vpH - 28;
+    wSvg.appendChild(el('line', { x1: cx, y1: bY, x2: objScreenX, y2: bY, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    wSvg.appendChild(el('line', { x1: cx, y1: bY - 4, x2: cx, y2: bY + 4, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    wSvg.appendChild(el('line', { x1: objScreenX, y1: bY - 4, x2: objScreenX, y2: bY + 4, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    wSvg.appendChild(el('text', {
+      x: vpX + vpW / 2,
+      y: vpY + vpH - 8,
+      'text-anchor': 'middle',
+      class: 'm',
+      style: 'font-size:10px;fill:var(--bad)'
+    }, `按 TCP 标尺直读: ${dxNaive >= 0 ? '+' : ''}${dxNaive.toFixed(1)} mm (漏算 ${errMm >= 0 ? '+' : ''}${errMm.toFixed(1)} mm)`));
+
+    perspRead.innerHTML =
+      `<span>像素偏移 Δu：<b>${(uObj - 256 >= 0 ? '+' : '') + (uObj - 256).toFixed(1)} px</b></span>` +
+      `<span>TCP 标尺直读值：<b>${(dxNaive >= 0 ? '+' : '') + dxNaive.toFixed(1)} mm</b></span>` +
+      `<span>单目横向欠冲：<b>${Math.abs(errMm).toFixed(1)} mm</b></span>` +
+      `<span>mark_point 返回 tcp_to_surface_mm：<b>[${dxTrue >= 0 ? '+' : ''}${dxTrue}.0, 0.0, +${dzToSurf}.0] mm</b></span>`;
+  }
+
+  [zTcpIn, zObjIn, dxTrueIn].forEach((inp) => inp.addEventListener('input', renderPersp));
+  V4U.onTheme(renderPersp);
+  renderPersp();
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../ra-vla/"><span>较新</span>RA-VLA</a><a class="nx" href="../motus2/"><span>较早</span>Motus2</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>
