@@ -5,9 +5,13 @@
 <!-- catalog:start -->
 ## 论文
 
-### LLM（3 篇）
+### LLM（7 篇）
 
 - [LLaVA-OneVision-2.5](https://gongshukai.github.io/Vis4Und/papers/llava-onevision-2.5/)（多模态大模型 · arXiv:2612.38897）— 通过 APC 码流峰值块分词与 Fork-and-Commit 全双工架构，单权重统一离线视频理解与 30 fps 实时流交互。
+- [Full-Duplex Is the Next ReAct](https://gongshukai.github.io/Vis4Und/papers/full-duplex-2027/)（多模态大模型 / Agentic RL · Blog · Yiwen Shao）— 80 ms 全双工前端与异步推理后台双系统收敛，拆解评测基准、垂直场景、双向编排、全双工视觉、桌面连接层与具身六大方向。
+- [Frontier SFT Recipe](https://gongshukai.github.io/Vis4Und/papers/frontier-sft/)（大模型 / Agentic RL · Blog · Shuyao Xu）— 系统拆解前沿 SFT 任务覆盖（真实查询、逆向生成与可验证设计任务）与轨迹合成（教师蒸馏、拒绝采样与提示蒸馏）完整配方。
+- [A Visual Guide to Looped Transformers](https://gongshukai.github.io/Vis4Und/papers/looped-transformers/)（大模型 · Blog · Grootendorst）— 图解 Prelude-Core-Coda 深度循环架构，对比 Inkling 2 Mini 与 GLM-5.4 的跨轮稳定门控及长上下文 KV 缓存压缩。
+- [Predicting LoRA Size](https://gongshukai.github.io/Vis4Und/papers/engram-lora-size/)（大模型 · Blog · Engram）— 以香农比特统一度量数据集与适配器，从随机矩阵谱推导单层容量递减律，结合多层超加性标定在 5% 误差内预测最小 LoRA 秩。
 - [BREAD](https://gongshukai.github.io/Vis4Und/papers/bread/)（大模型 / Agentic RL · arXiv:2506.17211）— 采样全错时二分检索最短专家前缀作锚点并分支同策略续写，诱导沿推理链回退的内生课程，约 3 倍加速训练。
 - [LUFFY](https://gongshukai.github.io/Vis4Und/papers/luffy/)（大模型 / Agentic RL · arXiv:2504.14945）— 在 GRPO 组内混入专家轨迹并以 f(r)=r/(r+γ) 放大低概率关键词元梯度，突破同策略探索上限并避免熵坍缩。
 
@@ -56,6 +60,13 @@
 
 ### 视觉基础模型与 3D 视觉（0 篇）
 
+
+### Distributed System & AI Infra（4 篇）
+
+- [RSI-Infra 迁移规律与纯 CPU 模拟](https://gongshukai.github.io/Vis4Und/papers/rba-transfer-law/)（训练与调度 / 推理系统 / Agentic Infra · Blog · ResearchBoost）— 单卡算子优化可跨规模迁移 70%–85% 收益；大模型通信与卸载瓶颈经原版框架纯 CPU 模拟盲测攻克，多卡真机加速 1.30×–2.88×。
+- [Multi-LoRA RL Inference at Scale](https://gongshukai.github.io/Vis4Und/papers/multi-lora-rl-inference/)（推理系统 / 训练与调度 / 算子与硬件 · Blog · Base Labs）— 拆解多 LoRA RL 推理全栈瓶颈：访存 Roofline、MoE 外矩阵共享、陈旧 KV 优先驱逐与多卡 ADP+EP 槽位同步。
+- [RSI-Infra Bench Preview](https://gongshukai.github.io/Vis4Und/papers/rba-rsi-infra-bench/)（Agentic Infra / 推理系统 / 训练与调度 · Blog · ResearchBoost）— 10h Hopper 真机评测 23 个模型优化 8 个真实训练仓库，从 176 份 Trace 拆解协同设计、想法与执行缺口及评测投机案例。
+- [CUDA 护城河正在瓦解：NPU vs GPU 优化对比](https://gongshukai.github.io/Vis4Und/papers/rba-ascend-910c/)（算子与硬件 / Agentic Infra / 训练与调度 · Blog · ResearchBoost）— 在昇腾 910C 与 H200 真机对照 Agent 端到端优化与手写 Ascend C 算子（3DGS / Flash-QSA），验证 MFU/MBU 与 910C Skill 提效。
 
 ## 基础知识
 

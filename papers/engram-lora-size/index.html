@@ -1,0 +1,1441 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=05b3b65f">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>预测任意数据集所需的 LoRA 规模 · Vis4Und</title>
+<meta name="description" content="Engram《Predicting LoRA size for any dataset》中文深度精读：用香农信源编码与逆算术编码统一数据集与适配器的比特标尺，从 Fisher 信息矩阵与 Marchenko–Pastur 定律推导单矩阵 LoRA 容量曲线 C(r)，实证标定深层 Transformer 跨层超加性扩展（1.46→3.29 bpp）、log-logistic 无限算力外推与学习-遗忘容量守恒，并在真实工作区与公开 SFT 数据集上实现约 5% 误差内的最小秩预测。">
+<style>
+.el-lead-svg{
+  display:block;
+  width:100%;
+  height:auto;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+}
+.el-stat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:20px 0 24px;
+}
+@media (max-width:640px){.el-stat-grid{grid-template-columns:1fr}}
+.el-stat-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.6 var(--f-serif);
+}
+.el-stat-card .k{
+  display:block;
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.el-stat-card .v{
+  display:block;
+  font:600 18px/1.3 var(--f-mono);
+  color:var(--ink);
+  margin-bottom:4px;
+  font-variant-numeric:tabular-nums;
+}
+.el-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.el-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 16px;
+}
+.el-ctrl-lbl{
+  font:500 12px/1.3 var(--f-sans);
+  color:var(--muted);
+  min-width:68px;
+}
+.el-preset-wrap{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+}
+.el-chip-btn{
+  font:400 12px/1.3 var(--f-sans);
+  color:var(--ink-2);
+  background:var(--surface);
+  border:1px solid var(--line-2);
+  border-radius:4px;
+  padding:4px 9px;
+  cursor:pointer;
+  transition:all .12s;
+}
+.el-chip-btn:hover{border-color:var(--ink-2);color:var(--ink)}
+.el-chip-btn[aria-pressed="true"]{
+  background:var(--accent);
+  color:var(--on-accent);
+  border-color:var(--accent);
+  font-weight:500;
+}
+.el-stego-box{
+  margin:18px 0 22px;
+  padding:14px 16px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.65 var(--f-sans);
+}
+.el-stego-code{
+  font:400 12px/1.55 var(--f-mono);
+  color:var(--c1);
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:4px;
+  padding:7px 10px;
+  margin:8px 0;
+  word-break:break-all;
+}
+.el-stego-hl{
+  background:var(--accent-soft);
+  color:var(--accent);
+  font-weight:600;
+  padding:1px 5px;
+  border-radius:3px;
+  border:1px solid var(--accent);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/llm/">LLM</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://engram.com/blog/lora-size" target="_blank" rel="noopener">Blog · Engram</a>
+      <span>·</span>
+      <span>Engram</span>
+    </p>
+    <h1>预测任意数据集所需的 LoRA 规模</h1>
+    <p class="blog-subtitle">将微调数据集与低秩适配器统一到香农信息量（bits）标尺下：从随机矩阵谱推导单层容量递减曲线，结合逆算术编码合成精确比特数据标定深层超加性容量，在训练前直接预测拟合任意 SFT 数据集所需的最小 LoRA 秩。</p>
+    <p class="blog-byline">Predicting LoRA size for any dataset · Engram (Nov 24, 2026) · <a href="https://engram.com/blog/lora-size" target="_blank" rel="noopener">Original Post</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <svg class="el-lead-svg" viewBox="0 0 840 296" role="img" aria-label="基于香农信息量与容量曲线预测最小 LoRA 秩的三阶段流程概览">
+        <defs>
+          <marker id="el-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 Z" fill="var(--ink-2)"/>
+          </marker>
+          <marker id="el-arr-c1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 Z" fill="var(--c1)"/>
+          </marker>
+        </defs>
+
+        <!-- Stage 1: Dataset Shannon Bits -->
+        <rect x="20" y="22" width="244" height="252" rx="7" fill="var(--bg)" stroke="var(--line-2)"/>
+        <text x="36" y="47" fill="var(--ink)" font-family="var(--f-sans)" font-size="13.5" font-weight="600">1. 数据集信息量度量 (Bits)</text>
+        <text x="36" y="65" fill="var(--muted)" font-family="var(--f-mono)" font-size="11">Shannon Source Coding under p_θ</text>
+
+        <rect x="36" y="80" width="212" height="58" rx="5" fill="var(--c3s)" stroke="var(--c3)"/>
+        <text x="48" y="100" fill="var(--ink)" font-family="var(--f-sans)" font-size="12" font-weight="600">真实 SFT / 工作区数据集 D</text>
+        <text x="48" y="118" fill="var(--c3)" font-family="var(--f-mono)" font-size="11">YaRN 2M-token 分窗求负对数似然</text>
+        <text x="48" y="132" fill="var(--muted)" font-family="var(--f-mono)" font-size="10.5">bits_θ(D) = -∑ log₂ p_θ(x_i | x_&lt;i)</text>
+
+        <rect x="36" y="150" width="212" height="58" rx="5" fill="var(--c2s)" stroke="var(--c2)"/>
+        <text x="48" y="170" fill="var(--ink)" font-family="var(--f-sans)" font-size="12" font-weight="600">逆算术编码合成标定集</text>
+        <text x="48" y="188" fill="var(--c2)" font-family="var(--f-mono)" font-size="11">N 随机比特 → p_θ 解码为自然文本</text>
+        <text x="48" y="202" fill="var(--muted)" font-family="var(--f-mono)" font-size="10.5">精确可控编码体积 (1.67 KB – 2.69 MB)</text>
+
+        <rect x="36" y="222" width="212" height="38" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="142" y="245" text-anchor="middle" fill="var(--ink)" font-family="var(--f-mono)" font-size="11.5" font-weight="500">统一单位：bits (1 KB = 8,000 bits)</text>
+
+        <!-- Arrow 1 -> 2 -->
+        <line x1="264" y1="148" x2="292" y2="148" stroke="var(--ink-2)" stroke-width="1.5" marker-end="url(#el-arr)"/>
+
+        <!-- Stage 2: Capacity Curve C(r) -->
+        <rect x="296" y="22" width="256" height="252" rx="7" fill="var(--bg)" stroke="var(--c1)" stroke-width="1.4"/>
+        <text x="312" y="47" fill="var(--ink)" font-family="var(--f-sans)" font-size="13.5" font-weight="600">2. LoRA 容量律 C(r) 建模</text>
+        <text x="312" y="65" fill="var(--c1)" font-family="var(--f-mono)" font-size="11">W' = W + (α/r)BA, α = 256</text>
+
+        <!-- Mini Capacity Curve Plot -->
+        <rect x="312" y="78" width="224" height="114" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+        <!-- Axes -->
+        <line x1="336" y1="172" x2="520" y2="172" stroke="var(--line-2)" stroke-width="1"/>
+        <line x1="336" y1="90" x2="336" y2="172" stroke="var(--line-2)" stroke-width="1"/>
+        <!-- Wilks asymptote -->
+        <line x1="336" y1="106" x2="520" y2="106" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>
+        <text x="518" y="99" text-anchor="end" fill="var(--muted)" font-family="var(--f-mono)" font-size="9.2">Wilks 满秩极限 mn/(2 ln 2)</text>
+        <!-- Linear low-rank tangent -->
+        <line x1="336" y1="172" x2="412" y2="100" stroke="var(--c2)" stroke-width="1.1" stroke-dasharray="4 3"/>
+        <text x="342" y="122" fill="var(--c2)" font-family="var(--f-mono)" font-size="9.2">低秩 1.4 bpp</text>
+        <!-- MP concave C(r) curve -->
+        <path d="M 336 172 Q 382 124, 434 113 T 518 107" fill="none" stroke="var(--c1)" stroke-width="2.2"/>
+        <circle cx="395" cy="129" r="3.6" fill="var(--c1)"/>
+        <text x="403" y="133" fill="var(--c1)" font-family="var(--f-mono)" font-size="10" font-weight="600">C(r): 边际递减</text>
+        <text x="430" y="185" text-anchor="middle" fill="var(--muted)" font-family="var(--f-mono)" font-size="9.5">Rank r → (满秩 v_proj 降至 0.48 bpp)</text>
+
+        <!-- Depth super-additivity + conservation pill -->
+        <rect x="312" y="202" width="224" height="58" rx="5" fill="var(--c1s)" stroke="var(--c1)"/>
+        <text x="323" y="221" fill="var(--ink)" font-family="var(--f-sans)" font-size="11.5" font-weight="600">多层超加性 &amp; 容量守恒</text>
+        <text x="323" y="238" fill="var(--c1)" font-family="var(--f-mono)" font-size="10.8">单层 1.46 bpp → 24 层 MLP 3.29 bpp</text>
+        <text x="323" y="253" fill="var(--ink-2)" font-family="var(--f-mono)" font-size="10.5">遗忘比特 / 学习比特 ≈ 1.00</text>
+
+        <!-- Arrow 2 -> 3 -->
+        <line x1="552" y1="148" x2="580" y2="148" stroke="var(--c1)" stroke-width="1.6" marker-end="url(#el-arr-c1)"/>
+
+        <!-- Stage 3: Workspace Rank Provisioning -->
+        <rect x="584" y="22" width="236" height="252" rx="7" fill="var(--bg)" stroke="var(--line-2)"/>
+        <text x="600" y="47" fill="var(--ink)" font-family="var(--f-sans)" font-size="13.5" font-weight="600">3. 最小秩反查与即时配给</text>
+        <text x="600" y="65" fill="var(--muted)" font-family="var(--f-mono)" font-size="11">C_emp(r_pred) = bits_θ(D)</text>
+
+        <rect x="600" y="80" width="204" height="56" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="612" y="99" fill="var(--ink)" font-family="var(--f-sans)" font-size="12" font-weight="600">Engram XS · mlp[23]</text>
+        <text x="612" y="116" fill="var(--muted)" font-family="var(--f-mono)" font-size="10.8">22k tok · 6.8 KB (54.4k bits)</text>
+        <text x="612" y="130" fill="var(--c1)" font-family="var(--f-mono)" font-size="11" font-weight="600">预测 r = 3.45 | 实测 r = 4.26</text>
+
+        <rect x="600" y="146" width="204" height="56" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="612" y="165" fill="var(--ink)" font-family="var(--f-sans)" font-size="12" font-weight="600">GSM8K · mlp[23]</text>
+        <text x="612" y="182" fill="var(--muted)" font-family="var(--f-mono)" font-size="10.8">1.34M tok · 236 KB (1.89M bits)</text>
+        <text x="612" y="196" fill="var(--c1)" font-family="var(--f-mono)" font-size="11" font-weight="600">预测 r = 95.8 | 实测 r = 95.5</text>
+
+        <rect x="600" y="212" width="204" height="48" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="612" y="230" fill="var(--ink)" font-family="var(--f-sans)" font-size="12" font-weight="600">OpenThoughts3 · All-linear</text>
+        <text x="612" y="248" fill="var(--c1)" font-family="var(--f-mono)" font-size="11" font-weight="600">1.2 MB → 预测 5.41 | 实测 ≤5.49</text>
+      </svg>
+      <figcaption>图 1：Engram 预测任意 SFT 数据集最小 LoRA 规模的核心框架。先在基座模型 $p_\theta$ 下度量数据集的香农编码比特数 $\text{bits}_\theta(D)$，再对照理论（Marchenko–Pastur 奇异值尾积分）与实证（多层超加性 + log-logistic 无限步外推）容量曲线反查所需秩 $r$，免去网格扫参即可按需铸造最小规模适配器。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>数据集与适配器统一度量衡</strong>：在基座模型 $\theta$ 下编码文本所需的最小信息量为负对数似然 $\text{bits}_\theta(x) = -\sum_i \log_2 p_\theta(x_i \mid x_{&lt;i})$；利用<strong>逆算术编码</strong>可将任意 $N$ 个随机比特解码为基座模型下编码长度恰好为 $N$ bits 的合成文本，从而精确标定适配器容量。</li>
+          <li><strong>单矩阵 LoRA 单位参数收益递减</strong>：不同于全参数微调的近似线性容量，单层 $m \times n$ 矩阵上秩-$r$ LoRA 的理论容量服从标准高斯随机矩阵前 $r$ 个奇异值的平方和 $C(r) \approx \frac{1}{2\ln 2}\mathbb{E}[\sum_{i=1}^r \sigma_i(Z)^2]$。在 Qwen3.5-0.8B 的 <code>v_proj</code>（$512 \times 1024$）上，低秩区约为 <strong>1.3–1.4 bits/param</strong>，满秩时退化至 Wilks 定理极限 $\frac{mn}{2\ln 2} \approx 378\text{k bits}$（仅 <strong>0.48 bits/param</strong>）。</li>
+          <li><strong>深层超加性与容量守恒</strong>：联合微调多层权重产生显著<strong>超加性（Super-additivity）</strong>——单位参数容量从单层 <code>v_proj</code> 的 <strong>1.46 bpp</strong>（单层 MLP <strong>1.76 bpp</strong>）跃升至 24 层 MLP（72 个线性矩阵）的 <strong>3.29 bpp</strong>；同时模型在基座分布新样本上的遗忘比特数与训练集习得比特数严格对偶（遗忘 $/$ 学习 $\approx \mathbf{1.00}$）。</li>
+          <li><strong>真实工作区免扫参定秩</strong>：利用 YaRN 将上下文扩展至 2M tokens 分窗度量真实数据集比特量，从合成容量曲线直接反查所需秩 $r$，在企业工作区与公开 SFT 数据集上与实测 95% 存储最小秩高度一致（典型误差约 <strong>5%</strong>）。</li>
+        </ul>
+      </div>
+
+      <h2 id="motivation" data-toc="问题与系统背景">问题背景：为什么需要精确预测 LoRA 秩</h2>
+      <p>在面向海量用户的个性化模型服务（如 Engram 为每个用户维护并随信息更新而持续微调的专属模型）中，低秩适配（LoRA；Hu et al., 2021）仍是工业界最主流的定制原语。给定待适配的权重矩阵 $W \in \mathbb{R}^{m \times n}$，LoRA 冻结原矩阵并训练两个低秩因子矩阵的乘积：</p>
+      <div class="eq">
+        $$W' = W + \frac{\alpha}{r} BA, \qquad B \in \mathbb{R}^{m \times r},\; A \in \mathbb{R}^{r \times n}$$
+      </div>
+      <p>其中 $r \ll \min(m, n)$ 为秩，$\alpha$ 为独立于秩的缩放常数（本文固定 $\alpha = 256$，以避免改变秩 $r$ 时混淆有效学习率）。</p>
+      <p>尽管已有大量研究讨论 LoRA 的学习率、挂载模块与训练范式（Biderman et al., 2024；Schulman &amp; Thinking Machines Lab, 2025），<strong>如何为新数据集设定最小且够用的秩 $r$</strong> 始终缺乏定量准则。在系统层面，更小的秩具有直接的工程红利：</p>
+      <ul>
+        <li><strong>多租户并发服务开销更低</strong>：在 S-LoRA（Sheng et al., 2023）与 Punica（Chen et al., 2023）等数千适配器并发驻留架构中，显存带宽与 HBM 槽位直接受控于秩 $r$；</li>
+        <li><strong>解码延迟与存储成本更优</strong>：更小的适配器加载更快、文本生成开销更低（Lanpouthakoun et al., 2026），磁盘持久化体积也成比例缩减；</li>
+        <li><strong>低比特任务无需高秩</strong>：在大基座上，单是 $r=1$ 已能容纳可观信息；诸如强化学习（RL）对齐数据等低信息量信号往往只需秩 1 乃至亚秩级参数（如 VeRA、LoRA-XS，甚至 Morris et al., 2026 仅用 13 个参数习得推理行为）。</li>
+      </ul>
+      <p>反过来，社区普遍知晓“当数据集足够大时 LoRA 会逊色于全参数微调”，却无法在训练前回答：<strong>究竟多大的数据集才需要把秩调大？</strong> Engram 给出的核心破题思路极为简洁：用信息论的同一把尺子——<strong>比特（bits）</strong>——同时度量“数据集在基座模型下的编码体积”与“给定秩的 LoRA 所能承载的最大容量”。</p>
+
+      <h2 id="shannon-coding" data-toc="信息论与逆算术编码">信息论与大模型：从训练损失到逆算术编码</h2>
+      <p>自回归语言模型为任意 token 序列 $x = (x_1, x_2, \dots, x_L)$ 赋予联合概率分布：</p>
+      <div class="eq">
+        $$p_\theta(x) = \prod_{i} p_\theta(x_i \mid x_{&lt;i})$$
+      </div>
+      <p>本质上，语言模型就是一台文本无损压缩器（Chiang, 2023）。根据香农信源编码定理（Shannon, 1948），模型赋予数据的概率越高，编码所需的码长越短；在参数为 $\theta$ 的基座模型下，无损编码字符串 $x$ 所需的精确比特数等于其以 2 为底的负对数似然（Negative Log-Likelihood）：</p>
+      <div class="eq">
+        $$\text{bits}_\theta(x) = -\sum_{i} \log_2 p_\theta(x_i \mid x_{&lt;i})$$
+      </div>
+      <p>这一视角将抽象的交叉熵训练损失直接转化为<strong>模型已存储的数据集比特量</strong>（Blier &amp; Ollivier, 2018）：设固定训练集在初始基座 $\theta_0$ 下的总码长为 $\text{bits}_{\theta_0}(D)$，微调至参数 $\theta_T$ 后码长降至 $\text{bits}_{\theta_T}(D)$，则两者的差值 $\text{bits}_{\theta_0}(D) - \text{bits}_{\theta_T}(D)$ 就是适配器从该数据集中精确吸收并写入权重的信息量。例如原文 Figure 1 中，在单层 <code>mlp[23]</code> 上挂载 rank-6 LoRA 训练一个大小 <strong>6.75 KB</strong> 的数据集至第 3,981 步时，训练损失下降直接对应已存储 <strong>6.67 KB</strong>（存储占比 <strong>98.8%</strong>）。</p>
+
+      <h3>用逆算术编码生成精确 $N$ 比特的合成数据集</h3>
+      <p>要实证测量任意深层 Transformer 上 LoRA 的真实容量极限，必须先构造出“在基座模型 $\theta$ 下信息量<strong>恰好等于 $N$ 比特</strong>”的可控数据集。早期记忆容量研究多依赖随机事实表格（Garcia et al., 2026）或均匀随机 token 串，但这既偏离模型自然文本流形，也难以精确控制相对于基座先验的条件熵。</p>
+      <p>Engram 采用了神经语言隐写术（Neural Linguistic Steganography；Ziegler et al., 2019）中的<strong>逆算术编码（Reverse Arithmetic Coding）</strong>：常规算术编码利用概率分布 $p_\theta$ 将文本映射为 $[0, 1)$ 区间内的一个二进制小数（即压缩比特流）；反过来运行这一过程——先均匀随机抽取 $N$ 个比特作为 $[0, 1)$ 内的二进制指针，再逐步按基座模型预测的下一词条件分布 $p_\theta(x_i \mid x_{&lt;i})$ 切分区间并解码出对应 token——所得序列既是 $p_\theta$ 的合法采样，其在基座模型下的理论码长也精确受控于 $N$ bits。</p>
+
+      <div class="el-stego-box">
+        <div><strong>原文 Figure 2 实例：在 SmolLM2-135M 下将随机比特流解码为自然文本</strong></div>
+        <div class="el-stego-code">110001010100001111110010111001011101100100010001101111111101<span class="el-stego-hl">01100100001</span></div>
+        <p style="margin:6px 0">解码输出（共 23 tokens，总码长 <strong>70.3 bits</strong>）：<br>
+        <code>Once upon a time, there lived a brave little queen named Mina. She had many dreams for her kingdom, but they were always</code><span class="el-stego-hl"><code> won</code></span></p>
+        <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted)">注：由于词表 token 不可再分，实际总码长（70.3 bits）会比输入随机比特略长几个比特。不同词承载的信息量悬殊：高频词 <code>little</code> 仅占约 <strong>2 bits</strong>，冷门设定词 <code>queen</code> 高达约 <strong>11 bits</strong>；末尾第 23 个 token <code>" won"</code> 命中概率 $p = 0.04\%$（词表排位第 248，邻近等概率候选包括 <code>finding</code>、<code>noisy</code>、<code>bound</code>、<code>unclear</code>），单 token 敲定了 <code>01100100001</code> 共 <strong>11.34 bits</strong>。</p>
+      </div>
+
+      <h2 id="theory" data-toc="单矩阵理论容量">单矩阵 LoRA 理论容量：从 Fisher 曲率到随机矩阵谱</h2>
+      <p>全参数微调的记忆容量已被证明随参数量近似线性增长（Allen-Zhu &amp; Li, 2024；Morris et al., 2025；Nichani et al., 2025），即每个参数贡献近似恒定的比特数。但对于单矩阵上的 LoRA，不同奇异方向对模型输出的影响力并不均等：低秩分量优先抢占曲率/梯度信噪比最高的主方向，后续秩只能拾取残余弱方向，因此<strong>必然呈现单位参数容量递减</strong>。</p>
+      <p>原文附录 A 给出了单矩阵秩-$r$ 适配器容量的完整二阶统计推导。核心实验思想是令训练样本直接采样自基座分布 $x \sim p_\theta$——此时不存在真实分布偏移（“信号”为零），对数似然的一切提升全部来自对具体样本随机波动（“噪声”）的纯记忆，从而给出保守且解析可解的单位参数容量基准：</p>
+
+      <ol class="derive">
+        <li>
+          <p><strong>对数似然的二阶展开与 Fisher 替换</strong>：记单矩阵权重微扰 $\Delta \in \mathbb{R}^{m \times n}$ 拉直为向量 $\delta \in \mathbb{R}^{mn}$。在基座参数 $\theta$ 处作二阶泰勒展开，当 $x \sim p_\theta$ 样本充足时，Hessian 矩阵 $H = \nabla^2 \log p_\theta(x)$ 由负 Fisher 信息矩阵 $-F$ 近似：</p>
+          $$\log p_{\theta+\delta}(x) - \log p_\theta(x) \approx \delta^\top g + \frac{1}{2}\delta^\top H \delta \approx \underbrace{\delta^\top g - \frac{1}{2}\delta^\top F \delta}_{Q(\delta)}$$
+        </li>
+        <li>
+          <p><strong>Kronecker 分解（K-FAC）与白化重参数化</strong>：假设矩阵层的 Fisher 信息满足 Kronecker 分解 $F = F_1 \otimes F_2$（Martens &amp; Grosse, 2015），其中 $F_1 \in \mathbb{R}^{m \times m}, F_2 \in \mathbb{R}^{n \times n}$ 可逆。将梯度 $g$ 重排为矩阵 $G \in \mathbb{R}^{m \times n}$，并令白化微扰 $\widetilde{\Delta} = F_1^{1/2}\Delta F_2^{1/2}$、白化梯度 $Z = F_1^{-1/2} G F_2^{-1/2}$，二次目标化为完全平方：</p>
+          $$Q(\widetilde{\Delta}) = \langle \widetilde{\Delta}, Z \rangle - \frac{1}{2}\langle \widetilde{\Delta}, \widetilde{\Delta} \rangle = -\frac{1}{2}\|Z - \widetilde{\Delta}\|_F^2 + \frac{1}{2}\|Z\|_F^2$$
+        </li>
+        <li>
+          <p><strong>Eckart–Young 截断 SVD 与高斯白化谱</strong>：对数似然得分函数 $G$ 均值为零、协方差恰为 $F$；经逆平方根左右白化及鞅中心极限定理，$Z$ 的元素近似独立同分布于标准正态 $Z_{ij} \stackrel{\mathrm{iid}}{\sim} \mathcal{N}(0,1)$。由 Eckart–Young 定理，$\operatorname{rank}(\widetilde{\Delta}) \le r$ 约束下最小化 $\|Z - \widetilde{\Delta}\|_F^2$ 的最优解 $\widetilde{\Delta}^\star$ 恰为保留 $Z$ 前 $r$ 个最大奇异值的截断 SVD，使对数似然净增 $Q(\widetilde{\Delta}^\star) = \frac{1}{2}\sum_{i=1}^r \sigma_i(Z)^2$ nats。除以 $\ln 2$ 换算为比特并取期望，即得单矩阵容量公式：</p>
+          $$C(r) \approx \frac{1}{2\ln 2}\,\mathbb{E}\left[\sum_{i=1}^{r}\sigma_i(Z)^2\right]\ \text{bits}, \qquad Z \in \mathbb{R}^{m \times n},\; Z_{ij} \stackrel{\mathrm{iid}}{\sim} \mathcal{N}(0,1)$$
+        </li>
+        <li>
+          <p><strong>Marchenko–Pastur 渐近闭式曲线</strong>：不妨设 $m \le n$ 且当 $m, n \to \infty$ 时纵横比 $m/n \to \gamma \in (0, 1]$。重标度奇异值平方 $\lambda = \sigma^2 / n$ 收敛至支撑在 $[\lambda_-, \lambda_+]$（$\lambda_\pm = (1 \pm \sqrt{\gamma})^2$）上的 Marchenko–Pastur 分布 $\rho_\gamma(\lambda) = \frac{\sqrt{(\lambda_+ - \lambda)(\lambda - \lambda_-)}}{2\pi\gamma\lambda}$。截取上分位点 $t_r$ 之上的前 $r/m$ 比例谱尾，并代入三角参数化 $\lambda = 1 + \gamma + 2\sqrt{\gamma}\cos\varphi$（$\varphi \in [0, \pi]$），得到无需蒙特卡洛采样的精确参数方程（在 $512 \times 1024$ 规模下相对精确值的近似误差不足 $0.4\%$）：</p>
+          $$\begin{aligned}
+          r(\varphi) &= m \cdot \frac{(1+\gamma)\varphi - 2\sqrt{\gamma}\sin\varphi - 2(1-\gamma)\arctan\!\left(\frac{1-\sqrt{\gamma}}{1+\sqrt{\gamma}}\tan\frac{\varphi}{2}\right)}{2\pi\gamma} \\
+          C(r(\varphi)) &= \frac{mn}{2\ln 2}\cdot\frac{\varphi - \sin\varphi\cos\varphi}{\pi}
+          \end{aligned}$$
+        </li>
+      </ol>
+
+      <p>从上述谱积分可以直接读出单矩阵 LoRA 在两个渐近端点的物理行为：</p>
+      <ul>
+        <li><strong>极低秩线性区（$r \ll m$）</strong>：前 $r$ 个方向全部紧贴 Marchenko–Pastur 谱上界 $n\lambda_+ = (\sqrt{m} + \sqrt{n})^2$，容量随秩线性增长：
+          <div class="eq">
+            $$C(r) \approx \frac{(\sqrt{m} + \sqrt{n})^2}{2\ln 2}\cdot r \implies \frac{C(r)}{r(m+n)} \approx \frac{1}{\ln 2}\left(\frac{1}{2} + \frac{\sqrt{mn}}{m+n}\right)\ \text{bits/param}$$
+          </div>
+          对于 Qwen3.5-0.8B 的注意力值投影 <code>v_proj</code>（$512 \times 1024$），该式给出低秩极限 <strong>1.40 bits/param</strong>（$r=4$ 附近约 1.36–1.39 bpp）；对于 MLP 的 <code>up_proj</code>（$1024 \times 3584$），纵横比更扁，低秩极限为 <strong>1.32 bits/param</strong>。</li>
+        <li><strong>满秩 Wilks 平台区（$r = m$）</strong>：当 $\varphi = \pi$ 时吃尽全部奇异值，$\mathbb{E}[\|Z\|_F^2] = mn$，总容量收敛至数理统计中经典的 <strong>Wilks 定理</strong>（Wilks, 1938）似然比渐近极限 $C(m) = \frac{mn}{2\ln 2}$ bits。对 $512 \times 1024$ 的 <code>v_proj</code> 而言，满秩总容量约为 <strong>378.2k bits（47.3 KB）</strong>；但由于此时双因子 $B \in \mathbb{R}^{512\times 512}, A \in \mathbb{R}^{512\times 1024}$ 共消耗 $512 \times (512 + 1024) = 786.4\text{k}$ 个 LoRA 参数（反而超出原矩阵元素数 $mn = 524.3\text{k}$），平均每个 LoRA 参数仅能存储 $\frac{n}{2\ln 2(m+n)} = \frac{1}{3\ln 2} \approx \mathbf{0.48\text{ bits/param}}$。</li>
+      </ul>
+
+      <figure class="blog-figure viz" id="viz-mp-capacity">
+        <div class="viz-h">
+          <b>交互实验 1 · 单矩阵 LoRA 理论容量曲线 $C(r)$ 与奇异值递减计算器</b>
+          <span id="mp-tag">Qwen3.5-0.8B · v_proj (512×1024)</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="mp-curve-svg" viewBox="0 0 400 280" role="img" aria-label="LoRA 理论容量 C(r) 随秩增长曲线与实测数据对比"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="mp-bpp-svg" viewBox="0 0 400 280" role="img" aria-label="单位参数比特数 bpp(r) 衰减曲线与 Marchenko-Pastur 谱尾截断"></svg>
+          </div>
+        </div>
+        <div class="el-ctrl-stack">
+          <div class="el-ctrl-row">
+            <span class="el-ctrl-lbl">矩阵预设</span>
+            <div class="seg" id="mp-preset-seg" role="group" aria-label="典型线性层尺寸预设">
+              <button type="button" data-v="vproj" aria-pressed="true">v_proj (512×1024)</button>
+              <button type="button" data-v="upproj" aria-pressed="false">up_proj (1024×3584)</button>
+              <button type="button" data-v="qproj" aria-pressed="false">方阵 (1024×1024)</button>
+              <button type="button" data-v="llama8b" aria-pressed="false">8B MLP (4096×14336)</button>
+            </div>
+          </div>
+          <div class="el-ctrl-row">
+            <label>小维 $m$ <input type="range" id="mp-m" min="128" max="4096" step="128" value="512"><output id="mp-m-out">512</output></label>
+            <label>大维 $n$ <input type="range" id="mp-n" min="256" max="14336" step="256" value="1024"><output id="mp-n-out">1024</output></label>
+            <label>LoRA 秩 $r$ <input type="range" id="mp-r" min="1" max="512" step="1" value="128"><output id="mp-r-out">128</output></label>
+          </div>
+        </div>
+        <div class="viz-read" id="mp-read"></div>
+        <figcaption>左图：Marchenko–Pastur 闭式理论容量 $C(r)$（绿实线）、低秩线性切线（棕虚线）与满秩 Wilks 极限 $\frac{mn}{2\ln 2}$（灰横虚线）；在默认 <code>v_proj (512×1024)</code> 下叠加原文 Figure 3 的 7 个实测训练点（橙色圆点，如 $r=128$ 时理论 23.94 KB vs 实测 23.9 KB，0.97 bpp）。右图：上半区为单位参数容量 $\text{bpp}(r)$ 随秩升高从 $\sim 1.4$ 跌向满秩冗余区的衰减过程，下半区为 Marchenko–Pastur 奇异值平方密度 $\rho_\gamma(\lambda)$ 中被前 $r$ 个秩捕获的高能谱尾（绿色填充）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Figure 3 精确数值表：Qwen3.5-0.8B 单层 v_proj (512×1024) 理论 vs 实测容量</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>LoRA 秩 $r$</th>
+                  <th>LoRA 参数量 $r(m+n)$</th>
+                  <th>低秩线性近似 (KB)</th>
+                  <th>Marchenko–Pastur $C(r)$ (KB)</th>
+                  <th>实测存储容量 (KB)</th>
+                  <th>单位参数比特 (bpp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Rank 4</td><td class="num">6.14k</td><td class="num">1.08 KB</td><td class="num">1.04 KB</td><td class="num">1.12 KB</td><td class="num">1.46 / 1.36 (理论)</td></tr>
+                <tr><td>Rank 16</td><td class="num">24.6k</td><td class="num">4.31 KB</td><td class="num">3.96 KB</td><td class="num">4.04 KB</td><td class="num">1.32 / 1.29 (理论)</td></tr>
+                <tr><td>Rank 64</td><td class="num">98.3k</td><td class="num">17.2 KB</td><td class="num">13.80 KB</td><td class="num">13.9 KB</td><td class="num">1.13 / 1.12 (理论)</td></tr>
+                <tr><td>Rank 128</td><td class="num">196.6k (~197k)</td><td class="num">34.5 KB</td><td class="num">23.94 KB</td><td class="num">23.9 KB</td><td class="num">0.97 / 0.97 (理论)</td></tr>
+                <tr><td>Rank 256</td><td class="num">393.2k</td><td class="num">68.9 KB</td><td class="num">37.33 KB</td><td class="num">37.4 KB</td><td class="num">0.76 / 0.76 (理论)</td></tr>
+                <tr><td>Rank 384</td><td class="num">589.8k</td><td class="num">103.4 KB</td><td class="num">44.43 KB</td><td class="num">44.5 KB</td><td class="num">0.60 / 0.60 (理论)</td></tr>
+                <tr><td>Rank 512 (满秩)</td><td class="num">786.4k</td><td class="num">137.8 KB</td><td class="num">47.27 KB (378.2k bits)</td><td class="num">47.4 KB</td><td class="num">0.48 / 0.48 (Wilks)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted)">注：原文采用十进制字节换算 $1\text{ KB} = 1{,}000\text{ B} = 8{,}000\text{ bits}$；实测实验在 2.69 MB 逆算术编码合成数据集上训练并外推至渐近收敛极限。</p>
+        </div>
+      </details>
+
+      <h2 id="empirical-scaling" data-toc="深层超加性与容量守恒">全模型实证扩展：跨层超加性、算力外推与容量守恒</h2>
+      <p>单矩阵扰动理论给出的上限仅为 0.48–1.40 bpp。但真实微调往往同时在深层 Transformer 的数十个矩阵上挂载 LoRA。多层非线性复合打破了单矩阵二阶泰勒近似，展现出三项关键的实证缩放规律。</p>
+
+      <h3>1. Log-logistic 无限训练算力外推</h3>
+      <p>有限步训练尚未完全收敛，且不同学习率的收敛速度不同。借鉴无限算力预训练外推（Kim et al., 2025），Engram 发现在 $\ge 1{,}000$ 步的训练轨迹上，已存储比特数随训练步数 $T$ 的增长可由三参数 <strong>log-logistic 曲线</strong>精确刻画：</p>
+      <div class="eq">
+        $$\text{bits}(T) = \text{bits}_\infty \cdot \frac{T^c}{T^c + \tau^c}$$
+      </div>
+      <p>其中 $\text{bits}_\infty$ 为无限训练步数下的渐近容量，$\tau$ 为吸收一半容量所需的半衰步数，$c$ 控制爬升陡峭度。不同学习率虽改变 $\tau$，却收敛至相同的 $\text{bits}_\infty$，从而无需穷举学习率网格即可用中等步数稳定测出真实容量。</p>
+
+      <h3>2. 跨层超加性扩展（Super-additive Depth Scaling）</h3>
+      <p>如果各层适配器互不干扰地独立存储信息，总容量应当等于各矩阵容量之和，单位参数比特数（bpp）不会随挂载层数变化。然而实测结果（原文 Figure 4）恰恰相反：随着从顶部单层扩展至全部 24 层 MLP（每层含 <code>gate_proj</code>、<code>up_proj</code>、<code>down_proj</code> 共 3 个 $1024 \times 3584$ 矩阵，24 层合计 72 个适配矩阵，rank 4 共 1.33M 参数），<strong>单位参数容量从单矩阵的 1.46 bpp 一路攀升至 3.29 bpp</strong>（16k 步实测亦已达 2.85 bpp），达到单矩阵理论值（1.30 bpp）的 <strong>2.53 倍</strong>。前层低秩微扰重塑中间激活特征，使后层低秩矩阵能够寻址远超单层线性子空间的组合记忆模式（Bubeck et al., 2020）。</p>
+
+      <div class="el-stat-grid">
+        <div class="el-stat-card">
+          <span class="k">单矩阵 → 24 层 MLP (Rank 4)</span>
+          <span class="v">1.46 → 3.29 bpp</span>
+          <span>72 个矩阵（1.33M 参数）跨层非线性协同，突破单层 1.30 bpp 理论上限。</span>
+        </div>
+        <div class="el-stat-card">
+          <span class="k">固定深度 Rank 8 饱和上限</span>
+          <span class="v">164 KB (2.96 bpp)</span>
+          <span>442k 参数面对 556 KB 数据：1k/2k/4k 步存 87/100/114 KB，渐近封顶 164 KB。</span>
+        </div>
+        <div class="el-stat-card">
+          <span class="k">容量守恒（遗忘 / 学习）</span>
+          <span class="v">45.8 / 45.8 KB = 1.00</span>
+          <span><code>v_proj</code> rank 512 训练 16k 步：每写入 1 bit 新知，在基座新样本上恰遗忘 ~1 bit。</span>
+        </div>
+      </div>
+
+      <h3>3. 数据集大小截断、有限步预算与容量守恒定律</h3>
+      <p>固定模型深度时，数据量、秩与训练步数三者的交互高度规整：</p>
+      <ul>
+        <li><strong>够装则全存，超载则按秩截断（原文 Figure 5）</strong>：在 4 层 MLP 上测试 rank 1–8 面对 1.67 KB 至 556 KB 合成数据集的表现——当数据集小于该秩容量上限时，无限步训练后曲线紧贴 $y = x$ 对角线（100% 吸收）；一旦数据集超出容量，存储量便水平钉死在该秩的容量天花板上（rank 1 封顶 ~14.7 KB，rank 2 ~34.1 KB，rank 4 ~74.1 KB，rank 8 在 556 KB 数据上封顶 <strong>164 KB</strong> / 29%）。</li>
+        <li><strong>有限算力预算下的有效容量（原文 Figure 6）</strong>：对于 rank 1（55.3k 参数）在 111 KB 数据集上的训练，50 步仅存储 5.55 KB，100 步 7.55 KB，200 步 9.28 KB，400 步 10.8 KB，800 步 12.1 KB，1,600 步升至 <strong>12.9 KB（1.86 bpp）</strong>。</li>
+        <li><strong>容量守恒：遗忘严格等于学习（原文 Figure 7）</strong>：为了测量微调对基座原有知识的磨损，作者在训练全程同步评估基座分布 $p_\theta$ 新鲜独立采样文本的对数似然损失增量（即遗忘比特数）。在本文所有模型配置下，<strong>遗忘量与学习量之比稳定在 1.00 左右</strong>（例如 <code>v_proj</code> rank 512 在 527 KB 数据上训练 16,000 步：习得 <strong>45.8 KB</strong>，遗忘 <strong>45.8 KB</strong>；一般场景习得 10 KB 约伴随 10–12 KB 遗忘）。其数学机理直接源于附录 A 的二阶展开：在未参与训练的新鲜样本 $x_{\text{new}} \sim p_\theta$ 上，一阶梯度期望 $\mathbb{E}[\delta^\top g_{\text{new}}] = 0$，参数偏移 $\delta$ 带来的期望码长恶化恰为二阶曲率项 $\frac{1}{2\ln 2}\delta^\top F \delta$，与训练集上通过拟合梯度 $\delta^\star = F^{-1}g_{\text{train}}$（截断至秩 $r$）所赚取的码长缩减 $\frac{1}{2\ln 2}(\delta^\star)^\top F \delta^\star$ 在期望意义上精确相等。</li>
+      </ul>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>原文 Figure 4 &amp; Figure 5 实证复现 · 跨层深度超加性与秩饱和截断曲线</b>
+          <span>Qwen3.5-0.8B · Log-logistic ∞-step Extrapolation</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg viewBox="0 0 400 250" role="img" aria-label="随适配层数增加单位参数容量从 1.46 bpp 升至 3.29 bpp 的条形对比图">
+              <text x="14" y="20" class="t" font-size="12.5">A. 单位参数容量随适配层数的超加性增长 (bpp)</text>
+              <!-- Theory reference line at x = 92 + (1.30/3.6)*248 = 92 + 89.56 = 181.6 -->
+              <line x1="181.6" y1="34" x2="181.6" y2="220" stroke="var(--c2)" stroke-width="1.2" stroke-dasharray="4 3"/>
+              <text x="181.6" y="236" text-anchor="middle" class="m" fill="var(--c2)" font-size="10.5">单层理论 1.30 bpp</text>
+
+              <!-- Bars: base x=92, max width 248 for 3.6 bpp => 68.89 px per bpp -->
+              <text x="86" y="50" text-anchor="end" class="m" font-size="11">v_proj (1×)</text>
+              <rect x="92" y="39" width="100.6" height="15" rx="3" fill="var(--c3)"/>
+              <text x="198" y="51" class="m" font-size="11">1.46</text>
+
+              <text x="86" y="77" text-anchor="end" class="m" font-size="11">top 1 MLP</text>
+              <rect x="92" y="66" width="121.2" height="15" rx="3" fill="var(--c1)" opacity="0.62"/>
+              <text x="219" y="78" class="m" font-size="11">1.76</text>
+
+              <text x="86" y="104" text-anchor="end" class="m" font-size="11">top 2 MLPs</text>
+              <rect x="92" y="93" width="164.6" height="15" rx="3" fill="var(--c1)" opacity="0.72"/>
+              <text x="262" y="105" class="m" font-size="11">2.39</text>
+
+              <text x="86" y="131" text-anchor="end" class="m" font-size="11">top 4 MLPs</text>
+              <rect x="92" y="120" width="176.4" height="15" rx="3" fill="var(--c1)" opacity="0.80"/>
+              <text x="274" y="132" class="m" font-size="11">2.56</text>
+
+              <text x="86" y="158" text-anchor="end" class="m" font-size="11">top 8 MLPs</text>
+              <rect x="92" y="147" width="188.1" height="15" rx="3" fill="var(--c1)" opacity="0.88"/>
+              <text x="286" y="159" class="m" font-size="11">2.73</text>
+
+              <text x="86" y="185" text-anchor="end" class="m" font-size="11">top 16 MLPs</text>
+              <rect x="92" y="174" width="221.8" height="15" rx="3" fill="var(--c1)" opacity="0.95"/>
+              <text x="319" y="186" class="m" font-size="11">3.22</text>
+
+              <text x="86" y="212" text-anchor="end" class="m" fill="var(--ink)" font-weight="600" font-size="11">top 24 MLPs</text>
+              <rect x="92" y="201" width="226.6" height="15" rx="3" fill="var(--c1)"/>
+              <text x="324" y="213" class="m" fill="var(--c1)" font-weight="600" font-size="11">3.29 (2.53×)</text>
+            </svg>
+          </div>
+          <div class="viz-stage">
+            <svg viewBox="0 0 400 250" role="img" aria-label="Rank 1 至 Rank 8 在不同数据集规模下的已存储体积对数坐标折线图">
+              <text x="14" y="20" class="t" font-size="12.5">B. 已存储容量 vs 数据集体积 (对数坐标, KB)</text>
+              <!-- Plot area: x in [52, 376] for log10(KB) in [0.0, 2.8] (1 KB to 631 KB)
+                   y in [210, 38] for log10(KB) in [0.0, 2.4] (1 KB to 251 KB) -->
+              <line x1="52" y1="210" x2="376" y2="210" stroke="var(--line-2)"/>
+              <line x1="52" y1="38" x2="52" y2="210" stroke="var(--line-2)"/>
+              <!-- Grid ticks: 1, 10, 100, 500 KB -->
+              <text x="52" y="226" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">1</text>
+              <text x="167.7" y="226" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">10</text>
+              <text x="283.4" y="226" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">100</text>
+              <text x="364.3" y="226" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">500 KB</text>
+
+              <text x="46" y="213" text-anchor="end" class="m" fill="var(--muted)" font-size="10">1</text>
+              <text x="46" y="141.3" text-anchor="end" class="m" fill="var(--muted)" font-size="10">10</text>
+              <text x="46" y="69.7" text-anchor="end" class="m" fill="var(--muted)" font-size="10">100</text>
+
+              <!-- y = x full-storage diagonal: (1 KB,1 KB)=(52,210) to (251 KB,251 KB)=(329.7,38) -->
+              <line x1="52" y1="210" x2="329.7" y2="38" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>
+              <text x="215" y="96" class="m" fill="var(--muted)" font-size="10" transform="rotate(-31 215 96)">100% 存储线 (y = x)</text>
+
+              <!-- Rank 1: (1.67,1.67)->(77.8,194.0), (3.42,3.42)->(113.8,171.7), (6.75,6.75)->(148.0,150.6), (13.4,11.1)->(182.4,135.1), (27.6,14.7)->(218.7,126.3), (55.1,14.5)->(253.5,126.8) -->
+              <polyline fill="none" stroke="var(--c3)" stroke-width="1.8" points="77.8,194.0 113.8,171.7 148.0,150.6 182.4,135.1 218.7,126.3 253.5,126.8"/>
+              <text x="259" y="130" class="m" fill="var(--c3)" font-size="10.5">r=1 (14.7 KB)</text>
+
+              <!-- Rank 2: ..., (13.4,13.4)->(182.4,129.2), (27.6,24.5)->(218.7,110.4), (55.1,30.7)->(253.5,103.4), (111,34.1)->(288.7,100.2) -->
+              <polyline fill="none" stroke="var(--c4)" stroke-width="1.8" points="77.8,194.0 113.8,171.7 148.0,150.6 182.4,129.2 218.7,110.4 253.5,103.4 288.7,100.2"/>
+              <text x="294" y="104" class="m" fill="var(--c4)" font-size="10.5">r=2 (34.1 KB)</text>
+
+              <!-- Rank 4: ..., (27.6,27.6)->(218.7,106.8), (55.1,50.8)->(253.5,87.8), (111,69.1)->(288.7,78.2), (218,70.8)->(322.6,77.4), (336,74.1)->(344.3,76.0) -->
+              <polyline fill="none" stroke="var(--c2)" stroke-width="1.9" points="77.8,194.0 113.8,171.7 148.0,150.6 182.4,129.2 218.7,106.8 253.5,87.8 288.7,78.2 322.6,77.4 344.3,76.0"/>
+              <text x="312" y="70" class="m" fill="var(--c2)" font-size="10.5">r=4 (74.1 KB)</text>
+
+              <!-- Rank 8: ..., (55.1,55.1)->(253.5,85.2), (111,103)->(288.7,65.8), (222,141)->(323.5,56.0), (556,164)->(369.6,51.3) -->
+              <polyline fill="none" stroke="var(--c1)" stroke-width="2.2" points="77.8,194.0 113.8,171.7 148.0,150.6 182.4,129.2 218.7,106.8 253.5,85.2 288.7,65.8 323.5,56.0 369.6,51.3"/>
+              <circle cx="369.6" cy="51.3" r="3.4" fill="var(--c1)"/>
+              <text x="295" y="46" class="m" fill="var(--c1)" font-weight="600" font-size="10.5">r=8 (164 KB)</text>
+            </svg>
+          </div>
+        </div>
+        <figcaption>左图（原文 Figure 4）：Qwen3.5-0.8B 上适配层数越深，跨层非线性交互使每个 LoRA 参数可承载的渐近比特数越高，24 层 MLP（72 个矩阵）达 3.29 bpp。右图（原文 Figure 5）：Rank 1/2/4/8 面对不同体积合成数据集的渐近存储曲线——容量充足时 100% 记住数据，超载后严格收敛于各秩固有容量平台。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Figure 4 / 5 / 6 完整实证数据表（跨层深度扩展、秩饱和与有限训练步数）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>实验组</th>
+                  <th>适配模块 / 训练设定</th>
+                  <th>关键观测指标</th>
+                  <th>实测渐近存储 / bpp</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Fig. 4 深度扩展</td><td><code>v_proj</code> 单矩阵</td><td class="num">单线性投影</td><td class="num">1.46 bpp</td></tr>
+                <tr><td>Fig. 4 深度扩展</td><td><code>top 1 / 2 / 4 MLPs</code></td><td class="num">3 / 6 / 12 个 MLP 矩阵</td><td class="num">1.76 / 2.39 / 2.56 bpp</td></tr>
+                <tr><td>Fig. 4 深度扩展</td><td><code>top 8 / 16 / 24 MLPs</code> (rank 4)</td><td class="num">24 层共 72 矩阵 (1.33M 参数)</td><td class="num">2.73 / 3.22 / 3.29 bpp (16k 步 2.85)</td></tr>
+                <tr><td>Fig. 5 秩饱和</td><td>Rank 1 / 2 / 4 / 8 (top 4 MLPs)</td><td class="num">Rank 8 为 442k 参数, 556 KB 数据</td><td class="num">14.7 / 34.1 / 74.1 / 164 KB (2.96 bpp)</td></tr>
+                <tr><td>Fig. 6 步数预算</td><td>Rank 1 (55.3k 参数, 111 KB 数据)</td><td class="num">50 / 100 / 200 / 400 / 800 / 1,600 步</td><td class="num">5.55 / 7.55 / 9.28 / 10.8 / 12.1 / 12.9 KB</td></tr>
+                <tr><td>Fig. 7 容量守恒</td><td><code>v_proj</code> Rank 512 (527 KB 数据)</td><td class="num">16,000 步训练 vs 基座新采样</td><td class="num">学习 45.8 KB / 遗忘 45.8 KB (比值 1.00)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="real-datasets" data-toc="真实数据集与工作区预测">真实 SFT 数据集与企业工作区秩预测</h2>
+      <p>打通合成容量标定后，将其迁移至真实世界的任意 SFT 数据集 $D$ 只需两步：<strong>先在基座模型下测出 $D$ 的总香农比特数 $\text{bits}_\theta(D)$，再从该挂载拓扑对应的合成容量曲线上直接读出预测秩 $r_{\text{pred}}$</strong>。</p>
+
+      <h3>用 YaRN 2M-token 分窗度量完整数据集体积</h3>
+      <p>真实数据集整体往往远超常规上下文窗口（跨文档之间共享领域术语与写作风格，逐样本独立求和会严重忽略跨样本压缩收益）。Engram 先用 YaRN（Peng et al., 2023）将 Qwen3.5-0.8B 的上下文窗口扩展至 <strong>2M（两百万）tokens</strong>；若整个数据集仍超过 2M tokens，则将其切分为连续的 2M-token 窗口 $x^{(1)}, \dots, x^{(K)}$ 并在窗口内求自回归负对数似然之和：</p>
+      <div class="eq">
+        $$\text{bits}_\theta(D) \approx \sum_{k=1}^{K} \text{bits}_\theta\big(x^{(k)}\big) = -\sum_{k=1}^{K} \sum_{i} \log_2 p_\theta\big(x^{(k)}_i \mid x^{(k)}_{&lt;i}\big)$$
+      </div>
+      <p>切断 2M-token 窗口边界处的互信息仅会引入轻微的体积高估，实测由此带来的秩预测误差在 <strong>5%</strong> 左右。原文附录 B 与 Figure 9 同时指出，衡量数据集大小存在<strong>“总 Token 数”与“基座下总比特数”两个正交维度</strong>：例如数学题集 <code>MATH-500</code>（141k tokens，20 KB）与 <code>GSM8K</code>（1.34M tokens，236 KB）因格式高度结构化，信息密度仅约 <strong>1.13–1.41 bits/token</strong>；而 14 语种多语言知识评测集 <code>MMMLU</code>（20.5M tokens，8.6 MB）和高质量人类指令集 <code>No Robots</code>（2.59M tokens，1.1 MB）的信息密度高达 <strong>3.34–3.41 bits/token</strong>。决定 LoRA 所需秩的不是粗略的 token 计数，而是基座真正尚未掌握的净编码比特数 $\text{bits}_\theta(D)$。</p>
+
+      <h3>在真实工作区与公开基准上的预测精度</h3>
+      <p>为了严格检验预测准确度，作者在涵盖企业内部工作区（Engram 内部邮件与研究笔记、Harvey C&amp;H 律所合成工作区文档）及公开指令/推理/代码数据集的 13 个真实数据集上进行了盲测：对每个数据集先读出预测秩 $r_{\text{pred}}$，随后在 $[r_{\text{pred}}/2,\, 2r_{\text{pred}}]$ 区间内实际训练一组不同秩的 LoRA，将<strong>能够存储该数据集 95% 信息量的最小实测秩</strong>记为 $r_{\text{meas}}$。</p>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>原文 Figure 8 主结果 · 真实数据集预测秩 $r_{\text{pred}}$ vs 实测 95%-存储秩 $r_{\text{meas}}$</b>
+          <span>单层 mlp[23] (8 组) &amp; 全线性层 All-linear (7 组)</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg viewBox="0 0 400 290" role="img" aria-label="mlp[23] 单层适配器在 8 个真实数据集上的预测秩与实测秩对比">
+              <text x="14" y="20" class="t" font-size="12.5">A. 单层 mlp[23] (6.8 KB – 821 KB 数据集)</text>
+              <!-- Horizontal paired bars on log10(rank) scale from r=1 (x=118) to r=500 (x=358): x = 118 + log10(r)/2.7 * 240 -->
+              <line x1="118" y1="34" x2="118" y2="256" stroke="var(--line-2)"/>
+              <line x1="118" y1="256" x2="366" y2="256" stroke="var(--line-2)"/>
+              <text x="118" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">r=1</text>
+              <text x="206.9" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">10</text>
+              <text x="295.8" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">100</text>
+              <text x="357.9" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">500</text>
+
+              <!-- 1. Engram (XS): pred 3.45 (w=47.8), meas 4.26 (w=55.9) -->
+              <text x="112" y="50" text-anchor="end" class="m" font-size="10.5">Engram (XS)</text>
+              <rect x="118" y="39" width="47.8" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="47" width="55.9" height="7" rx="2" fill="var(--c2)"/>
+              <text x="179" y="52" class="m" font-size="10">3.45 / 4.26</text>
+
+              <!-- 2. MATH-500: pred 8.98 (w=84.7), meas 8.26 (w=81.5) -->
+              <text x="112" y="77" text-anchor="end" class="m" font-size="10.5">MATH-500</text>
+              <rect x="118" y="66" width="84.7" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="74" width="81.5" height="7" rx="2" fill="var(--c2)"/>
+              <text x="208" y="79" class="m" font-size="10">8.98 / 8.26</text>
+
+              <!-- 3. Harvey C&H (XS): pred 38.3 (w=140.7), meas 37.0 (w=139.4) -->
+              <text x="112" y="104" text-anchor="end" class="m" font-size="10.5">Harvey (XS)</text>
+              <rect x="118" y="93" width="140.7" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="101" width="139.4" height="7" rx="2" fill="var(--c2)"/>
+              <text x="264" y="106" class="m" font-size="10">38.3 / 37.0</text>
+
+              <!-- 4. Developer Docs: pred 53.5 (w=153.6), meas 52.3 (w=152.8) -->
+              <text x="112" y="131" text-anchor="end" class="m" font-size="10.5">Dev Docs</text>
+              <rect x="118" y="120" width="153.6" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="128" width="152.8" height="7" rx="2" fill="var(--c2)"/>
+              <text x="277" y="133" class="m" font-size="10">53.5 / 52.3</text>
+
+              <!-- 5. GSM8K: pred 95.8 (w=176.1), meas 95.5 (w=176.0) -->
+              <text x="112" y="158" text-anchor="end" class="m" font-size="10.5">GSM8K</text>
+              <rect x="118" y="147" width="176.1" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="155" width="176.0" height="7" rx="2" fill="var(--c2)"/>
+              <text x="299" y="160" class="m" font-size="10">95.8 / 95.5</text>
+
+              <!-- 6. swebench-django: pred 232 (w=210.3), meas 227 (w=209.4) -->
+              <text x="112" y="185" text-anchor="end" class="m" font-size="10.5">django</text>
+              <rect x="118" y="174" width="210.3" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="182" width="209.4" height="7" rx="2" fill="var(--c2)"/>
+              <text x="333" y="187" class="m" font-size="10">232 / 227</text>
+
+              <!-- 7. Engram (MD): pred 275 (w=216.8), meas <=203 (w=205.1) -->
+              <text x="112" y="212" text-anchor="end" class="m" font-size="10.5">Engram (MD)</text>
+              <rect x="118" y="201" width="216.8" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="209" width="205.1" height="7" rx="2" fill="var(--c2)"/>
+              <text x="338" y="214" class="m" font-size="9.8">275 / ≤203</text>
+
+              <!-- 8. Harvey C&H (SM): pred 413 (w=232.5), meas 282 (w=217.8) -->
+              <text x="112" y="239" text-anchor="end" class="m" font-size="10.5">Harvey (SM)</text>
+              <rect x="118" y="228" width="232.5" height="7" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="236" width="217.8" height="7" rx="2" fill="var(--c2)"/>
+              <text x="353" y="241" class="m" font-size="9.8">413/282</text>
+            </svg>
+          </div>
+          <div class="viz-stage">
+            <svg viewBox="0 0 400 290" role="img" aria-label="All-linear 全线性层适配器在 7 个大数据集上的预测秩与实测秩对比">
+              <text x="14" y="20" class="t" font-size="12.5">B. 全线性层 All-linear (550 KB – 8.6 MB 数据集)</text>
+              <!-- log10(rank) scale from r=1 (x=118) to r=100 (x=348): x = 118 + log10(r)/2.0 * 230 -->
+              <line x1="118" y1="34" x2="118" y2="256" stroke="var(--line-2)"/>
+              <line x1="118" y1="256" x2="366" y2="256" stroke="var(--line-2)"/>
+              <text x="118" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">r=1</text>
+              <text x="233" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">10</text>
+              <text x="348" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">100</text>
+
+              <!-- 1. swebench-django: pred 2.80 (w=51.4), meas 2.20 (w=39.4) -->
+              <text x="112" y="54" text-anchor="end" class="m" font-size="10.5">django</text>
+              <rect x="118" y="43" width="51.4" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="52" width="39.4" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="175" y="56" class="m" font-size="10">2.80 / 2.20</text>
+
+              <!-- 2. Tulu 3: pred 3.06 (w=55.9), meas 2.84 (w=52.1) -->
+              <text x="112" y="84" text-anchor="end" class="m" font-size="10.5">Tulu 3</text>
+              <rect x="118" y="73" width="55.9" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="82" width="52.1" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="179" y="86" class="m" font-size="10">3.06 / 2.84</text>
+
+              <!-- 3. Engram (MD): pred 3.31 (w=59.8), meas 2.38 (w=43.3) -->
+              <text x="112" y="114" text-anchor="end" class="m" font-size="10.5">Engram (MD)</text>
+              <rect x="118" y="103" width="59.8" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="112" width="43.3" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="183" y="116" class="m" font-size="10">3.31 / 2.38</text>
+
+              <!-- 4. Harvey C&H (SM): pred 4.32 (w=73.1), meas 3.60 (w=64.0) -->
+              <text x="112" y="144" text-anchor="end" class="m" font-size="10.5">Harvey (SM)</text>
+              <rect x="118" y="133" width="73.1" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="142" width="64.0" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="196" y="146" class="m" font-size="10">4.32 / 3.60</text>
+
+              <!-- 5. No Robots: pred 5.05 (w=80.9), meas 4.45 (w=74.6) -->
+              <text x="112" y="174" text-anchor="end" class="m" font-size="10.5">No Robots</text>
+              <rect x="118" y="163" width="80.9" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="172" width="74.6" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="204" y="176" class="m" font-size="10">5.05 / 4.45</text>
+
+              <!-- 6. OpenThoughts3: pred 5.41 (w=84.3), meas <=5.49 (w=85.1) -->
+              <text x="112" y="204" text-anchor="end" class="m" font-size="10.5">OpenThoughts3</text>
+              <rect x="118" y="193" width="84.3" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="202" width="85.1" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="208" y="206" class="m" font-size="10">5.41 / ≤5.49</text>
+
+              <!-- 7. MMMLU: pred 47.5 (w=192.8), meas 42.5 (w=187.3) -->
+              <text x="112" y="234" text-anchor="end" class="m" font-size="10.5">MMMLU</text>
+              <rect x="118" y="223" width="192.8" height="7.5" rx="2" fill="var(--c1)"/>
+              <rect x="118" y="232" width="187.3" height="7.5" rx="2" fill="var(--c2)"/>
+              <text x="316" y="236" class="m" font-size="10">47.5 / 42.5</text>
+            </svg>
+          </div>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>合成容量曲线预测秩 $r_{\text{pred}}$</li>
+          <li><i style="background:var(--c2)"></i>实测存储 95% 数据集最小秩 $r_{\text{meas}}$</li>
+        </ul>
+        <figcaption>原文 Figure 8 全部 15 组盲测对比（对数横轴，数值标注为 <code>预测 / 实测</code>）。即便容量标定完全建立在“基座自采样无信号数据”之上，对真实自然语言、代码、数学推理与企业工作区的最小 LoRA 秩预测依然紧贴实测点；在 <code>All-linear</code> 挂载下，百万 token 级的 <code>Tulu 3</code>、<code>No Robots</code>、<code>OpenThoughts3</code> 仅需 <strong>rank 3–6</strong> 即可完整装入。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>原文 Appendix B + Figure 8 / 9 全部 13 个数据集信息量与秩预测明细表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>数据集</th>
+                  <th>类别与内容</th>
+                  <th>Token 数</th>
+                  <th>基座编码大小</th>
+                  <th>信息密度</th>
+                  <th><code>mlp[23]</code> 预测 / 实测秩</th>
+                  <th><code>All-linear</code> 预测 / 实测秩</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Engram (XS)</td><td>内部邮件工作区</td><td class="num">22k</td><td class="num">6.8 KB (54.4k bits)</td><td class="num">2.47 b/tok</td><td class="num">3.45 / 4.26</td><td class="num">—</td></tr>
+                <tr><td>MATH-500</td><td>竞赛数学题与解答</td><td class="num">141k</td><td class="num">20 KB (160k bits)</td><td class="num">1.13 b/tok</td><td class="num">8.98 / 8.26</td><td class="num">—</td></tr>
+                <tr><td>Harvey C&amp;H (XS)</td><td>合成律所工作区文档</td><td class="num">451k</td><td class="num">94 KB (748k bits)</td><td class="num">1.66 b/tok</td><td class="num">38.3 / 37.0</td><td class="num">—</td></tr>
+                <tr><td>Developer Docs</td><td>公开开发者技术文档站</td><td class="num">751k</td><td class="num">131 KB (1.05M bits)</td><td class="num">1.40 b/tok</td><td class="num">53.5 / 52.3</td><td class="num">—</td></tr>
+                <tr><td>GSM8K</td><td>小学数学应用题训练集</td><td class="num">1.34M</td><td class="num">236 KB (1.89M bits)</td><td class="num">1.41 b/tok</td><td class="num">95.8 / 95.5</td><td class="num">—</td></tr>
+                <tr><td>swebench-django</td><td>SWE-bench Django 源码库</td><td class="num">2.52M</td><td class="num">550 KB (4.40–4.85M bits)</td><td class="num">1.75 b/tok</td><td class="num">232 / 227</td><td class="num">2.80 / 2.20</td></tr>
+                <tr><td>Engram (MD)</td><td>内部研究笔记工作区</td><td class="num">2.18M</td><td class="num">628 KB (5.02–5.79M bits)</td><td class="num">2.30 b/tok</td><td class="num">275 / ≤203</td><td class="num">3.31 / 2.38</td></tr>
+                <tr><td>Tulu 3</td><td>Tulu 3 SFT 混合采样 2k 条</td><td class="num">1.84M</td><td class="num">666 KB (5.33M bits)</td><td class="num">2.90 b/tok</td><td class="num">—</td><td class="num">3.06 / 2.84</td></tr>
+                <tr><td>Harvey C&amp;H (SM)</td><td>合成律所工作区中规模集</td><td class="num">3.95M</td><td class="num">821 KB (6.56–7.64M bits)</td><td class="num">1.66 b/tok</td><td class="num">413 / 282</td><td class="num">4.32 / 3.60</td></tr>
+                <tr><td>No Robots</td><td>人工撰写指令与回复</td><td class="num">2.59M</td><td class="num">1.1 MB (8.84M bits)</td><td class="num">3.41 b/tok</td><td class="num">—</td><td class="num">5.05 / 4.45</td></tr>
+                <tr><td>OpenThoughts3</td><td>250 条长思维链推理轨迹</td><td class="num">3.86M</td><td class="num">1.2 MB (9.43M bits)</td><td class="num">2.44 b/tok</td><td class="num">—</td><td class="num">5.41 / ≤5.49</td></tr>
+                <tr><td>MMMLU</td><td>14 语种多语言 MMLU (70% 子集)</td><td class="num">20.5M</td><td class="num">8.6 MB (68.5M bits)</td><td class="num">3.34 b/tok</td><td class="num">—</td><td class="num">47.5 / 42.5</td></tr>
+                <tr><td>enwik8</td><td>英文维基百科前 100 MB</td><td class="num">27.0M</td><td class="num">9.5 MB (76.2M bits)</td><td class="num">2.82 b/tok</td><td class="num">—</td><td class="num">— (仅信息密度标定)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted)">注：<code>swebench-django</code>、<code>Engram (MD)</code> 与 <code>Harvey C&amp;H (SM)</code> 在 Figure 8 两个面板中的比特读数存在轻微评估批次差异（如 4.40M vs 4.85M bits），表中一并保留原文精确值。</p>
+        </div>
+      </details>
+
+      <figure class="blog-figure viz" id="viz-rank-predictor">
+        <div class="viz-h">
+          <b>交互实验 2 · 多深度超加性容量 &amp; SFT 数据集最小秩预测器</b>
+          <span id="rp-tag">预设：GSM8K · 单层 mlp[23]</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="rp-rank-svg" viewBox="0 0 400 280" role="img" aria-label="不同挂载深度下的数据集体积与所需 LoRA 秩预测曲线"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="rp-step-svg" viewBox="0 0 400 280" role="img" aria-label="Log-logistic 训练步数收敛轨迹与基座知识遗忘等量守恒"></svg>
+          </div>
+        </div>
+        <div class="el-ctrl-stack">
+          <div class="el-ctrl-row">
+            <span class="el-ctrl-lbl">真实数据集</span>
+            <div class="el-preset-wrap" id="rp-ds-presets" role="group" aria-label="真实工作区与公开数据集预设">
+              <button type="button" class="el-chip-btn" data-ds="engram_xs" aria-pressed="false">Engram XS (6.8 KB)</button>
+              <button type="button" class="el-chip-btn" data-ds="math500" aria-pressed="false">MATH-500 (20 KB)</button>
+              <button type="button" class="el-chip-btn" data-ds="harvey_xs" aria-pressed="false">Harvey XS (94 KB)</button>
+              <button type="button" class="el-chip-btn" data-ds="gsm8k" aria-pressed="true">GSM8K (236 KB)</button>
+              <button type="button" class="el-chip-btn" data-ds="django" aria-pressed="false">django (550 KB)</button>
+              <button type="button" class="el-chip-btn" data-ds="tulu3" aria-pressed="false">Tulu 3 (666 KB)</button>
+              <button type="button" class="el-chip-btn" data-ds="openthoughts" aria-pressed="false">OpenThoughts3 (1.18 MB)</button>
+              <button type="button" class="el-chip-btn" data-ds="mmmlu" aria-pressed="false">MMMLU (8.56 MB)</button>
+            </div>
+          </div>
+          <div class="el-ctrl-row">
+            <span class="el-ctrl-lbl">挂载拓扑</span>
+            <div class="seg" id="rp-mode-seg" role="group" aria-label="LoRA 挂载层范围">
+              <button type="button" data-v="mlp1" aria-pressed="true">单层 mlp[23] (~1.5 bpp)</button>
+              <button type="button" data-v="mlp24" aria-pressed="false">24 层 MLP (3.29 bpp)</button>
+              <button type="button" data-v="alllin" aria-pressed="false">All-linear 全线性层</button>
+            </div>
+          </div>
+          <div class="el-ctrl-row">
+            <label>基座编码体积 <input type="range" id="rp-size-log" min="0.7" max="4.0" step="0.001" value="2.37337"><output id="rp-size-out">236 KB</output></label>
+            <label>训练预算 $T$ <input type="range" id="rp-steps-log" min="1.7" max="4.5" step="0.02" value="4.204"><output id="rp-steps-out">16.0k 步</output></label>
+          </div>
+        </div>
+        <div class="viz-read" id="rp-read"></div>
+        <figcaption>左图：对数坐标下对比单层 <code>mlp[23]</code>、<code>24 层 MLP</code> 与 <code>All-linear</code> 的数据集体积–所需秩曲线，并标出原文实测基准点（橙色圆点）与当前数据集工作点；注意单层 <code>mlp[23]</code> 在 $r \to 1024$（约 1.8 MB）处触及 Wilks 满秩天花板，更大数据集必须切换至多层适配器。右图：在推荐整数秩 $\lceil r_{\text{pred}} \rceil$ 下，按 $\text{bits}(T) = \text{bits}_\infty \frac{T^c}{T^c+\tau^c}$ 模拟已存储体积随训练步数的爬升，以及同步发生的等量基座分布遗忘（遗忘 $\approx$ 学习）。</figcaption>
+      </figure>
+
+      <h2 id="insights" data-toc="关键洞察">关键洞察</h2>
+      <ul>
+        <li><strong>决定 LoRA 规模的是“基座意外度（Surprise Bits）”，而非样本条数或 Token 总量</strong>：同样是百万级 token 的语料，基座早已熟稔的常规代码或套路化数学步骤每 token 仅含 1.1–1.7 bits，而多语言知识或高熵人类长回复每 token 高达 3.3–3.4 bits。通过一次 YaRN 长上下文前向推理即可免训练读出这份净信息缺口。</li>
+        <li><strong>单层加宽秩不如跨层铺开低秩</strong>：单矩阵把秩从 4 堆到满秩 512，单位参数效率会从 ~1.4 bpp 坍缩到 0.48 bpp；反之保持低秩（如 $r=4$）并铺满 24 层非线性层，单位参数效率不仅不降，反而超加性跃升至 3.29 bpp。这从信息容量角度解释了为何现代 LoRA 最佳实践（如“LoRA Without Regret”）一致推荐挂载 <code>All-linear</code> 低秩而非单模块高秩。</li>
+        <li><strong>按需铸造（On-the-fly Minting）多租户适配器成为精确工程</strong>：在企业级多工作区场景中，6.8 KB 的轻量邮件上下文单层 $r=4$（或全层 $r=1$）即可吸纳，而 8.6 MB 的多语种知识库在全线性层上必须配给 $r \approx 48$。训练前精确算准最小秩，可直接消除多租户服务中因盲目统一设 $r=32$ 或 $r=64$ 造成的数倍 HBM 与带宽浪费。</li>
+        <li><strong>微调不是“白捡新知”，而是受 Fisher 几何约束的零和容量置换</strong>：遗忘 $/$ 学习 $\approx 1.00$ 的守恒律揭示，在局部二阶参数流形上，压低训练集编码长度的同一次权重位移必然对称地抬高基座先验样本的平均编码长度。</li>
+      </ul>
+
+      <h2 id="limitations" data-toc="局限与疑点">局限与疑点</h2>
+      <p><span class="interp">解读</span><strong>1. “95% 比特无损记忆”与“下游推理泛化”的目标错位</strong>：本文将“拟合一个 SFT 数据集”操作化定义为记住其中 95% 的香农比特（即把训练集交叉熵压到底）。这对于企业私有事实库、邮件归档或代码仓库记忆高度合理；但对于数学推理（<code>GSM8K</code>、<code>OpenThoughts3</code>）或指令对齐（<code>Tulu 3</code>），微调真正需要的往往只是改变推理格式与策略分布的少量“信号比特”，而非逐字背诵每道题表面的“噪声比特”。如原文引言亦提及 RL 推理有时仅需 13 个参数——若按全量 1.89M–9.43M bits 去配秩，针对推理泛化任务很可能会显著高估实际所需的最小秩。</p>
+      <p><span class="interp">解读</span><strong>2. 实验仅在单一小基座 Qwen3.5-0.8B 上验证</strong>：附录 B 明确指出全篇实证均基于 800M 参数的 Qwen3.5-0.8B。当基座放大至 7B–70B 规模时，两股力量将同时作用：一方面更强的基座赋予真实文本更低的初始交叉熵，$\text{bits}_\theta(D)$ 会明显缩小；另一方面隐藏维放大 $4\text{–}8\times$ 且层数加深至 32–80 层。80 层模型的跨层超加性究竟会继续突破 3.29 bpp，还是受梯度传播与优化瓶颈制约而提前饱和，原文尚未给出跨尺度验证。</p>
+      <p><span class="interp">解读</span><strong>3. 较大工作区上的系统性高估与跨 2M 窗口冗余</strong>：仔细核对原文 Figure 8 的两组较大企业工作区——<code>Engram (MD)</code>（<code>mlp[23]</code> 预测 275 vs 实测 $\le 203$；<code>All-linear</code> 预测 3.31 vs 实测 2.38）与 <code>Harvey C&amp;H (SM)</code>（<code>mlp[23]</code> 预测 413 vs 实测 282；<code>All-linear</code> 预测 4.32 vs 实测 3.60）——可以发现预测秩一致高于实测秩 20%–46%，超出了正文宣称的“5% 误差”。除 2M-token 分窗切断了跨窗口长程重复结构外，真实企业文档包含高度集中的领域偏移（“强信号、弱噪声”），适配器学习共性分布规律即可批量压低全库损失，比记忆等比特数的纯随机噪声更容易。</p>
+      <p><span class="interp">解读</span><strong>4. 超加性机制缺乏解析理论，且“遗忘比特”的落点尚不透明</strong>：附录 A 的 K-FAC 随机矩阵理论只能预测单矩阵 1.3–1.4 bpp，无法解析推导多层非线性耦合为何涌现出 3.29 bpp（仍需每次先用逆算术编码合成数据跑标定曲线）；此外，“学 45.8 KB 忘 45.8 KB”是在基座随机采样文本上测得的平均似然退化，这些被挤占的容量究竟无害地摊薄在无关长尾词频上，还是会集中破坏指令遵循与安全对齐能力，仍有待按任务域拆解。</p>
+
+      <details class="fold">
+        <summary>术语与符号速查表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>符号 / 术语</th>
+                  <th>含义与本文设定</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>$\text{bits}_\theta(x)$</td><td>基座模型 $\theta$ 下序列 $x$ 的香农编码长度 $-\sum_i \log_2 p_\theta(x_i \mid x_{&lt;i})$（$1\text{ KB} = 8{,}000\text{ bits}$）。</td></tr>
+                <tr><td>逆算术编码</td><td>Reverse Arithmetic Coding：将 $N$ 个均匀随机比特通过 $p_\theta$ 解码为码长恰为 $N$ bits 的合成文本。</td></tr>
+                <tr><td>$C(r)$</td><td>秩-$r$ LoRA 适配器的理论存储容量，$\approx \frac{1}{2\ln 2}\mathbb{E}[\sum_{i=1}^r \sigma_i(Z)^2]$ bits，$Z_{ij} \sim \mathcal{N}(0,1)$。</td></tr>
+                <tr><td>Wilks 满秩极限</td><td>单矩阵 $m \times n$ 在满秩 $r = \min(m,n)$ 时的渐近总容量 $\frac{mn}{2\ln 2}$ bits。</td></tr>
+                <tr><td>bpp (bits/param)</td><td>每个可训练 LoRA 参数平均存储的数据集比特数 $\frac{\text{bits stored}}{\# \text{LoRA params}}$。</td></tr>
+                <tr><td>$\text{bits}_\infty,\, \tau,\, c$</td><td>Log-logistic 训练外推曲线 $\text{bits}(T) = \text{bits}_\infty \frac{T^c}{T^c+\tau^c}$ 的渐近容量、半容量步数与陡峭指数。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const LN2 = Math.LN2;
+
+  // Exact closed-form Marchenko-Pastur capacity C(r) in bits for an m x n matrix at rank r
+  function mpCapacityBits(mIn, nIn, rIn) {
+    const m = Math.min(mIn, nIn);
+    const n = Math.max(mIn, nIn);
+    if (rIn <= 0) return 0;
+    const fullBits = (m * n) / (2 * LN2);
+    if (rIn >= m) return fullBits;
+    const gamma = m / n;
+    const sq = Math.sqrt(gamma);
+
+    function rOfPhi(phi) {
+      if (phi <= 0) return 0;
+      if (phi >= Math.PI) return m;
+      let t3 = 0;
+      if (Math.abs(1 - gamma) > 1e-11) {
+        t3 = 2 * (1 - gamma) * Math.atan(((1 - sq) / (1 + sq)) * Math.tan(phi / 2));
+      }
+      return m * ((1 + gamma) * phi - 2 * sq * Math.sin(phi) - t3) / (2 * Math.PI * gamma);
+    }
+
+    let lo = 0, hi = Math.PI;
+    for (let i = 0; i < 52; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (rOfPhi(mid) < rIn) lo = mid;
+      else hi = mid;
+    }
+    const phi = 0.5 * (lo + hi);
+    return {
+      bits: fullBits * (phi - Math.sin(phi) * Math.cos(phi)) / Math.PI,
+      phi,
+      tr: 1 + gamma + 2 * sq * Math.cos(phi),
+      lMin: (1 - sq) * (1 - sq),
+      lMax: (1 + sq) * (1 + sq),
+      gamma
+    };
+  }
+
+  function mpBitsOnly(m, n, r) {
+    const res = mpCapacityBits(m, n, r);
+    return typeof res === 'number' ? res : res.bits;
+  }
+
+  function fmtMem(bits) {
+    const kb = bits / 8000;
+    if (kb >= 1000) return (kb / 1000).toFixed(2) + ' MB';
+    if (kb >= 100) return kb.toFixed(1) + ' KB';
+    return kb.toFixed(2) + ' KB';
+  }
+
+  function fmtParams(p) {
+    if (p >= 1e6) return (p / 1e6).toFixed(2) + 'M';
+    if (p >= 1e3) return (p / 1e3).toFixed(1) + 'k';
+    return String(Math.round(p));
+  }
+
+  // =========================================================================
+  // Interactive Viz 1: Marchenko-Pastur Single-Matrix Capacity Calculator
+  // =========================================================================
+  const mpPresets = {
+    vproj: { m: 512, n: 1024, r: 128, label: 'Qwen3.5-0.8B · v_proj (512×1024)' },
+    upproj: { m: 1024, n: 3584, r: 64, label: 'Qwen3.5-0.8B · up_proj (1024×3584)' },
+    qproj: { m: 1024, n: 1024, r: 128, label: '方阵投影 · q_proj (1024×1024)' },
+    llama8b: { m: 4096, n: 14336, r: 64, label: '8B 规模 MLP · up_proj (4096×14336)' }
+  };
+
+  // Verbatim Figure 3 empirical measurements for Qwen3.5-0.8B v_proj (512x1024)
+  const vprojMeasured = [
+    { r: 4, kb: 1.12 },
+    { r: 16, kb: 4.04 },
+    { r: 64, kb: 13.9 },
+    { r: 128, kb: 23.9 },
+    { r: 256, kb: 37.4 },
+    { r: 384, kb: 44.5 },
+    { r: 512, kb: 47.4 }
+  ];
+
+  const mpM = document.getElementById('mp-m');
+  const mpN = document.getElementById('mp-n');
+  const mpR = document.getElementById('mp-r');
+  const mpMOut = document.getElementById('mp-m-out');
+  const mpNOut = document.getElementById('mp-n-out');
+  const mpROut = document.getElementById('mp-r-out');
+  const mpTag = document.getElementById('mp-tag');
+  const mpCurveSvg = document.getElementById('mp-curve-svg');
+  const mpBppSvg = document.getElementById('mp-bpp-svg');
+  const mpRead = document.getElementById('mp-read');
+  let applyingMpPreset = false;
+
+  function renderMp() {
+    const rawM = parseInt(mpM.value, 10);
+    const rawN = parseInt(mpN.value, 10);
+    const m = Math.min(rawM, rawN);
+    const n = Math.max(rawM, rawN);
+    mpR.max = String(m);
+    let r = parseInt(mpR.value, 10);
+    if (r > m) { r = m; mpR.value = String(r); }
+
+    mpMOut.textContent = String(rawM);
+    mpNOut.textContent = String(rawN);
+    mpROut.textContent = String(r);
+
+    const fullBits = (m * n) / (2 * LN2);
+    const fullKB = fullBits / 8000;
+    const linSlopeBits = Math.pow(Math.sqrt(m) + Math.sqrt(n), 2) / (2 * LN2);
+    const lowRankBpp = linSlopeBits / (m + n);
+    const fullRankBpp = fullBits / (m * (m + n));
+
+    const curObj = mpCapacityBits(m, n, r);
+    const curBits = typeof curObj === 'number' ? curObj : curObj.bits;
+    const curKB = curBits / 8000;
+    const curParams = r * (m + n);
+    const curBpp = curBits / curParams;
+
+    // Left SVG: C(r) vs rank r
+    const x0 = 54, x1 = 382, y0 = 236, y1 = 38;
+    const W = x1 - x0, H = y0 - y1;
+    const yMaxKB = fullKB * 1.18;
+    const xOfR = (rk) => x0 + (rk / m) * W;
+    const yOfKB = (kb) => y0 - Math.min(1.06, kb / yMaxKB) * H;
+
+    const Npts = 64;
+    const mpPts = [];
+    for (let i = 0; i <= Npts; i++) {
+      const rk = (i / Npts) * m;
+      const kb = mpBitsOnly(m, n, rk) / 8000;
+      mpPts.push(`${xOfR(rk).toFixed(1)},${yOfKB(kb).toFixed(1)}`);
+    }
+
+    // Linear tangent clipped to yMaxKB
+    const rLinCap = Math.min(m, (yMaxKB * 8000) / linSlopeBits);
+    const kbLinEnd = (rLinCap * linSlopeBits) / 8000;
+
+    const isVprojExact = (m === 512 && n === 1024);
+    let empCircles = '';
+    if (isVprojExact) {
+      empCircles = vprojMeasured.map((pt) =>
+        `<circle cx="${xOfR(pt.r).toFixed(1)}" cy="${yOfKB(pt.kb).toFixed(1)}" r="3.4" fill="var(--c2)" stroke="var(--bg)" stroke-width="1"/>`
+      ).join('');
+    }
+
+    const unitUseMB = fullKB >= 1000;
+    const fmtAxisY = (kb) => unitUseMB ? (kb / 1000).toFixed(1) + 'M' : (kb >= 100 ? kb.toFixed(0) : kb.toFixed(1));
+    const unitLabel = unitUseMB ? 'MB' : 'KB';
+
+    const yWilks = yOfKB(fullKB);
+    const cxCur = xOfR(r);
+    const cyCur = yOfKB(curKB);
+
+    mpCurveSvg.innerHTML = `
+      <text x="14" y="20" class="t" font-size="12.5">A. 理论容量曲线 C(r) (${unitLabel}) vs 秩 r</text>
+      <line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y0}" stroke="var(--line-2)"/>
+      <line x1="${x0}" y1="${y1}" x2="${x0}" y2="${y0}" stroke="var(--line-2)"/>
+
+      <!-- Y ticks -->
+      <text x="${x0 - 6}" y="${y0 + 3}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">0</text>
+      <line x1="${x0}" y1="${yOfKB(fullKB * 0.5).toFixed(1)}" x2="${x1}" y2="${yOfKB(fullKB * 0.5).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 2"/>
+      <text x="${x0 - 6}" y="${(yOfKB(fullKB * 0.5) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">${fmtAxisY(fullKB * 0.5)}</text>
+
+      <!-- Wilks plateau -->
+      <line x1="${x0}" y1="${yWilks.toFixed(1)}" x2="${x1}" y2="${yWilks.toFixed(1)}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="${x0 - 6}" y="${(yWilks + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--ink)" font-size="10">${fmtAxisY(fullKB)}</text>
+      <text x="${x1 - 4}" y="${(yWilks - 6).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">Wilks 满秩极限 ${fmtMem(fullBits)}</text>
+
+      <!-- X ticks -->
+      <text x="${x0}" y="${y0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">0</text>
+      <text x="${xOfR(Math.round(m * 0.25)).toFixed(1)}" y="${y0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">${Math.round(m * 0.25)}</text>
+      <text x="${xOfR(Math.round(m * 0.5)).toFixed(1)}" y="${y0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">${Math.round(m * 0.5)}</text>
+      <text x="${xOfR(Math.round(m * 0.75)).toFixed(1)}" y="${y0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">${Math.round(m * 0.75)}</text>
+      <text x="${x1}" y="${y0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">${m}</text>
+      <text x="${(x0 + x1) / 2}" y="270" text-anchor="middle" class="m" fill="var(--muted)" font-size="10.5">LoRA Rank r (1 ≤ r ≤ ${m})</text>
+
+      <!-- Low-rank linear tangent -->
+      <line x1="${x0}" y1="${y0}" x2="${xOfR(rLinCap).toFixed(1)}" y2="${yOfKB(kbLinEnd).toFixed(1)}" stroke="var(--c2)" stroke-width="1.3" stroke-dasharray="4 3"/>
+      <text x="${Math.min(x1 - 75, xOfR(rLinCap) + 4).toFixed(1)}" y="${Math.max(y1 + 12, yOfKB(kbLinEnd) + 12).toFixed(1)}" class="m" fill="var(--c2)" font-size="10">线性切线 ${lowRankBpp.toFixed(2)} bpp</text>
+
+      <!-- MP curve -->
+      <polyline fill="none" stroke="var(--c1)" stroke-width="2.3" points="${mpPts.join(' ')}"/>
+      ${empCircles}
+
+      <!-- Current rank crosshair -->
+      <line x1="${cxCur.toFixed(1)}" y1="${cyCur.toFixed(1)}" x2="${cxCur.toFixed(1)}" y2="${y0}" stroke="var(--c1)" stroke-width="1.1" stroke-dasharray="3 2"/>
+      <circle cx="${cxCur.toFixed(1)}" cy="${cyCur.toFixed(1)}" r="4.8" fill="var(--c1)" stroke="var(--bg)" stroke-width="1.5"/>
+      <text x="${(cxCur > 270 ? cxCur - 8 : cxCur + 8).toFixed(1)}" y="${Math.max(y1 + 16, cyCur - 8).toFixed(1)}" text-anchor="${cxCur > 270 ? 'end' : 'start'}" class="m" fill="var(--ink)" font-weight="600" font-size="10.8">r=${r}: ${fmtMem(curBits)}</text>
+      ${isVprojExact ? `<text x="${x0 + 8}" y="${y1 + 14}" class="m" fill="var(--c2)" font-size="10">● 橙点：原文 Fig.3 v_proj 实测值</text>` : ''}
+    `;
+
+    // Right SVG: Top half = bpp(r) decay curve; Bottom half = Marchenko-Pastur density rho_gamma(lambda)
+    const bx0 = 50, bx1 = 382;
+    const byTop0 = 122, byTop1 = 36; // bpp axis [0, 1.6]
+    const bppMax = 1.65;
+    const yOfBpp = (b) => byTop0 - (Math.min(bppMax, b) / bppMax) * (byTop0 - byTop1);
+    const bppPts = [];
+    for (let i = 1; i <= Npts; i++) {
+      const rk = Math.max(1, (i / Npts) * m);
+      const b = mpBitsOnly(m, n, rk) / (rk * (m + n));
+      bppPts.push(`${(bx0 + (rk / m) * (bx1 - bx0)).toFixed(1)},${yOfBpp(b).toFixed(1)}`);
+    }
+    const bxCur = bx0 + (r / m) * (bx1 - bx0);
+    const byCur = yOfBpp(curBpp);
+
+    // Bottom half: MP eigenvalue density lambda in [0, lMax*1.05]
+    const gamma = m / n;
+    const sq = Math.sqrt(gamma);
+    const lMin = (1 - sq) * (1 - sq);
+    const lMax = (1 + sq) * (1 + sq);
+    const tr = typeof curObj === 'number' ? lMin : curObj.tr;
+    const py0 = 244, py1 = 160;
+    const lAxisMax = lMax * 1.06;
+    const xOfLam = (lam) => bx0 + (lam / lAxisMax) * (bx1 - bx0);
+
+    // Sample density for plotting (avoid singularity at lam->0 when gamma=1 by starting slightly above lMin)
+    const eps = Math.max(1e-3, (lMax - lMin) * 0.006);
+    const densSamples = [];
+    let maxRho = 0.01;
+    const Mdens = 80;
+    for (let i = 0; i <= Mdens; i++) {
+      const lam = lMin + eps + (i / Mdens) * (lMax - lMin - 1.5 * eps);
+      const inside = Math.max(0, (lMax - lam) * (lam - lMin));
+      const rho = Math.sqrt(inside) / (2 * Math.PI * gamma * Math.max(0.06, lam));
+      if (rho > maxRho) maxRho = rho;
+      densSamples.push({ lam, rho });
+    }
+    const yOfRho = (rho) => py0 - (rho / (maxRho * 1.12)) * (py0 - py1);
+    const rhoAllPts = [
+      `${xOfLam(lMin).toFixed(1)},${py0}`,
+      ...densSamples.map((d) => `${xOfLam(d.lam).toFixed(1)},${yOfRho(d.rho).toFixed(1)}`),
+      `${xOfLam(lMax).toFixed(1)},${py0}`
+    ];
+
+    const tailSamples = densSamples.filter((d) => d.lam >= tr);
+    const xTr = xOfLam(Math.max(lMin, Math.min(lMax, tr)));
+    let tailPoly = '';
+    if (tailSamples.length > 0) {
+      const pts = [
+        `${xTr.toFixed(1)},${py0}`,
+        `${xTr.toFixed(1)},${yOfRho(tailSamples[0].rho).toFixed(1)}`,
+        ...tailSamples.map((d) => `${xOfLam(d.lam).toFixed(1)},${yOfRho(d.rho).toFixed(1)}`),
+        `${xOfLam(lMax).toFixed(1)},${py0}`
+      ];
+      tailPoly = `<polygon points="${pts.join(' ')}" fill="var(--c1)" opacity="0.32"/>`;
+    }
+
+    mpBppSvg.innerHTML = `
+      <text x="14" y="20" class="t" font-size="12.5">B. 单位参数效率 bpp(r) 与奇异值谱截断</text>
+      <!-- Top panel: bpp(r) -->
+      <line x1="${bx0}" y1="${byTop0}" x2="${bx1}" y2="${byTop0}" stroke="var(--line-2)"/>
+      <line x1="${bx0}" y1="${byTop1}" x2="${bx0}" y2="${byTop0}" stroke="var(--line-2)"/>
+      <text x="${bx0 - 6}" y="${byTop0 + 3}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">0</text>
+      <line x1="${bx0}" y1="${yOfBpp(1.0).toFixed(1)}" x2="${bx1}" y2="${yOfBpp(1.0).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 2"/>
+      <text x="${bx0 - 6}" y="${(yOfBpp(1.0) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">1.0</text>
+      <text x="${bx0 - 6}" y="${(yOfBpp(1.5) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">1.5</text>
+
+      <polyline fill="none" stroke="var(--c4)" stroke-width="2.1" points="${bppPts.join(' ')}"/>
+      <circle cx="${bxCur.toFixed(1)}" cy="${byCur.toFixed(1)}" r="4.4" fill="var(--c4)" stroke="var(--bg)" stroke-width="1.4"/>
+      <text x="${(bxCur > 250 ? bxCur - 8 : bxCur + 8).toFixed(1)}" y="${(byCur - 7).toFixed(1)}" text-anchor="${bxCur > 250 ? 'end' : 'start'}" class="m" fill="var(--c4)" font-weight="600" font-size="10.5">${curBpp.toFixed(2)} bpp (满秩 ${fullRankBpp.toFixed(2)})</text>
+
+      <!-- Bottom panel: Marchenko-Pastur spectrum -->
+      <text x="14" y="148" class="m" fill="var(--ink)" font-weight="500" font-size="11">Marchenko–Pastur 谱密度 ρ_γ(λ), γ = m/n = ${gamma.toFixed(2)}</text>
+      <line x1="${bx0}" y1="${py0}" x2="${bx1}" y2="${py0}" stroke="var(--line-2)"/>
+      <line x1="${bx0}" y1="${py1}" x2="${bx0}" y2="${py0}" stroke="var(--line-2)"/>
+      ${tailPoly}
+      <polyline fill="none" stroke="var(--ink-2)" stroke-width="1.6" points="${rhoAllPts.join(' ')}"/>
+      <line x1="${xTr.toFixed(1)}" y1="${py1 + 4}" x2="${xTr.toFixed(1)}" y2="${py0}" stroke="var(--c1)" stroke-width="1.6" stroke-dasharray="3 2"/>
+      <text x="${Math.min(bx1 - 4, Math.max(bx0 + 4, xTr)).toFixed(1)}" y="${py1 + 12}" text-anchor="${xTr > 260 ? 'end' : 'start'}" class="m" fill="var(--c1)" font-weight="600" font-size="10">前 ${(100 * r / m).toFixed(0)}% 谱尾 (t_r=${tr.toFixed(2)})</text>
+
+      <text x="${xOfLam(lMin).toFixed(1)}" y="${py0 + 14}" text-anchor="middle" class="m" fill="var(--muted)" font-size="9.5">λ₋=${lMin.toFixed(2)}</text>
+      <text x="${xOfLam(lMax).toFixed(1)}" y="${py0 + 14}" text-anchor="end" class="m" fill="var(--muted)" font-size="9.5">λ₊=${lMax.toFixed(2)}</text>
+      <text x="${(bx0 + bx1) / 2}" y="271" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">重标度奇异值平方 λ = σ² / n</text>
+    `;
+
+    const shareFull = (100 * curBits / fullBits).toFixed(1);
+    mpRead.innerHTML =
+      `<span>理论容量 C(r)：<b>${fmtMem(curBits)} (${(curBits / 1000).toFixed(1)}k bits)</b></span>` +
+      `<span>LoRA 参数量：<b>${fmtParams(curParams)}</b></span>` +
+      `<span>当前效率：<b>${curBpp.toFixed(2)} bits/param</b> (低秩 ${lowRankBpp.toFixed(2)} → 满秩 ${fullRankBpp.toFixed(2)})</span>` +
+      `<span>占满秩极限：<b>${shareFull}%</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('mp-preset-seg'), (v) => {
+    const p = mpPresets[v];
+    if (!p) return;
+    applyingMpPreset = true;
+    mpM.value = String(p.m);
+    mpN.value = String(p.n);
+    mpR.max = String(Math.min(p.m, p.n));
+    mpR.value = String(p.r);
+    mpTag.textContent = p.label;
+    applyingMpPreset = false;
+    renderMp();
+  });
+
+  [mpM, mpN, mpR].forEach((el) => {
+    el.addEventListener('input', () => {
+      if (!applyingMpPreset) {
+        mpTag.textContent = `自定义矩阵 (${mpM.value}×${mpN.value})`;
+      }
+      renderMp();
+    });
+  });
+
+  // =========================================================================
+  // Interactive Viz 2: Multi-Depth Super-Additive Rank & Convergence Predictor
+  // =========================================================================
+  // Empirical piecewise log-linear calibration anchored directly to Engram Figure 8 & Figure 4
+  const mlp23CurveAnchors = [
+    { kb: 1.5, r: 0.80 },
+    { kb: 6.8, r: 3.45 },
+    { kb: 20.0, r: 8.98 },
+    { kb: 93.5, r: 38.3 },
+    { kb: 131.25, r: 53.5 },
+    { kb: 236.25, r: 95.8 },
+    { kb: 550.0, r: 232.0 },
+    { kb: 627.5, r: 275.0 },
+    { kb: 820.0, r: 413.0 },
+    { kb: 1450.0, r: 1024.0 }
+  ];
+
+  const allLinCurveAnchors = [
+    { kb: 6.8, r: 0.031 },
+    { kb: 100.0, r: 0.46 },
+    { kb: 606.25, r: 2.80 },
+    { kb: 666.25, r: 3.06 },
+    { kb: 723.75, r: 3.31 },
+    { kb: 955.0, r: 4.32 },
+    { kb: 1105.0, r: 5.05 },
+    { kb: 1178.75, r: 5.41 },
+    { kb: 8562.5, r: 47.5 },
+    { kb: 24000.0, r: 170.0 }
+  ];
+
+  // 24-layer MLP (72 matrices of 1024x3584, 331,776 params/rank, 3.29 bpp at low rank => ~136.4 KB/rank at low rank, bending via MP(1024,3584))
+  const mlp24CurveAnchors = [];
+  (function buildMlp24Anchors() {
+    const c1 = mpBitsOnly(1024, 3584, 1);
+    const ranks = [0.05, 0.2, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+    ranks.forEach((rk) => {
+      const effR = rk < 1 ? rk : (mpBitsOnly(1024, 3584, rk) / c1);
+      // At r=4: 1.327M params * 3.29 bpp = 4.366M bits = 545.8 KB => effR(4)=3.89 => 140.3 KB per effR
+      mlp24CurveAnchors.push({ kb: 140.3 * effR, r: rk });
+    });
+  })();
+
+  function interpLogCurve(anchors, targetKB) {
+    if (targetKB <= anchors[0].kb) {
+      return anchors[0].r * (targetKB / anchors[0].kb);
+    }
+    const last = anchors[anchors.length - 1];
+    if (targetKB >= last.kb) return Infinity;
+    const lx = Math.log(targetKB);
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const a = anchors[i], b = anchors[i + 1];
+      if (targetKB >= a.kb && targetKB <= b.kb) {
+        const t = (lx - Math.log(a.kb)) / (Math.log(b.kb) - Math.log(a.kb));
+        return Math.exp(Math.log(a.r) + t * (Math.log(b.r) - Math.log(a.r)));
+      }
+    }
+    return last.r;
+  }
+
+  function capacityKBAtRank(anchors, rVal) {
+    if (rVal <= anchors[0].r) return anchors[0].kb * (rVal / anchors[0].r);
+    const last = anchors[anchors.length - 1];
+    if (rVal >= last.r) return last.kb;
+    const lr = Math.log(rVal);
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const a = anchors[i], b = anchors[i + 1];
+      if (rVal >= a.r && rVal <= b.r) {
+        const t = (lr - Math.log(a.r)) / (Math.log(b.r) - Math.log(a.r));
+        return Math.exp(Math.log(a.kb) + t * (Math.log(b.kb) - Math.log(a.kb)));
+      }
+    }
+    return last.kb;
+  }
+
+  const realBenchmarks = {
+    engram_xs: { name: 'Engram (XS)', kb: 6.8, mode: 'mlp1', measMlp1: 4.26, predMlp1: 3.45 },
+    math500: { name: 'MATH-500', kb: 20.0, mode: 'mlp1', measMlp1: 8.26, predMlp1: 8.98 },
+    harvey_xs: { name: 'Harvey C&H (XS)', kb: 93.5, mode: 'mlp1', measMlp1: 37.0, predMlp1: 38.3 },
+    gsm8k: { name: 'GSM8K', kb: 236.25, mode: 'mlp1', measMlp1: 95.5, predMlp1: 95.8 },
+    django: { name: 'swebench-django', kb: 550.0, mode: 'mlp1', measMlp1: 227, predMlp1: 232, measAll: 2.20, predAll: 2.80 },
+    tulu3: { name: 'Tulu 3', kb: 666.25, mode: 'alllin', measAll: 2.84, predAll: 3.06 },
+    openthoughts: { name: 'OpenThoughts3', kb: 1178.75, mode: 'alllin', measAll: 5.49, predAll: 5.41 },
+    mmmlu: { name: 'MMMLU', kb: 8562.5, mode: 'alllin', measAll: 42.5, predAll: 47.5 }
+  };
+
+  const mlp1Points = [
+    { kb: 6.8, r: 4.26 }, { kb: 20.0, r: 8.26 }, { kb: 93.5, r: 37.0 },
+    { kb: 131.25, r: 52.3 }, { kb: 236.25, r: 95.5 }, { kb: 550.0, r: 227 },
+    { kb: 627.5, r: 203 }, { kb: 820.0, r: 282 }
+  ];
+  const allLinPoints = [
+    { kb: 606.25, r: 2.20 }, { kb: 666.25, r: 2.84 }, { kb: 723.75, r: 2.38 },
+    { kb: 955.0, r: 3.60 }, { kb: 1105.0, r: 4.45 }, { kb: 1178.75, r: 5.49 },
+    { kb: 8562.5, r: 42.5 }
+  ];
+
+  const modeSpecs = {
+    mlp1: { label: '单层 mlp[23] (3 矩阵)', paramsPerRank: 13824, anchors: mlp23CurveAnchors, bppNote: '~1.45–1.76 bpp', color: '--c2' },
+    mlp24: { label: '24 层 MLP (72 矩阵)', paramsPerRank: 331776, anchors: mlp24CurveAnchors, bppNote: '3.29 bpp (超加性)', color: '--c4' },
+    alllin: { label: 'All-linear 全线性层', paramsPerRank: 479232, anchors: allLinCurveAnchors, bppNote: '~3.6 bpp 级全层协同', color: '--c1' }
+  };
+
+  const rpSizeLog = document.getElementById('rp-size-log');
+  const rpStepsLog = document.getElementById('rp-steps-log');
+  const rpSizeOut = document.getElementById('rp-size-out');
+  const rpStepsOut = document.getElementById('rp-steps-out');
+  const rpTag = document.getElementById('rp-tag');
+  const rpRankSvg = document.getElementById('rp-rank-svg');
+  const rpStepSvg = document.getElementById('rp-step-svg');
+  const rpRead = document.getElementById('rp-read');
+  const dsBtns = [...document.querySelectorAll('#rp-ds-presets button')];
+
+  let rpMode = 'mlp1';
+  let activeDsKey = 'gsm8k';
+  let setModeSeg = null;
+
+  function fmtKBorMB(kb) {
+    if (kb >= 1000) return (kb / 1000).toFixed(2) + ' MB';
+    if (kb >= 100) return Math.round(kb) + ' KB';
+    return kb.toFixed(1) + ' KB';
+  }
+
+  function renderPredictor() {
+    const sizeKB = Math.pow(10, parseFloat(rpSizeLog.value));
+    const stepsT = Math.round(Math.pow(10, parseFloat(rpStepsLog.value)));
+    rpSizeOut.textContent = fmtKBorMB(sizeKB);
+    rpStepsOut.textContent = stepsT >= 1000 ? (stepsT / 1000).toFixed(1) + 'k 步' : stepsT + ' 步';
+
+    const spec = modeSpecs[rpMode];
+    const rPredInf = interpLogCurve(spec.anchors, sizeKB);
+    const exceedsSingleLayer = !Number.isFinite(rPredInf) || rPredInf > 1024;
+    const rInt = exceedsSingleLayer ? 1024 : Math.max(1, Math.ceil(rPredInf));
+
+    // Log-logistic parameters bits(T) = bits_inf * T^c / (T^c + tau^c)
+    // Calibrated to Figure 4/5/6 (c ~ 0.72, tau ~ 820 steps at medium rank, scaling gently with rank/data)
+    const cExp = 0.72;
+    const tau = 620 + 45 * Math.log2(1 + rInt);
+    const fracT = Math.pow(stepsT, cExp) / (Math.pow(stepsT, cExp) + Math.pow(tau, cExp));
+
+    const capInfKB = capacityKBAtRank(spec.anchors, rInt);
+    const effectiveCapAtT = capInfKB * fracT;
+    const storedAtT = Math.min(sizeKB, effectiveCapAtT);
+    const forgettingAtT = storedAtT; // Conservation of Capacity: Forgetting / Learning ≈ 1.00
+
+    // Left SVG: log10(KB) in [0.7 (5 KB), 4.05 (11.2 MB)] vs log10(rank) in [-0.3 (0.5), 3.05 (1122)]
+    const lxMin = 0.7, lxMax = 4.05;
+    const lyMin = -0.3, lyMax = 3.05;
+    const px0 = 54, px1 = 382, py0 = 238, py1 = 38;
+    const xOfKB = (kb) => px0 + ((Math.log10(kb) - lxMin) / (lxMax - lxMin)) * (px1 - px0);
+    const yOfRank = (rk) => py0 - ((Math.log10(rk) - lyMin) / (lyMax - lyMin)) * (py0 - py1);
+
+    function curvePath(anchors) {
+      const pts = [];
+      for (let i = 0; i <= 70; i++) {
+        const kb = Math.pow(10, lxMin + (i / 70) * (lxMax - lxMin));
+        const rk = interpLogCurve(anchors, kb);
+        if (Number.isFinite(rk) && rk >= 0.5 && rk <= 1024) {
+          pts.push(`${xOfKB(kb).toFixed(1)},${yOfRank(rk).toFixed(1)}`);
+        }
+      }
+      return pts.join(' ');
+    }
+
+    const empMlp1Dots = mlp1Points.map((p) =>
+      `<circle cx="${xOfKB(p.kb).toFixed(1)}" cy="${yOfRank(p.r).toFixed(1)}" r="3.1" fill="var(--c2)" opacity="${rpMode === 'mlp1' ? '1' : '0.38'}"/>`
+    ).join('');
+    const empAllDots = allLinPoints.map((p) =>
+      `<circle cx="${xOfKB(p.kb).toFixed(1)}" cy="${yOfRank(p.r).toFixed(1)}" r="3.1" fill="var(--c1)" opacity="${rpMode === 'alllin' ? '1' : '0.38'}"/>`
+    ).join('');
+
+    const curX = xOfKB(sizeKB);
+    const clampedRank = Math.max(0.5, Math.min(1024, Number.isFinite(rPredInf) ? rPredInf : 1024));
+    const curY = yOfRank(clampedRank);
+
+    rpRankSvg.innerHTML = `
+      <text x="14" y="20" class="t" font-size="12.5">A. 数据集编码体积 vs 所需最小 LoRA 秩 (对数坐标)</text>
+      <line x1="${px0}" y1="${py0}" x2="${px1}" y2="${py0}" stroke="var(--line-2)"/>
+      <line x1="${px0}" y1="${py1}" x2="${px0}" y2="${py0}" stroke="var(--line-2)"/>
+
+      <!-- X grid: 10 KB, 100 KB, 1 MB, 10 MB -->
+      <text x="${xOfKB(10).toFixed(1)}" y="${py0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">10 KB</text>
+      <text x="${xOfKB(100).toFixed(1)}" y="${py0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">100 KB</text>
+      <text x="${xOfKB(1000).toFixed(1)}" y="${py0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">1 MB</text>
+      <text x="${xOfKB(10000).toFixed(1)}" y="${py0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">10 MB</text>
+      <text x="${(px0 + px1) / 2}" y="271" text-anchor="middle" class="m" fill="var(--muted)" font-size="10.5">基座下数据集体积 bits_θ(D)</text>
+
+      <!-- Y grid: r = 1, 10, 100, 1024 -->
+      <line x1="${px0}" y1="${yOfRank(1).toFixed(1)}" x2="${px1}" y2="${yOfRank(1).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 2"/>
+      <text x="${px0 - 6}" y="${(yOfRank(1) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">1</text>
+      <line x1="${px0}" y1="${yOfRank(10).toFixed(1)}" x2="${px1}" y2="${yOfRank(10).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 2"/>
+      <text x="${px0 - 6}" y="${(yOfRank(10) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">10</text>
+      <line x1="${px0}" y1="${yOfRank(100).toFixed(1)}" x2="${px1}" y2="${yOfRank(100).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 2"/>
+      <text x="${px0 - 6}" y="${(yOfRank(100) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">100</text>
+      <line x1="${px0}" y1="${yOfRank(1024).toFixed(1)}" x2="${px1}" y2="${yOfRank(1024).toFixed(1)}" stroke="var(--bad)" stroke-width="0.9" stroke-dasharray="3 3"/>
+      <text x="${px0 - 6}" y="${(yOfRank(1024) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--bad)" font-size="9.5">1024</text>
+
+      <!-- Three depth curves -->
+      <polyline fill="none" stroke="var(--c2)" stroke-width="${rpMode === 'mlp1' ? '2.4' : '1.3'}" opacity="${rpMode === 'mlp1' ? '1' : '0.45'}" points="${curvePath(mlp23CurveAnchors)}"/>
+      <polyline fill="none" stroke="var(--c4)" stroke-width="${rpMode === 'mlp24' ? '2.4' : '1.3'}" opacity="${rpMode === 'mlp24' ? '1' : '0.45'}" stroke-dasharray="${rpMode === 'mlp24' ? 'none' : '4 3'}" points="${curvePath(mlp24CurveAnchors)}"/>
+      <polyline fill="none" stroke="var(--c1)" stroke-width="${rpMode === 'alllin' ? '2.4' : '1.3'}" opacity="${rpMode === 'alllin' ? '1' : '0.45'}" points="${curvePath(allLinCurveAnchors)}"/>
+
+      ${empMlp1Dots}
+      ${empAllDots}
+
+      <!-- Curve labels -->
+      <text x="${xOfKB(75).toFixed(1)}" y="${(yOfRank(48) - 7).toFixed(1)}" class="m" fill="var(--c2)" font-size="10">mlp[23]</text>
+      <text x="${xOfKB(1500).toFixed(1)}" y="${(yOfRank(12) - 6).toFixed(1)}" class="m" fill="var(--c4)" font-size="10">24-MLP</text>
+      <text x="${xOfKB(3200).toFixed(1)}" y="${(yOfRank(15) + 14).toFixed(1)}" class="m" fill="var(--c1)" font-size="10">All-linear</text>
+
+      <!-- Active dataset marker -->
+      <line x1="${curX.toFixed(1)}" y1="${py1}" x2="${curX.toFixed(1)}" y2="${py0}" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="3 2"/>
+      <circle cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="5" fill="var(${spec.color})" stroke="var(--bg)" stroke-width="1.5"/>
+      <text x="${(curX > 255 ? curX - 8 : curX + 8).toFixed(1)}" y="${Math.max(py1 + 15, curY - 7).toFixed(1)}" text-anchor="${curX > 255 ? 'end' : 'start'}" class="m" fill="var(--ink)" font-weight="600" font-size="10.5">${exceedsSingleLayer ? '超出单层满秩 (>1024)' : 'r_pred = ' + (rPredInf >= 100 ? rPredInf.toFixed(0) : rPredInf.toFixed(2))}</text>
+    `;
+
+    // Right SVG: Log-logistic step convergence bits(T) & forgetting conservation at integer rank rInt
+    const sx0 = 56, sx1 = 382, sy0 = 228, sy1 = 42;
+    const ltMin = 1.7, ltMax = 4.5;
+    const yTopKB = Math.max(sizeKB, capInfKB) * 1.15;
+    const xOfT = (t) => sx0 + ((Math.log10(t) - ltMin) / (ltMax - ltMin)) * (sx1 - sx0);
+    const yOfMem = (kb) => sy0 - Math.min(1.04, kb / yTopKB) * (sy0 - sy1);
+
+    const learnPts = [];
+    for (let i = 0; i <= 60; i++) {
+      const tVal = Math.pow(10, ltMin + (i / 60) * (ltMax - ltMin));
+      const f = Math.pow(tVal, cExp) / (Math.pow(tVal, cExp) + Math.pow(tau, cExp));
+      const st = Math.min(sizeKB, capInfKB * f);
+      learnPts.push(`${xOfT(tVal).toFixed(1)},${yOfMem(st).toFixed(1)}`);
+    }
+
+    const capPts = [];
+    for (let i = 0; i <= 60; i++) {
+      const tVal = Math.pow(10, ltMin + (i / 60) * (ltMax - ltMin));
+      const f = Math.pow(tVal, cExp) / (Math.pow(tVal, cExp) + Math.pow(tau, cExp));
+      capPts.push(`${xOfT(tVal).toFixed(1)},${yOfMem(capInfKB * f).toFixed(1)}`);
+    }
+
+    const txCur = xOfT(stepsT);
+    const tyCur = yOfMem(storedAtT);
+    const yDsLine = yOfMem(sizeKB);
+    const sharePct = Math.min(100, (100 * storedAtT / sizeKB));
+
+    rpStepSvg.innerHTML = `
+      <text x="14" y="20" class="t" font-size="12.5">B. 推荐整数秩 r=${rInt} 收敛曲线与容量守恒</text>
+      <line x1="${sx0}" y1="${sy0}" x2="${sx1}" y2="${sy0}" stroke="var(--line-2)"/>
+      <line x1="${sx0}" y1="${sy1}" x2="${sx0}" y2="${sy0}" stroke="var(--line-2)"/>
+
+      <!-- Dataset target line -->
+      <line x1="${sx0}" y1="${yDsLine.toFixed(1)}" x2="${sx1}" y2="${yDsLine.toFixed(1)}" stroke="var(--c3)" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="${sx1 - 2}" y="${Math.max(sy1 + 10, yDsLine - 5).toFixed(1)}" text-anchor="end" class="m" fill="var(--c3)" font-size="10">数据集体积 ${fmtKBorMB(sizeKB)}</text>
+
+      <!-- Adapter raw log-logistic capacity envelope -->
+      <polyline fill="none" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2 2" points="${capPts.join(' ')}"/>
+
+      <!-- Stored bits (and equal base-model forgetting) -->
+      <polyline fill="none" stroke="var(--c1)" stroke-width="2.3" points="${learnPts.join(' ')}"/>
+      <circle cx="${txCur.toFixed(1)}" cy="${tyCur.toFixed(1)}" r="4.8" fill="var(--c1)" stroke="var(--bg)" stroke-width="1.4"/>
+      <line x1="${txCur.toFixed(1)}" y1="${tyCur.toFixed(1)}" x2="${txCur.toFixed(1)}" y2="${sy0}" stroke="var(--c1)" stroke-width="1" stroke-dasharray="3 2"/>
+
+      <!-- X ticks: 100, 1k, 10k, 30k -->
+      <text x="${xOfT(100).toFixed(1)}" y="${sy0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">100</text>
+      <text x="${xOfT(1000).toFixed(1)}" y="${sy0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">1k</text>
+      <text x="${xOfT(10000).toFixed(1)}" y="${sy0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">10k</text>
+      <text x="${xOfT(30000).toFixed(1)}" y="${sy0 + 15}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10">30k 步</text>
+
+      <!-- Y ticks -->
+      <text x="${sx0 - 6}" y="${sy0 + 3}" text-anchor="end" class="m" fill="var(--muted)" font-size="10">0</text>
+      <text x="${sx0 - 6}" y="${(yOfMem(yTopKB * 0.5) + 3).toFixed(1)}" text-anchor="end" class="m" fill="var(--muted)" font-size="9.5">${fmtKBorMB(yTopKB * 0.5)}</text>
+
+      <!-- Conservation pill at bottom -->
+      <rect x="${sx0 + 6}" y="248" width="320" height="24" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+      <text x="${sx0 + 14}" y="264" class="m" fill="var(--ink-2)" font-size="10.5">习得: ${fmtKBorMB(storedAtT)} (${sharePct.toFixed(1)}%) | 基座遗忘 ≈ ${fmtKBorMB(forgettingAtT)} (1.00×)</text>
+    `;
+
+    const totalParams = rInt * spec.paramsPerRank;
+    let benchCompare = '';
+    if (activeDsKey && realBenchmarks[activeDsKey]) {
+      const b = realBenchmarks[activeDsKey];
+      if (rpMode === 'mlp1' && b.measMlp1) {
+        benchCompare = `<span>原文实测 95% 秩：<b>${b.measMlp1}</b> (预测 ${b.predMlp1})</span>`;
+      } else if (rpMode === 'alllin' && b.measAll) {
+        benchCompare = `<span>原文实测 95% 秩：<b>${b.measAll}</b> (预测 ${b.predAll})</span>`;
+      }
+    }
+
+    rpRead.innerHTML =
+      `<span>渐近预测秩 r_pred：<b>${exceedsSingleLayer ? '>1024 (需换多层)' : (rPredInf < 1 ? rPredInf.toFixed(2) + ' (r=1 绰绰有余)' : rPredInf.toFixed(2))}</b></span>` +
+      `<span>配给参数量 (r=${rInt})：<b>${fmtParams(totalParams)}</b></span>` +
+      `<span>${rpStepsOut.textContent}吸收率：<b>${sharePct.toFixed(1)}% (${fmtKBorMB(storedAtT)})</b></span>` +
+      benchCompare;
+  }
+
+  function selectDatasetPreset(key) {
+    const b = realBenchmarks[key];
+    if (!b) return;
+    activeDsKey = key;
+    dsBtns.forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.ds === key ? 'true' : 'false'));
+    rpSizeLog.value = Math.log10(b.kb).toFixed(3);
+    if (setModeSeg) setModeSeg(b.mode);
+    rpTag.textContent = `预设：${b.name} · ${modeSpecs[rpMode].label}`;
+    renderPredictor();
+  }
+
+  dsBtns.forEach((btn) => {
+    btn.addEventListener('click', () => selectDatasetPreset(btn.dataset.ds));
+  });
+
+  setModeSeg = V4U.seg(document.getElementById('rp-mode-seg'), (v) => {
+    rpMode = v;
+    const dsName = activeDsKey && realBenchmarks[activeDsKey] ? realBenchmarks[activeDsKey].name : ('自定义 ' + fmtKBorMB(Math.pow(10, parseFloat(rpSizeLog.value))));
+    rpTag.textContent = `${dsName} · ${modeSpecs[rpMode].label}`;
+    renderPredictor();
+  });
+
+  rpSizeLog.addEventListener('input', () => {
+    activeDsKey = null;
+    dsBtns.forEach((btn) => btn.setAttribute('aria-pressed', 'false'));
+    rpTag.textContent = `自定义数据集 (${fmtKBorMB(Math.pow(10, parseFloat(rpSizeLog.value)))}) · ${modeSpecs[rpMode].label}`;
+    renderPredictor();
+  });
+
+  rpStepsLog.addEventListener('input', renderPredictor);
+
+  V4U.onTheme(() => {
+    renderMp();
+    renderPredictor();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../looped-transformers/"><span>较新</span>A Visual Guide to Looped Transformers</a><a class="nx" href="../bread/"><span>较早</span>BREAD</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

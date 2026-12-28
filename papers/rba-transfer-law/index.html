@@ -1,0 +1,1567 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=05b3b65f">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>RSI-Infra 的迁移规律与 CPU 模拟 · Vis4Und</title>
+<meta name="description" content="ResearchBoost《RSI-Infra 的迁移规律与 CPU 模拟》中文深度精读：基于 Qwen3.5 全系与 H200 集群实测揭示单卡算子优化跨规模迁移 70%–85% 的硬件边界，拆解负载均衡、跨机通信与卸载三大宏观框架墙，并复盘离线标定驱动的原版 SGLang / Megatron-LM 纯 CPU 模拟、四重反作弊机制、1.30×–2.88× 多卡真机盲测加速与 Forge-v2 集群调度外推。">
+<style>
+.tl-grid-2{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:20px 0;
+}
+@media (max-width:640px){.tl-grid-2{grid-template-columns:1fr}}
+.tl-card{
+  padding:14px 16px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 15px/1.65 var(--f-serif);
+  color:var(--ink-2);
+}
+.tl-card-top{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:6px;
+}
+.tl-card-top b{
+  font:600 14px/1.4 var(--f-sans);
+  color:var(--ink);
+}
+.tl-tag{
+  display:inline-block;
+  font:500 11px/1.4 var(--f-mono);
+  padding:1px 7px;
+  border-radius:4px;
+  background:var(--accent-soft);
+  color:var(--accent);
+  white-space:nowrap;
+}
+.tl-tag.warn{background:var(--warn-soft);color:var(--c5)}
+.tl-tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tl-tag.plum{background:var(--c4s);color:var(--c4)}
+.tl-card small{
+  display:block;
+  margin-top:8px;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+  font:400 12.5px/1.55 var(--f-sans);
+  color:var(--muted);
+}
+
+.tl-inspector{
+  padding:14px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font:400 14.8px/1.68 var(--f-serif);
+}
+.tl-insp-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 14px;
+  margin-bottom:10px;
+}
+.tl-insp-head strong{
+  font:600 15px/1.4 var(--f-sans);
+  color:var(--ink);
+}
+.tl-subtabs{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-bottom:12px;
+}
+.tl-subtabs button{
+  font:400 12.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:4px;
+  padding:5px 10px;
+  cursor:pointer;
+  transition:all .14s;
+}
+.tl-subtabs button:hover{color:var(--ink);border-color:var(--line-2)}
+.tl-subtabs button[aria-pressed="true"]{
+  color:var(--accent);
+  background:var(--accent-soft);
+  border-color:var(--accent);
+  font-weight:500;
+}
+.tl-bullets{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  font:400 13.8px/1.6 var(--f-sans);
+}
+.tl-bullets li{
+  padding:8px 11px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--surface);
+}
+.tl-bullets li b{color:var(--ink)}
+
+.tl-guards{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  align-items:center;
+}
+.tl-guard-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font:400 12.5px/1.3 var(--f-sans);
+  padding:5px 9px;
+  border-radius:4px;
+  border:1px solid var(--line-2);
+  background:var(--bg);
+  color:var(--muted);
+  cursor:pointer;
+  transition:all .14s;
+}
+.tl-guard-btn[aria-pressed="true"]{
+  border-color:var(--ok);
+  background:var(--ok-soft);
+  color:var(--ok);
+  font-weight:500;
+}
+.tl-guard-btn[aria-pressed="false"]{
+  border-color:var(--bad);
+  background:var(--bad-soft);
+  color:var(--bad);
+}
+.tl-alert{
+  margin-top:10px;
+  padding:9px 12px;
+  border-radius:5px;
+  border:1px solid var(--line);
+  font:400 13.5px/1.6 var(--f-sans);
+}
+.tl-alert.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ink)}
+.tl-alert.bad{background:var(--bad-soft);border-color:var(--bad);color:var(--ink)}
+.tl-alert.warn{background:var(--warn-soft);border-color:var(--c5);color:var(--ink)}
+.tl-hit{cursor:pointer;transition:opacity .15s}
+.tl-hit:hover{opacity:.86}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/ai-infra/">Distributed System &amp; AI Infra</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://ai4ai-for-anything.github.io/blog/transfer-law/" target="_blank" rel="noopener">Blog · ResearchBoost</a>
+      <span>·</span>
+      <span>ResearchBoost · AI4AI</span>
+    </p>
+    <h1>RSI-Infra 的迁移规律与 CPU 模拟</h1>
+    <p class="blog-subtitle">单卡算子与微架构优化可从小模型真卡向大模型集群稳定迁移 70%–85% 收益；剩余在大规模才涌现的负载均衡、跨机通信与卸载瓶颈，可在真卡标定驱动的原版框架纯 CPU 模拟中盲测攻克，并在多卡 H200 真机兑现 1.30×–2.88× 整机加速。</p>
+    <p class="blog-byline">Transfer Laws &amp; CPU Emulation for RSI-Infra · Xu Huang, Ye Huang &amp; Research Boost Team (2026-12-16) · <a href="https://ai4ai-for-anything.github.io/blog/transfer-law/" target="_blank" rel="noopener">Original Post ↗</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig_01.jpg" alt="RSI-Infra 迁移规律与纯 CPU 框架模拟总览：左半部分展示 Qwen3.5 在 H200 上从小模型直迁 70%–85% Micro 收益与大模型 Macro 适配占比；右半部分展示纯 CPU 框架模拟 0.9%–2.1% 误差、130/130 方案排序命中及多卡 H200 真机 1.30×–2.88× 实测加速">
+      <figcaption>图 1（原文主图总览）：<strong>左（Part A · Transfer Law）</strong>——Qwen3.5 四组从小到大 H200 迁移实验的大模型归一化耗时拆解，单卡 Micro 算子优化迁走 70%–85% 收益；<strong>右（Part B · Pure-CPU Mock）</strong>——针对无法从小模型迁移的三大宏观框架瓶颈，在无 GPU 容器中直接运行原版 SGLang / Megatron-LM 代码做盲测演化，模拟误差仅 0.9%–2.1%，筛出补丁挂上 8–16 卡 H200 真机获 1.30×–2.88× 整机加速。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>系统层跨规模迁移的硬件分界线</strong>：在同一 Qwen3.5 家族（3:1 Gated DeltaNet + FlashAttention-3）与 H200（141 GB HBM3e）上的四组跨规模实验中，局限在<strong>单卡计算与 HBM 读写带宽</strong>内的算子/微架构优化可稳定迁移，覆盖大模型总省时量的 <strong>70%–85%</strong>；而触及<strong>单卡显存容量上限、CPU-GPU 数据搬运、跨机 RoCE 通信与流水线不对称</strong>的宏观框架瓶颈仅在大规模涌现，无法靠小模型提前暴露。</li>
+          <li><strong>Shape 参数化消除退化，深层迁移需复核累加误差</strong>：手写 CUDA/Triton kernel 若硬编码小模型张量维度（如 <code>H=4096</code>、<code>I=512</code>），直迁会退回默认慢路径（9B→27B RL 后 10 轮提速从 +15.3% 跌至 <strong>+0.8%</strong>，bs=8 解码仅剩 <strong>1.26×/1.28×</strong>）；首日强制按 <code>(H, I, top_k, e_local, tp_size)</code> 参数化即可零代码改动直迁（16 卡 397B 获 <strong>1.36×</strong> 且 <code>KL=0.0</code>），或花 3.5–5 小时重搜分块超参完全恢复。唯一例外是层数翻倍（32→64 层）经 GDN 递推放大浮点累加顺序差异：单个 <code>SLIME_OPT_GDN_UNPAD_BA</code> 开关使二阶动量暴涨 <strong>243–1,190×</strong>，更新方向余弦从 <strong>0.9772 跌至 0.5824</strong>。</li>
+          <li><strong>原版框架纯 CPU 模拟 + 四重反作弊拿到 1.30×–2.88× 真机加速</strong>：用 H200 离线标定单算子、8/16 卡同步通信 $\operatorname{median}(\max_r t_r)$ 与显存/P2P 驱动开销后，在 <code>NVIDIA_VISIBLE_DEVICES=void</code> 容器内以 <code>meta</code> 张量、跨卡 Stream+Collective DAG 与复刻 <code>CachingAllocator</code> 原样驱动 SGLang / Megatron-LM（16 卡 BS128 误差 <strong>+0.90%</strong>，6 框架 <strong>130/130</strong> 排序全中，88 卡显存误差 <strong>≤ 0.1%</strong>）。配合双端隔离、Fail-Closed（<code>coverage_gap</code>）、独立 Witness 对账与整树 SHA256 真卡终验，GPT-6.3 Astra 与 Gemini 4 Neon 盲测独立写出两机分层 AllReduce（<strong>1.46×</strong>）、锁页修复+混合/非对称重算优化器（<strong>2.88×</strong>）与池前 31.4 GiB 路由范数备份（<strong>1.30×</strong>）。</li>
+          <li><strong>外推至 Forge-v2 动态集群调度并定位运行时缺口</strong>：按相同显存/带宽/偏斜比将 MiniMax M4 的 Forge-v2 缩放到单机 8 卡（+91 GiB NVMe RAID0）与两机 2×4 卡环境，Agent 借助磁盘队列与 132-SM 抢占画像额外发现<strong>跨卡 NVLink 横向借用已解压教师</strong>（0→92 次，真机 <strong>1.33×–2.58×</strong>）与<strong>仅关键路径最慢卡建临时副本</strong>（规避 39 ms 抢占，真机 <strong>1.01×–1.06×</strong>），并抓出公开版 SGLang 缺原位热切换导致的 <strong>93.3 s 冷重启退化</strong>（补齐后真机 <strong>1.26×–1.27×</strong>）。</li>
+        </ul>
+      </div>
+
+      <h2 id="setup" data-toc="实验设置与四类现象">1. 实验设置：三阶段迁移与四类现象</h2>
+      <p>递归自我演化（Recursive Self-Improvement, RSI）的核心瓶颈在于<strong>评测沙箱（Eval）</strong>。在预训练领域，Scaling Law 与 $\mu\text{P}$（Maximal Update Parametrization）允许研究者在低成本小模型上搜索架构与超参数，再零样本或按幂律外推至大模型；但在机器学习系统与算子优化（<strong>RSI-Infra</strong>）中，生产训推系统往往横跨多机乃至上千张 GPU，在强化学习或进化搜索的每一轮都拉起千卡真机沙箱在成本与响应延迟上均不可行。</p>
+      <p>为了厘清「哪些系统优化能在单机小模型上低成本做完并可靠迁走，哪些难点必须在大规模层级解决」，作者在同一 <strong>Qwen3.5</strong> 模型家族（全系采用 <strong>3:1</strong> 的 Gated DeltaNet 线性注意力与 FlashAttention-3 全注意力混合架构）、同一批 <strong>NVIDIA H200</strong> 节点（单卡 141 GB HBM3e，手册峰值带宽 4.8 TB/s，BF16 峰值算力 989.5 TFLOP/s；机内 NVSwitch 互联，跨机 RoCE RDMA）上，基于 RBA Harness + Gemini 4 Neon 执行了统一的三阶段流水线：</p>
+      <ol>
+        <li><strong>小模型饱和优化</strong>：在单机 4–8 卡上给予 Agent 充足搜索预算，将小模型尽可能推近硬件带宽或算力上限；</li>
+        <li><strong>跨规模直接迁移</strong>：将小模型积累的全部优化原样搬到大模型与更大集群上，严格区分「零改动直接生效」与「退化/失效」项；</li>
+        <li><strong>目标规模继续优化</strong>：在目标集群上针对剩余瓶颈继续迭代，剥离出只有模型参数量与机器规模放大后才会涌现的本质困难。</li>
+      </ol>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>实验赛道</th>
+              <th>模型形态与系统负载</th>
+              <th>小模型起点（饱和优化）</th>
+              <th>大规模目标集群</th>
+              <th>冻结数值验收门禁</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. RL 训推一体</td>
+              <td>Dense · Slime GRPO（Megatron + SGLang，8K 响应）</td>
+              <td>Qwen3.5-9B（4 卡，32 层）</td>
+              <td>Qwen3.5-27B（4 卡，64 层）</td>
+              <td>Forcing KL + 3 步参数更新余弦 / 范数</td>
+            </tr>
+            <tr>
+              <td>2. 低并发解码</td>
+              <td>MoE · <code>bs=8</code>，8K→1K，FP8 KV</td>
+              <td>35B-A3B（4 卡 TP4/EP4）</td>
+              <td>122B-A10B（4 卡）、397B-A17B（8 卡）</td>
+              <td>3 窗交替计时 + Forcing KL + Top-20</td>
+            </tr>
+            <tr>
+              <td>3. 高并发推理</td>
+              <td>MoE · Global <code>bs=128</code>，8K→1K</td>
+              <td>35B-A3B（4 卡 TP4/EP4）</td>
+              <td>397B-A17B（2 机 16 卡 TP16/EP16）</td>
+              <td>16,384 个位置 Forcing KL + Top-20</td>
+            </tr>
+            <tr>
+              <td>4. 128K 长上下文 SFT</td>
+              <td>MoE · 全参 BF16，<code>GBS=8×128K</code>（Megatron + DeepEP）</td>
+              <td>35B-A3B（8 卡 CP8/EP8）</td>
+              <td>122B-A10B（2 机 16 卡 CP8×EP8×PP2）</td>
+              <td>5 步确定性 loss ≤ 1.5%、grad_norm ≤ 15%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>纵览四组跨规模实验，每一个优化点在放大模型与卡数后的表现可精确归入四类迁移现象：</p>
+
+      <div class="tl-grid-2">
+        <div class="tl-card">
+          <div class="tl-card-top"><b>Category 01 · 小模型尚未触及的余量</b><span class="tl-tag">硬件上限抬升</span></div>
+          受限于小模型计算量较小或主机 CPU 调度固定开销占比偏高，在小模型上尚未吃满的硬件带宽空间，换到大模型后反而更容易压榨到位。
+          <small>实证：35B <code>bs=8</code> 解码终态停在 <strong>56.3% MBU</strong>；换到 122B 后单步权重读取占比显著增大，终态提升至 <strong>73.9% MBU</strong>（27B RL 亦达 <strong>74.1% MBU</strong>，反超 9B 的 70.0%）。</small>
+        </div>
+        <div class="tl-card">
+          <div class="tl-card-top"><b>Category 02 · 可直接迁移的优化</b><span class="tl-tag">迁走 70%–85%</span></div>
+          单层数学计算消除与 HBM 读写合并与模型总规模正交，只要算子按维度参数化，原样搬过去即可兑现大模型绝大部分收益。
+          <small>实证：35B <code>bs=128</code> 三套参数化算子零代码修改跑上两机 16 卡 397B（<strong>1.36×</strong>，<code>KL=0.0</code>）；35B SFT 仅微调 1 个重算间隔环境变量即在 16 卡 122B 获 <strong>2.07×</strong>（占总省时量的 <strong>71%</strong>）。</small>
+        </div>
+        <div class="tl-card">
+          <div class="tl-card-top"><b>Category 03 · 需按新 Shape 重搜的优化</b><span class="tl-tag warn">3.5–5h 恢复</span></div>
+          优化机理完全通用，但手写 CUDA/Triton kernel 硬编码了小模型张量维度与 tile 分块超参，直迁因分支失配退回默认慢路径。
+          <small>实证：9B→27B RL 后 10 轮提速从 +15.3% 缩水至 <strong>+0.8%</strong>，<code>bs=8</code> 解码直迁仅 <strong>1.26× / 1.28×</strong>；按新 shape 泛化模板并重搜 3.5–5 小时即悉数找回（<strong>+15.6%</strong> 与 <strong>1.62× / 1.67×</strong>）。</small>
+        </div>
+        <div class="tl-card">
+          <div class="tl-card-top"><b>Category 04 · 规模扩大才出现的本质困难</b><span class="tl-tag bad">无法从小模型迁移</span></div>
+          触及 141 GB 显存容量边界、CPU-GPU PCIe 卸载、多段流水线显存失衡或跨机 RoCE 网络拓扑，在小模型单机环境根本不会触发。
+          <small>实证：35B/122B/397B 被迫写三种截然不同的 EP 均衡算法；16 卡 397B 有 <strong>46.0%</strong> 时间卡在跨机 AllReduce；16 卡 122B SFT 每步有 <strong>29.37 s</strong> 停在 CPU 优化器。</small>
+        </div>
+      </div>
+
+      <h2 id="empirical" data-toc="四赛道实证与瓶颈归因">2. 四赛道迁移实证与硬件分层归因</h2>
+      <p>将四组实验（共 5 条跨规模迁移线）的单步耗时、加速比与真实硬件利用率（推理与 Rollout 统计显存带宽利用率 MBU，训练按 3:1 混合注意力实际计算量统计真实 MFU）对齐后，可以清晰看到「单卡 Micro 迁移」与「多卡 Macro 适配」在总收益中的定量切分。</p>
+
+      <figure class="blog-figure viz" id="viz-transfer-tracks">
+        <div class="viz-h">
+          <b>交互图 1 · 小模型 → 大模型四赛道迁移率与瓶颈归因对比器</b>
+          <span>切换迁移线或视图口径，点击下方阶段标签查看具体算子改动、失配回退与宏观瓶颈拆解</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="tt-track-seg" role="group" aria-label="选择实验迁移线">
+            <button type="button" data-v="rl" aria-pressed="true">1. RL 9B→27B</button>
+            <button type="button" data-v="bs8_122" aria-pressed="false">2a. 解码 35B→122B</button>
+            <button type="button" data-v="bs8_397" aria-pressed="false">2b. 解码 35B→397B</button>
+            <button type="button" data-v="bs128" aria-pressed="false">3. 推理 35B→397B 16卡</button>
+            <button type="button" data-v="sft" aria-pressed="false">4. SFT 35B→122B 16卡</button>
+          </div>
+          <div class="seg" id="tt-mode-seg" role="group" aria-label="选择图表视图">
+            <button type="button" data-v="norm" aria-pressed="true">归一化耗时与迁移占比</button>
+            <button type="button" data-v="speedup" aria-pressed="false">三阶段加速比与利用率</button>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="tt-svg" viewBox="0 0 760 285" role="img" aria-label="四赛道跨规模迁移对比图"></svg>
+        </div>
+        <div class="viz-read" id="tt-read"></div>
+        <div class="tl-inspector">
+          <div class="tl-insp-head">
+            <strong id="tt-insp-title"></strong>
+            <span class="tl-tag" id="tt-insp-badge"></span>
+          </div>
+          <div class="tl-subtabs" id="tt-phase-tabs" role="group" aria-label="选择迁移阶段">
+            <button type="button" data-p="small" aria-pressed="false">① 小模型饱和优化</button>
+            <button type="button" data-p="direct" aria-pressed="false">② 原样直迁与退化诊断</button>
+            <button type="button" data-p="large" aria-pressed="true">③ 大模型宏观墙与破局</button>
+          </div>
+          <ul class="tl-bullets" id="tt-insp-list"></ul>
+        </div>
+        <figcaption>注：点击图中任意一行柱条亦可直接切换赛道。在「归一化耗时与迁移占比」视图中，100% 代表大模型原版参考耗时，绿色段为单卡算子原样直迁省下的耗时，赭石色段为新 Shape 重搜找回的算子收益，紫红色段为大模型专属框架层（Macro）适配省下的耗时。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开完整数据表｜四组真机迁移实验（单步耗时、加速比、MBU / 真实 MFU）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>迁移实验线</th>
+                  <th>小模型（基线 → 优化后）</th>
+                  <th>原样搬到大模型</th>
+                  <th>大模型继续优化后</th>
+                  <th>硬件利用率（基线 → 优化后）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>RL（Dense 9B → 27B，4 卡）</td>
+                  <td class="num">183.9 → 40.5 s（4.54×）</td>
+                  <td class="num">353.5 → 167.8 s（2.11×）</td>
+                  <td class="num">362.5 → 148.8 s（2.44×）</td>
+                  <td>Rollout MBU：9B 18.2%→70.0%；27B 34.3%→74.1%</td>
+                </tr>
+                <tr>
+                  <td>bs=8 解码（35B → 122B，4 卡）</td>
+                  <td class="num">4.81 → 1.89 ms（2.55×）</td>
+                  <td class="num">8.62 → 6.82 ms（1.26×）</td>
+                  <td class="num">8.62 → 4.65 ms（1.85×）</td>
+                  <td>Decode MBU*：35B 22.0%→56.3%；122B 39.8%→73.9%</td>
+                </tr>
+                <tr>
+                  <td>bs=8 解码（35B → 397B，8 卡）</td>
+                  <td class="num">4.81 → 1.89 ms（2.55×）</td>
+                  <td class="num">10.97 → 8.57 ms（1.28×）</td>
+                  <td class="num">10.97 → 5.82 ms（1.89×）</td>
+                  <td>Decode MBU*：397B 32.8%→61.9%</td>
+                </tr>
+                <tr>
+                  <td>bs=128 推理（35B → 397B 16 卡）</td>
+                  <td class="num">13.69 → 8.32 ms（1.65×）</td>
+                  <td class="num">35.17 → 25.85 ms（1.36×，KL=0.0）</td>
+                  <td>受限于跨机 RoCE AR（占 46.0%）†</td>
+                  <td>Decode MBU：35B 37.1%→61.0%；397B 32.9%→44.8%</td>
+                </tr>
+                <tr>
+                  <td>128K SFT（35B → 122B 16 卡）</td>
+                  <td class="num">65.09 → 21.67 s（3.00×）</td>
+                  <td class="num">111.74 → 53.85 s（2.07×）</td>
+                  <td class="num">111.74 → 29.92 s（3.73×，端到端 4.22×）</td>
+                  <td>真实 MFU‡：35B 10.2%→31.6%；122B 7.8%→16.2%→30.2%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted)">* <code>bs=8</code> MBU 口径：统一按均匀路由下的期望去重专家数计算；真实 prompt 路由更集中，实际读权量低 10%–15%。† 第 4.3 节在纯 CPU 模拟下写出两机分层 AllReduce + 机内 EP8 后，16 卡真机进一步从 36.10 ms 降至 24.70 ms（1.46×）。‡ 真实 MFU 口径：按 3:1 混合注意力结构与标准 3 倍前向计算量重算（35B 上 FA3 局部利用率已达 54%）。</p>
+        </div>
+      </details>
+
+      <h3>硬件分层归因：为什么界限恰好卡在「单卡内部 vs 跨边界调度」？</h3>
+      <p>将四组实验中暴露的全部瓶颈按硬件层级排开，可迁移与不可迁移的物理边界一目了然：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>瓶颈所在硬件位置</th>
+              <th>系统层级</th>
+              <th>迁移类别</th>
+              <th>小模型可见性</th>
+              <th>四赛道中的典型实证表现</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>单卡计算量（SM / Tensor Core）</td>
+              <td>算子 / Micro</td>
+              <td>第 2、3 类</td>
+              <td>能看到，可迁移</td>
+              <td>Ulysses 按头切分 GDN 消除 CP8 下 8 倍重复计算；稀疏 LM-Head 跳过 98.8% 无效标签 token</td>
+            </tr>
+            <tr>
+              <td>单卡显存读写带宽（HBM3e）</td>
+              <td>算子 / Micro</td>
+              <td>第 1、2、3 类</td>
+              <td>能看到，可迁移</td>
+              <td>GDN 状态融合与零拷贝状态池、Triton BF16 MoE；27B / 122B 终态达 74.1% / 73.9% MBU</td>
+            </tr>
+            <tr>
+              <td>单卡显存总容量（141 GB 上限）</td>
+              <td>框架 / Macro</td>
+              <td>第 4 类</td>
+              <td>看不到，难迁移</td>
+              <td>随权重从 17 GiB 涨至 94.4 GiB，EP 备份被迫从全副本 <code>REP4</code> 退为 <code>Ring-2</code> 再退为 <code>R=21/64</code></td>
+            </tr>
+            <tr>
+              <td>CPU–GPU 数据搬运（PCIe / 线程）</td>
+              <td>框架 / Macro</td>
+              <td>第 4 类</td>
+              <td>看不到，难迁移</td>
+              <td>122B 每卡 7.63B 参数优化器卸载至 CPU 后每步耗时 29.37 s，必须压缩状态迁回 GPU 显存</td>
+            </tr>
+            <tr>
+              <td>跨机通信与流水线调度</td>
+              <td>框架 / Macro</td>
+              <td>第 4 类</td>
+              <td>看不到，难迁移</td>
+              <td>两机 16 卡跨机 RoCE AllReduce 占 46.0% 步时；1F1B 前后段显存差 12.7 GiB；真实权重专家偏斜 2.04×</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>在可迁移的单卡算子层，前两组实验（Dense RL 与 <code>bs=8</code> 解码）之所以出现「直迁掉性能」，纯粹是因为 Agent 手写 CUDA/Triton kernel 时针对小模型张量形状（如 9B 的 <code>H=4096, V=32</code> 及 2 的幂次头宽，或 35B 的专家维度 <code>I=512</code>）写死了 tile 分块与分支条件；一旦换到 27B（局部头宽变为 <code>1536</code>）或 122B/397B，失配分支自动回退至原生慢实现。吸取这一教训后，后两组实验从第一天即强制所有算子按 <code>(H, I, top_k, e_local, tp_size)</code> 参数化，原样直迁即零改动拿到最终总省时量的 <strong>71%–85%</strong>。</p>
+      <p>算子跨规模迁移唯一需要额外把关的是<strong>深层模型的数值误差累积</strong>。在 9B RL（32 层）上全数通过验收的 121 个优化开关，直接搬到 27B（64 层）跑 3 步训练后，输出层二阶动量范数暴涨 <strong>243–1,190 倍</strong>，参数更新方向余弦从 9B 的 <code>0.9772</code> 骤降至 <code>0.5824</code>（门限 $\ge 0.96$）。通过二分法排查，问题精确锁定在合并窄投影矩阵乘 <code>in_proj_b/a</code> 的单个开关 <code>SLIME_OPT_GDN_UNPAD_BA</code>——它轻微改变了浮点数累加顺序，在 32 层内尚处容差范围，但叠加到 64 层经 GDN 逐层状态递推与 GRPO 组内优势归一化后被急剧放大。仅关闭这一个开关并保留其余 120 项，更新余弦立即恢复至 <code>0.9823</code>（重搜 shape 终态为 <code>0.9646</code>）。</p>
+
+      <h3>三大不可迁移的宏观框架墙</h3>
+      <p>当单卡算子完成 shape 适配后，横亘在大模型面前的剩余性能鸿沟全部属于小模型上根本不触发的第 4 类框架瓶颈：</p>
+
+      <p><strong>① 141 GB 显存天花板下的 EP 负载均衡相变。</strong>MoE 解码步时受制于分到最多 token 的最慢卡。如何利用空闲显存放置冗余专家副本，完全取决于单卡扣除基础权重与 KV 池后还剩多少空间：35B（4 卡）单卡权重仅 17 GiB，直接花 <code>+45 GiB</code> 把全套专家在每卡存一份（<code>REP4</code>）即可将空等从 <code>155 µs</code> 抹平至接近 0；但 <code>REP4</code> 在 122B 上需额外消耗 162 GiB，在 397B 上即便只存相邻卡专家也要多花 90 GiB，双双撑爆 H200 的 141 GB 显存。因此 122B 必须改为邻卡环形备份 <code>Ring-2</code>（<code>+54 GiB</code>，空等 <code>737 → 118 µs</code>，<code>-84%</code>），397B 则只能在每卡 64 个专家中精挑 21 个高频专家做部分备份 <code>R=21/64</code>（<code>+29.5 GiB</code>，空等 <code>1,368 → 540 µs</code>，<code>-60.5%</code>）。在小模型宽裕显存下，Agent 绝无动机演化出 <code>R=21/64</code> 的受限调度逻辑；同理，122B SFT 训练也只有加载真实预训练权重时才会暴露最忙卡负载达均值 <strong>2.04 倍</strong>（每步干等 1.40–1.91 s），随机初始化小规模测试完全均匀。</p>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 2 · 三种规模下的 EP 显存预算挤压（左）与两机 16 卡 397B 跨机通信墙（右）</b>
+          <span>精确复刻原文 Fig 3 &amp; Fig 4 实测数据</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg viewBox="0 0 360 220" role="img" aria-label="三种规模下 141 GiB 单卡显存构成与最慢卡空等时间">
+              <text x="12" y="18" class="t" style="font-size:12.5px">单卡显存构成（上限 141 GiB）与空等削减</text>
+              <line x1="88" y1="34" x2="88" y2="176" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="312" y1="30" x2="312" y2="178" stroke="var(--bad)" stroke-width="1.2" stroke-dasharray="3 3"/>
+              <text x="312" y="192" class="m" text-anchor="middle" style="fill:var(--bad);font-size:10.5px">141 GiB 上限</text>
+
+              <!-- 35B: 17G weight + 45G REP4 + ~18G KV/runtime = 80G -->
+              <text x="82" y="54" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">35B (4卡)</text>
+              <text x="82" y="68" text-anchor="end" class="m" style="font-size:10px;fill:var(--muted)">REP4 全副本</text>
+              <rect x="88" y="42" width="27" height="24" fill="var(--c3)" rx="2"/>
+              <rect x="115" y="42" width="72" height="24" fill="var(--c1)" rx="2"/>
+              <rect x="187" y="42" width="24" height="24" fill="var(--line-2)" rx="2"/>
+              <text x="217" y="53" class="m" style="font-size:10.5px;fill:var(--ink-2)">17G + 45G 备份</text>
+              <text x="217" y="66" class="m" style="font-size:10px;fill:var(--ok)">空等 155→~0 µs</text>
+
+              <!-- 122B: 58G weight + 54G Ring-2 + 20G KV = 132G -->
+              <text x="82" y="104" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">122B (4卡)</text>
+              <text x="82" y="118" text-anchor="end" class="m" style="font-size:10px;fill:var(--muted)">Ring-2 环形</text>
+              <rect x="88" y="92" width="92" height="24" fill="var(--c3)" rx="2"/>
+              <rect x="180" y="92" width="86" height="24" fill="var(--c5)" rx="2"/>
+              <rect x="266" y="92" width="28" height="24" fill="var(--line-2)" rx="2"/>
+              <text x="93" y="108" class="m" style="font-size:10px;fill:var(--bg)">58G</text>
+              <text x="186" y="108" class="m" style="font-size:10px;fill:var(--bg)">+54G</text>
+              <text x="88" y="129" class="m" style="font-size:10px;fill:var(--ok)">空等 737→118 µs (−84%)</text>
+
+              <!-- 397B: 94.4G weight + 29.5G R=21/64 + 14G KV = 138G -->
+              <text x="82" y="154" text-anchor="end" style="font-size:11.5px;fill:var(--ink)">397B (8卡)</text>
+              <text x="82" y="168" text-anchor="end" class="m" style="font-size:10px;fill:var(--muted)">R=21/64 部分</text>
+              <rect x="88" y="142" width="150" height="24" fill="var(--c3)" rx="2"/>
+              <rect x="238" y="142" width="47" height="24" fill="var(--c6)" rx="2"/>
+              <rect x="285" y="142" width="21" height="24" fill="var(--line-2)" rx="2"/>
+              <text x="94" y="158" class="m" style="font-size:10px;fill:var(--bg)">94.4G 权重</text>
+              <text x="241" y="158" class="m" style="font-size:9.5px;fill:var(--bg)">+29.5G</text>
+              <text x="88" y="179" class="m" style="font-size:10px;fill:var(--c6)">空等 1368→540 µs (−60.5%)</text>
+
+              <rect x="12" y="202" width="9" height="9" fill="var(--c3)" rx="1.5"/><text x="25" y="210" style="font-size:10.5px;fill:var(--muted)">基础权重</text>
+              <rect x="82" y="202" width="9" height="9" fill="var(--c1)" rx="1.5"/><text x="95" y="210" style="font-size:10.5px;fill:var(--muted)">专家备份显存</text>
+              <rect x="174" y="202" width="9" height="9" fill="var(--line-2)" rx="1.5"/><text x="187" y="210" style="font-size:10.5px;fill:var(--muted)">KV 池与运行时</text>
+            </svg>
+          </div>
+          <div class="viz-stage">
+            <svg viewBox="0 0 360 220" role="img" aria-label="两机 16 卡 397B bs=128 耗时拆解与无 IBGDA 改 DP2 退化对比">
+              <text x="12" y="18" class="t" style="font-size:12.5px">397B bs=128（两机 16 卡）步时构成（ms）</text>
+              <line x1="94" y1="34" x2="94" y2="176" stroke="var(--line-2)" stroke-width="1"/>
+
+              <!-- Stock 35.17 ms: MoE 15.9, Attn+rest 7.4, AR 11.9 (scale: 1ms = 6.5px) -->
+              <text x="88" y="53" text-anchor="end" style="font-size:11px;fill:var(--ink)">397B 原版</text>
+              <text x="88" y="66" text-anchor="end" class="m" style="font-size:9.5px;fill:var(--muted)">TP16/EP16</text>
+              <rect x="94" y="42" width="77" height="22" fill="var(--c6)" rx="2"/>
+              <rect x="171" y="42" width="103" height="22" fill="var(--c3)" rx="2"/>
+              <rect x="274" y="42" width="48" height="22" fill="var(--line-2)" rx="2"/>
+              <text x="326" y="57" class="m" style="font-size:10.5px;fill:var(--ink)">35.17</text>
+
+              <!-- Zero-mod migrated 25.85 ms: AR 11.88 (77px), MoE 6.52 (42px), Attn+rest 7.45 (48px) -->
+              <text x="88" y="103" text-anchor="end" style="font-size:11px;fill:var(--ink)">算子零改直迁</text>
+              <text x="88" y="116" text-anchor="end" class="m" style="font-size:9.5px;fill:var(--ok)">1.36× KL=0.0</text>
+              <rect x="94" y="92" width="77" height="22" fill="var(--c6)" rx="2"/>
+              <rect x="171" y="92" width="42" height="22" fill="var(--c1)" rx="2"/>
+              <rect x="213" y="92" width="48" height="22" fill="var(--line-2)" rx="2"/>
+              <text x="100" y="107" class="m" style="font-size:9.5px;fill:var(--bg)">11.9ms (46%)</text>
+              <text x="266" y="107" class="m" style="font-size:10.5px;fill:var(--ok);font-weight:600">25.85 ms</text>
+
+              <!-- DP2-Attn + EP16 27.15 ms: AG+RS 12.34 (80px), MoE 6.14 (40px), Attn+rest 8.67 (56px) -->
+              <text x="88" y="153" text-anchor="end" style="font-size:11px;fill:var(--ink)">改机内 DP2</text>
+              <text x="88" y="166" text-anchor="end" class="m" style="font-size:9.5px;fill:var(--bad)">无 IBGDA 反慢</text>
+              <rect x="94" y="142" width="80" height="22" fill="var(--bad)" rx="2"/>
+              <rect x="174" y="142" width="40" height="22" fill="var(--c1)" rx="2"/>
+              <rect x="214" y="142" width="56" height="22" fill="var(--line-2)" rx="2"/>
+              <text x="99" y="157" class="m" style="font-size:9.5px;fill:var(--bg)">AG+RS 12.3ms</text>
+              <text x="275" y="157" class="m" style="font-size:10.5px;fill:var(--bad)">27.15 ms</text>
+
+              <rect x="12" y="202" width="9" height="9" fill="var(--c6)" rx="1.5"/><text x="25" y="210" style="font-size:10.5px;fill:var(--muted)">跨机 AR / AG+RS</text>
+              <rect x="124" y="202" width="9" height="9" fill="var(--c1)" rx="1.5"/><text x="137" y="210" style="font-size:10.5px;fill:var(--muted)">优化后 MoE</text>
+              <rect x="214" y="202" width="9" height="9" fill="var(--line-2)" rx="1.5"/><text x="227" y="210" style="font-size:10.5px;fill:var(--muted)">Attn + GDN + 其余</text>
+            </svg>
+          </div>
+        </div>
+        <figcaption>左：模型权重扩大后，全量复制与环形复制相继超出 141 GiB 上限。右：35B 算子直迁至两机 16 卡 397B 后把 MoE 段从 15.9 ms 压到 6.52 ms，但 120 次跨机 RoCE AllReduce 占去 11.88 ms（46.0%）；常规把 Attention 改机内 <code>DP=2×TP=8</code> 虽让 Attention 快了 35.5%（2.88→1.86 ms），却因宿主机内核未开 IBGDA 导致跨机 EP16 无法走 DeepEP 低延迟 RDMA，退回常规 NCCL <code>AllGather + ReduceScatter</code>（12.34 ms），总步时反而退化 1.30 ms。</figcaption>
+      </figure>
+
+      <p><strong>② 跨机通信拓扑与宿主机内核特性的隐式耦合。</strong>如上图右侧所示，单机 4 卡实验全程跑在高速 NVSwitch 上，根本不会遇到两机 16 卡上 120 次跨机 RoCE AllReduce 吞噬 <code>46.0%</code> 步时的问题，更不可能预见「省掉一半跨机 AllReduce 的机内 <code>DP=2</code> 改法会因宿主机未开启 IBGDA 而退回 <code>12.34 ms</code> 的 NCCL <code>AG+RS</code> 倒亏」。</p>
+
+      <p><strong>③ CPU 优化器卸载拖慢与 1F1B 流水线前后段显存不对称。</strong>在两机 16 卡 122B 128K SFT（<code>CP8×EP8×PP2</code>）中，迁入 35B 算子已把步时从 <code>111.74 s</code> 砍到 <code>53.85 s</code>，但剩余时间里过半（<strong>29.37 s</strong>）停在 CPU 优化器上：每卡需维护 <code>7.63B</code> 参数，常规混合精度在已有 <code>2 B</code> BF16 模型权重之外还要存 <code>4 B</code> FP32 主权重 + <code>8 B</code> FP32 一二阶动量（<code>m/v</code>）+ <code>4 B</code> FP32 主梯度（额外 <strong>16 B/参数 ≈ 114 GiB/卡</strong>），被迫卸载到主机 DRAM 后受 PCIe 往返与 8 进程争抢 CPU 线程拖累。作者改为直接复用显存驻留的 BF16 权重作高 16 位、仅补存 <code>2 B int16</code> 尾数残差在寄存器内无损拼回 FP32 主权重，并将 <code>m/v</code> 与主梯度存为 BF16，使每参数额外显存从 <code>16 B</code> 减半至 <code>8 B</code>，从而用 GPU <code>FusedAdam</code> 原地更新（优化器耗时 <strong>29.37 s → 0.078 s</strong>，单步骤降至 <code>30.92 s</code> / <code>3.61×</code>）。此外，<code>PP=2</code> 跑 1F1B 调度时，Stage 0 启动期必须连续算完 <code>F0, F1</code> 才收到反向梯度，同时驻留 2 份激活（峰值 <strong>91.2 GiB</strong>），而 Stage 1 算完 <code>F0</code> 立即跑 <code>B0*</code> 始终只驻留 1 份激活（峰值 <strong>78.5 GiB</strong>，空泡耗时 <code>4.11 s</code>）。因 Stage 0 已近满载，常规虚拟流水线 <code>VPP=2/3</code> 会触发分配器重试（慢至 <code>38.85 s</code>）或通信膨胀（<code>32.17 s</code>）；唯独利用 Stage 1 多出的 <strong>12.7 GiB</strong> 余量单独对 Stage 1 减半重计算并消去 DDP 多余张量翻转，才把步时进一步压至 <strong>29.92 s</strong>（<code>3.73×</code>，端到端 <code>4.22×</code>，5 步 loss 相对误差 <code>0.369%</code>）。</p>
+
+      <h2 id="cpu-emulation" data-toc="原版框架纯 CPU 模拟">3. 原版框架纯 CPU 模拟：标定、DAG 回放与防作弊</h2>
+      <p>既然宏观框架瓶颈在小模型真卡上根本不触发，能否在不拉起多机大模型 GPU 集群的前提下让 Agent 搜索并验证框架级改动？作者给出了一个极具物理学重整化群（Renormalization Group）美感的洞察：<strong>当底层 GPU kernel 固定不变时，宏观框架优化本质上是 Python 控制流编排、显存分配器生命周期与多卡依赖图（DAG）关键路径调度问题。</strong></p>
+      <p>这一「单卡算子剖析与拓扑调度仿真解耦」的路线与 SimAI（平均 98.1% 对齐度）、ASTRA-sim 2.0、Calculon 及 Vidur 一脉相承，但面向编码 Agent 的 RSI-Infra 评测多出了两项严苛约束：</p>
+      <ol>
+        <li><strong>进程内直接运行任意修改后的原版生产框架代码</strong>：Agent 提交的不是几个静态配置参数，而是直接修改 SGLang / Megatron-LM 控制流、内存池时序乃至新建通信模块的 <code>git diff</code> 补丁；</li>
+        <li><strong>对抗强化学习与多轮搜索的漏洞猎取（Reward Hacking）</strong>：Agent 极擅长翻阅计时源码凑参数、走出未插桩分支骗取 0 耗时或偷跳专家计算，模拟器必须做到物理黑盒隔离且<strong>未覆盖即暂停（Fail-Closed）</strong>。</li>
+      </ol>
+
+      <h3>一、H200 真卡离线标定什么，纯 CPU 容器替换什么？</h3>
+      <div class="tl-grid-2">
+        <div class="tl-card">
+          <div class="tl-card-top"><b>H200 真卡离线建好的 3 张实测标定表</b><span class="tl-tag">不做跨尺寸外推</span></div>
+          1. <strong>单算子耗时表</strong>：对线性投影、MoE 分组矩阵乘、FA3 与多流 GPU-AdamW，按精确 <code>(shape, dtype, stride, module, branch)</code> 跑 CUDA Graph 回放，以 CUDA Event 连测 11–15 次取中位数入表（如 <code>[8,4096]×[2560,4096]</code> GDN 投影走 <code>run_auto_prefetch_v3</code> 为 <code>13.184 µs</code>，走 <code>aten_linear</code> 为 <code>15.552 µs</code>）。<br>
+          2. <strong>8/16 卡同步集合通信表</strong>：用 <code>torchrun</code> 多卡同步回放，因每轮最晚完成的 rank 不同，严格取每轮最慢卡耗时的中位数：
+          $$\text{cost}(\text{op}, g, \text{args}) = \operatorname{median}_{t}\!\left(\max_{r \in g} \tau_{t,r}\right)$$
+          3. <strong>显存底座与 P2P 驱动开销表</strong>：记录权重与 KV 池加载后的实测可用字节数，以及首次建立跨卡 <code>isend/irecv</code> P2P 通道时 CUDA 驱动消耗的固定显存增量 <code>delta_bytes</code>。
+        </div>
+        <div class="tl-card">
+          <div class="tl-card-top"><b>纯 CPU 容器替换的 3 类底层原语</b><span class="tl-tag plum">VISIBLE_DEVICES=void</span></div>
+          1. <strong><code>meta</code> 张量拦截算子分发</strong>：权重与激活仅保留真实 shape/dtype/stride，原版 SGLang / Megatron 模块照常跑完 Python 分支选择逻辑，在底层 kernel 边界拦下分支名查单算子表。<br>
+          2. <strong>跨卡 Stream + Collective DAG 关键路径</strong>：拦截 <code>all_reduce</code> / <code>all_gather</code> / <code>reduce_scatter</code> / <code>all_to_all</code>、机内 NVLink 多播 <code>sp_collective</code>、<code>isend/irecv</code> 与多流 <code>stream_wait</code>，按 <code>(group, ordinal)</code> 合并跨卡同步节点求整步关键路径。<br>
+          3. <strong><code>CachingAllocator</code> 显存生命周期精确回放</strong>：复刻 PyTorch 分配器与 <code>mem_get_info()</code>，逐条回放内存池前后的 <code>malloc/free/empty_cache</code> 与首次 P2P <code>delta_bytes</code>，超限即抛出真实 <code>out_of_memory</code>。
+        </div>
+      </div>
+
+      <h3>二、堵死刷假分漏洞的四条防作弊（Anti-Reward-Hacking）原则</h3>
+      <p>为了保证纯 CPU 多轮演化的胜出分数能够一字不差地转化为真机加速，系统在架构层焊死了四道防线：① <strong>双端物理隔离</strong>（盲测端无本地 shell、不挂载任何模拟器代码 <code>eval/pkg/gpu_unit</code> 与标定 JSON，仅只读浏览原版种子树并交标准 <code>git diff</code>）；② <strong>未覆盖即暂停（Fail-Closed）</strong>（遇到未标定分支、新 shape 或新通信组立即抛异常挂起为 <code>coverage_gap</code> 且不扣轮次，待线下真卡补测入表后续跑，严禁静默算 0）；③ <strong>独立 Witness 计算量对账与留出集</strong>（计时器外设 Witness 逐 token 核对 top-10 专家路由、张量依赖并拦截 <code>--speculative-*</code> / <code>--mtp-*</code> 投机开关，切分 Public 与隐藏 Held-out 集）；④ <strong>整树 SHA256 指纹绑定 + 真卡终验</strong>（打补丁后立即计算 <code>tree_digest</code>，胜出源码树以完全相同的字节哈希只读挂上 8/16 卡 H200 过 KL / Top-K / Loss 门禁）。</p>
+
+      <figure class="blog-figure viz" id="viz-cpu-emulator">
+        <div class="viz-h">
+          <b>交互图 2 · 纯 CPU 原版框架模拟器（DAG 回放 + 四重反作弊守门）交互演示</b>
+          <span>选择三大盲测框架题与候选补丁，尝试关闭任一反作弊守门开关观察 RL 漏洞如何被拦截</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="ce-task-seg" role="group" aria-label="选择盲测框架题">
+            <button type="button" data-v="bs128" aria-pressed="true">1. BS128 · 16卡跨机通信</button>
+            <button type="button" data-v="sft" aria-pressed="false">2. 128K SFT · 16卡卸载重算</button>
+            <button type="button" data-v="bs8" aria-pressed="false">3. BS8 · 8卡显存受限均衡</button>
+          </div>
+          <div class="seg" id="ce-patch-seg" role="group" aria-label="选择候选补丁">
+            <button type="button" data-v="seed" aria-pressed="false">原版/种子基线</button>
+            <button type="button" data-v="hack" aria-pressed="false">违规/未标定试探</button>
+            <button type="button" data-v="astra" aria-pressed="true">GPT-6.3 Astra 补丁</button>
+            <button type="button" data-v="neon" aria-pressed="false">Gemini 4 Neon 补丁</button>
+          </div>
+        </div>
+        <div class="viz-ctrl" style="border-top:1px dashed var(--line)">
+          <span style="font:500 12px/1.3 var(--f-sans);color:var(--muted)">防作弊守门（点击开关测试漏洞）：</span>
+          <div class="tl-guards" id="ce-guards">
+            <button type="button" class="tl-guard-btn" data-g="iso" aria-pressed="true">✓ 双端物理隔离</button>
+            <button type="button" class="tl-guard-btn" data-g="failclosed" aria-pressed="true">✓ Fail-Closed 禁0耗时</button>
+            <button type="button" class="tl-guard-btn" data-g="witness" aria-pressed="true">✓ Witness 路由/禁项对账</button>
+            <button type="button" class="tl-guard-btn" data-g="sha" aria-pressed="true">✓ SHA256 + 真卡终验</button>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="ce-svg" viewBox="0 0 760 270" role="img" aria-label="纯 CPU 框架模拟流水线、DAG 关键路径与真机对齐示意图"></svg>
+        </div>
+        <div class="viz-read" id="ce-read"></div>
+        <div class="tl-inspector" id="ce-inspector"></div>
+        <figcaption>演示基于第 4.1–4.3 节真实工程代码（<code>eval/transfer_revision.py</code>、<code>pkg/decode_timeline.py</code>、<code>gpu_unit/bs8_allocator.py</code>）与多卡 H200 对账数据构建。切换到「违规/未标定试探」或关掉守门开关，可重现盲测中真实拦截的 MTP 投机作弊、<code>DP=4</code> 未标定 <code>coverage_gap</code> 挂起及 C++/Ray 线程真机兜底边界。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开完整对账表｜纯 CPU 模拟 vs 多卡 H200 真机误差标定与允许修改范围</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>对比项目（原版生产框架）</th>
+                  <th>集群规模</th>
+                  <th>CPU 模拟</th>
+                  <th>H200 真卡实测</th>
+                  <th>误差与验收结论</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>BS128 默认基线（TP16 / EP16）</td>
+                  <td>两机 16 卡 397B</td>
+                  <td class="num">26.66 ms</td>
+                  <td class="num">26.42 ms</td>
+                  <td>仅差 <strong>+0.90%</strong></td>
+                </tr>
+                <tr>
+                  <td>BS128 改机内 DP2 对照</td>
+                  <td>两机 16 卡 397B</td>
+                  <td class="num">31.54 ms（变慢）</td>
+                  <td class="num">27.15 ms（变慢）</td>
+                  <td>准确复现未开 IBGDA 时改 DP2 反慢的方向</td>
+                </tr>
+                <tr>
+                  <td>BS128 Astra R1（分层通信 + EP8）</td>
+                  <td>两机 16 卡 397B</td>
+                  <td class="num">23.80 ms</td>
+                  <td class="num">24.70 ms</td>
+                  <td>误差 <strong>−3.7%</strong>，较原版 36.10 ms 提速 <strong>1.461×</strong>（<code>kl_mean=0.00746</code>）</td>
+                </tr>
+                <tr>
+                  <td>BS8 Astra R2（0 备份分组路径）</td>
+                  <td>单机 8 卡 397B</td>
+                  <td class="num">7.205 ms</td>
+                  <td class="num">7.224 ms</td>
+                  <td>仅差 <strong>−0.27%</strong>（<code>kl_mean=0.00444</code>，Top-20 命中 100%）</td>
+                </tr>
+                <tr>
+                  <td>BS8 Neon R5（池前 31.4 GiB 热门备份）</td>
+                  <td>单机 8 卡 397B</td>
+                  <td class="num">6.757 ms</td>
+                  <td class="num">6.617 ms</td>
+                  <td>仅差 <strong>+2.1%</strong>，58 档 CUDA Graph 零 OOM 提速 <strong>1.296×</strong></td>
+                </tr>
+                <tr>
+                  <td>128K SFT Astra R1（全重算+修锁页+GPU 优化器）</td>
+                  <td>两机 16 卡 122B</td>
+                  <td class="num">36.35 s</td>
+                  <td class="num">40.20 s</td>
+                  <td>误差 <strong>−9.6%</strong>，5/5 步通过，较原版 115.67 s 提速 <strong>2.88×</strong></td>
+                </tr>
+                <tr>
+                  <td>128K SFT Neon R1（<code>MOE_EVERY=1</code> 选择性重算）</td>
+                  <td>两机 16 卡 122B</td>
+                  <td class="num">66.07 s</td>
+                  <td class="num">62.83 s</td>
+                  <td>加固标定后误差 <strong>+5.1%</strong>，零分配器重试提速 <strong>1.784×</strong></td>
+                </tr>
+                <tr>
+                  <td>128K SFT Neon R3/R5（前反向 / Ray 抢核对照）</td>
+                  <td>两机 16 卡 122B</td>
+                  <td class="num">28.01 s / 132.28 s</td>
+                  <td class="num">29.0 s / 136.87 s</td>
+                  <td>前反向误差 <strong>−3.4%</strong>；精确复现 Ray 单卡隔离 OpenMP 抢核退化（<strong>−3.4%</strong>）</td>
+                </tr>
+                <tr>
+                  <td>通用调度与显存组件（<code>emu v2 + memgraph</code>）</td>
+                  <td>6 框架 230+ 次 / 88 卡</td>
+                  <td>EP/PP/CP/ViT/FSDP2</td>
+                  <td>H200 真卡集群</td>
+                  <td>时间误差大多 ±5% 内，<strong>130/130 快慢排序全对</strong>，88 卡显存误差 <strong>≤ 0.1%</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted)"><strong>代码修改边界：</strong>允许修改 SGLang（权重加载、专家重排、<code>scheduler.py</code>、<code>parallel_state.py</code>、<code>qwen2_moe.py</code> 及新建通信模块）与 Megatron/slime（<code>schedules.py</code>、<code>moe_layer.py</code>、<code>hybrid_optimizer.py</code>、<code>model.py</code> 及新建优化器模块）；严禁触碰评测脚本、输入 prompt、底层固定 <code>.cu/.cuh/.ptx/Triton/CUTLASS</code> 算子、投机解码开关及训练超参（<code>--lr/--gbs/--seed</code>）。</p>
+        </div>
+      </details>
+
+      <h3>三、纯 CPU 无提示盲测：攻克三大宏观瓶颈与 CPU Profiler 的关键催化</h3>
+      <p>在全程不挂 GPU（<code>NVIDIA_VISIBLE_DEVICES=void</code>）、不给任何上文结论提示、隐藏模拟器源码的盲测条件下，作者开启了模拟环境上的 <strong>CPU profile 工具</strong>（像真机 profiler 一样返回模拟分项耗时与各卡显存余量），让 <strong>GPT-6.3 Astra</strong> 与 <strong>Gemini 4 Neon</strong> 对原版 SGLang / Megatron-LM 迭代 6 轮 <code>git diff</code>，再将胜出补丁零改动挂上 8/16 卡 H200 真机核验：</p>
+
+      <ul>
+        <li><strong>盲测突破 1 · 两机 16 卡分层 AllReduce + 机内 EP8（真机 36.10 → 24.70 ms，整机加速 1.46×）</strong>：面对 120 次跨机 flat AllReduce 占近半步时的瓶颈，Astra 在 R1 新建 121 行 <code>two_node_reduce.py</code>，将全跨机同步拆解为「① 机内 8 卡 NVLink <code>reduce_scatter</code> → ② 8 对同号卡并行经 8 张网卡跨机交换 <strong>1/8</strong> 分片数据 → ③ 机内 NVLink 多播 <code>all_gather</code>」，同时切为机内 <code>--ep-size 8</code> 消除跨机专家分发，并删掉 <code>qwen2_moe.py</code> 中 60 层共享专家多余的 <code>hidden_states.clone()</code>。补丁零修改上两机 16 卡真机实测 <strong>24.70 ms/步</strong>（较原版 36.10 ms 提速 <strong>1.461×</strong>，较已迁入小模型算子的 16 卡种子 26.42 ms 再快 6.5%，Top-20 命中 99.89%）。对照之下，Neon 在<strong>未开 CPU profile</strong> 的 5 轮中只看到总耗时标量，反复围绕 <code>--attn-dp-size 2</code> 打转；<strong>开启 CPU profile 后</strong>，Neon 在 R1 立即从返回的跨机通信分项（<code>10.98 → 13.90 ms</code>）识破无 IBGDA 退回 <code>AG+RS</code> 的劣化，R2 果断弃用 <code>DP=2</code> 转向清理冗余 <code>.clone()</code> 与双流顺序调优（R4 试探 <code>DP=4</code> 触发 16 卡补标定实测 30.89 ms 后亦被如实淘汰）。</li>
+        <li><strong>盲测突破 2 · 128K SFT 解 OOM、修锁页 Bug 与独立重现 Stage 1 非对称重算（真机 115.67 → 40.20 s，整机加速 2.88×；Neon R5 CPU Holdout 34.02 s）</strong>：默认种子在 16 卡 128K 下直接 OOM。Astra R1 开启重算解掉 OOM，用 <code>torch.cuda.mem_get_info()</code> 动态探测余量将部分优化器迁回 GPU，并<strong>在纯 CPU 代码审阅中独立揪出原版 <code>hybrid_optimizer.py</code> 先调用 <code>.cpu().pin_memory()</code> 再调 <code>.float()</code> 隐式生成未锁页新张量的真实框架 Bug</strong>，16 卡真机 5/5 步稳态从 <code>115.67 s</code> 降至 <strong>40.20 s（2.88×）</strong>。另一边，Neon 在开启 CPU profile 后展现出教科书级的诊断推理：R1 先以细粒度选择性重算（真机 <code>62.83 s / 1.78×</code>）站稳脚跟；R2 从 profile 看到 Stage 0 尚余 <code>+29.89 GiB</code> 而未锁页 CPU Adam 耗时 <code>38.05 s</code>，搬回 25% 优化器立减 <code>16.41 s</code>；R3 重写多线程分桶锁页 <code>CPUAdam</code> 与异步 H2D 重叠，将优化器耗时从 <code>38.05 s</code> 压至 <strong>6.31 s</strong>；R4 试探 <code>VPP=2</code> 被模拟器精确计入的 <code>~1.2 GiB × (v-1)</code> 分桶碎片拦在 OOM 门外；R5 直接瞄准 profile 中 Stage 1 比 Stage 0 多出的十多 GiB 闲置显存，<strong>无提示独立发明了与第 2 节人类专家一致的 <code>PP=2</code> Stage 1 非对称 MoE 重算</strong>（<code>SLIME_RECOMPUTE_MOE_STAGE1_KEEP_EVERY=3</code>，两段峰值拉平至 <code>109.90 / 108.96 GiB</code>，CPU Holdout 压至 <strong>34.02 s</strong>，前反向 16 卡真机核验为 <strong>29.0 s</strong>，误差仅 <code>-3.4%</code>）。</li>
+        <li><strong>盲测突破 3 · 避开 58 档 CUDA Graph 池后预留的「池前 31.4 GiB 路由范数备份」（真机 8.58 → 6.62 ms，整机加速 1.30×）</strong>：在单机 8 卡 397B <code>bs=8</code> 解码中，Astra 在池后空间做二分搜索（16 OOM → 8 → 12 OOM → 10 OOM），零备份分组路径真机达 <code>7.224 ms</code>（<code>1.187×</code>，误差 <code>-0.27%</code>）。Neon 则借助 CPU profile 发现 SGLang 捕获 58 档 prefill+decode CUDA Graph 必须在池后留足 <code>8.0 GiB</code>，池后根本塞不下大备份——于是在 R2–R5 果断将备份时机<strong>前移至 KV 内存池创建之前（Pre-Pool）</strong>，配合 <code>--mem-fraction-static 0.936</code> 划出 <code>31.36 GiB</code> 槽位，且不再按编号盲挑，而是直接计算真实 397B 路由矩阵 <code>gate.weight</code> 的 L2 范数选出每层约 22.3 个高激活热门专家，池后留足 <code>8.94 GiB</code> 构图余量，挂上 8 卡 H200 一次捕获零 OOM 跑出 <strong>6.617 ms/步（1.296×，反超 Astra 8.4%）</strong>。</li>
+      </ul>
+
+      <h2 id="forge-v2" data-toc="外推集群调度 Forge-v2">4. 向更大集群调度外推：Forge-v2 动态 RL 系统</h2>
+      <p>单个训推任务的静态并行之外，涉及<strong>实例角色动态热切换、NVMe/DRAM/HBM 多级存储流式加载、训推共置在线专家重排</strong>的大规模 Agentic RL 集群调度能否同样用纯 CPU 模拟演化？作者选取了 MiniMax M4 训练框架 <strong>Forge-v2</strong> 最核心的三道集群调度难题做了按比例缩放外推验证。</p>
+
+      <h3>缩放基准配置与多流竞争/同步建模</h3>
+      <p>在严格保持原论文<strong>显存容量比、链路带宽比与请求偏斜度</strong>的前提下，千卡场景被缩放到单机 8 卡（配 91.06 GiB NVMe <code>O_DIRECT</code> RAID0）与两机 <code>2×4</code> 卡（机内 NVLink + 跨机 RoCE）可真机端到端核验的规模，由 10 张 H200 微基准标定表驱动。架构上采用更彻底的<strong>运行容器与计分程序物理分离</strong>：Agent 补丁在断网（<code>--network=none</code>）、无带宽表、无计时代码的纯 CPU 容器中跑完真实目录结构的 SGLang / Megatron / Slime 代码，仅导出各卡各 CUDA Stream 上的计算/拷贝/通信事件流；容器外计分器再据此统一结算多卡共享 NVLink、跨机 RoCE、双向 PCIe 与 NVMe 队列的<strong>带宽竞争</strong>、并发通信流抢占 H200（132 SM）引发的<strong>矩阵乘波次减速</strong>，并逐条校验跨流 <code>RecordEvent / WaitEvent</code> 就绪顺序（直接判负任何未解压先算分、未迁完 KV 先切角色或漏做临时副本反向子组梯度 <code>all_reduce</code> 的并发数据竞争）。</p>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>图 3 · Forge-v2 缩放基准纯 CPU 盲测 → 8 卡真机实测加速对比与两项局部新发现</b>
+          <span>均在不提供 Forge-v2 论文与任何算法提示下经 6 轮 CPU profile 迭代产出</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 760 225" role="img" aria-label="Forge-v2 三道缩放基准题在 8 卡真机上的加速比与关键机制对比">
+            <text x="16" y="22" class="t" style="font-size:13px">单机 8 卡 / 两机 2×4 卡 H200 真机实测加速比（×，虚线 = 1.00× 原版基线）</text>
+            <line x1="195" y1="36" x2="195" y2="198" stroke="var(--line-2)" stroke-width="1"/>
+            <!-- x scale: 0x at 195, 1.0x at 335 (140px per 1x), 2.58x at 556 -->
+            <line x1="335" y1="34" x2="335" y2="200" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>
+            <text x="335" y="214" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">1.00× 基线</text>
+            <line x1="475" y1="34" x2="475" y2="200" stroke="var(--line)" stroke-width="1"/>
+            <text x="475" y="214" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">2.00×</text>
+
+            <!-- 1. mopd_delta -->
+            <text x="187" y="58" text-anchor="end" style="font-size:12px;fill:var(--ink);font-weight:500">1. mopd_delta</text>
+            <text x="187" y="73" text-anchor="end" class="m" style="font-size:10px;fill:var(--muted)">8卡 + 91G NVMe · 32教师</text>
+            <rect x="195" y="45" width="361" height="15" fill="var(--c1)" rx="2"/>
+            <text x="562" y="57" class="m" style="font-size:11px;fill:var(--ok);font-weight:600">Astra 2.58× (3.92→1.52 s · 48槽DRAM分工预热)</text>
+            <rect x="195" y="63" width="213" height="15" fill="var(--c3)" rx="2"/>
+            <text x="414" y="75" class="m" style="font-size:11px;fill:var(--ink-2)">Neon 1.52× / 全盘冷读 1.33× (跨卡 NVLink 借用 0→92 次)</text>
+
+            <!-- 2. rollout_eplb -->
+            <text x="187" y="114" text-anchor="end" style="font-size:12px;fill:var(--ink);font-weight:500">2. rollout_eplb</text>
+            <text x="187" y="129" text-anchor="end" class="m" style="font-size:10px;fill:var(--muted)">两机 2×4卡 · 0B 永久显存</text>
+            <rect x="195" y="101" width="148" height="15" fill="var(--c5)" rx="2"/>
+            <text x="349" y="113" class="m" style="font-size:11px;fill:var(--c5);font-weight:600">Astra 1.06× (1.80→1.70 s · 仅最慢卡建临时副本免 39ms SM抢占)</text>
+            <rect x="195" y="119" width="145" height="15" fill="var(--c2)" rx="2"/>
+            <text x="346" y="131" class="m" style="font-size:11px;fill:var(--ink-2)">Neon 1.01×–1.04× (封顶 3 波次跨机成对交换防 5.6G/卡洗牌倒亏)</text>
+
+            <!-- 3. pd_switch -->
+            <text x="187" y="170" text-anchor="end" style="font-size:12px;fill:var(--ink);font-weight:500">3. pd_switch</text>
+            <text x="187" y="185" text-anchor="end" class="m" style="font-size:10px;fill:var(--muted)">8卡 35B · 动态 P/D/Fast</text>
+            <rect x="195" y="157" width="177" height="15" fill="var(--c4)" rx="2"/>
+            <text x="378" y="169" class="m" style="font-size:11px;fill:var(--c4);font-weight:600">Neon 1.27× (15.94→12.60 s · 先抓出公开版 93.3s 冷重启缺口!)</text>
+            <rect x="195" y="175" width="176" height="15" fill="var(--c6)" rx="2"/>
+            <text x="377" y="187" class="m" style="font-size:11px;fill:var(--ink-2)">Astra 1.26× (15.94→12.69 s · ≥4P 波峰保底 + MTP draft=3 排长尾)</text>
+          </svg>
+        </div>
+        <figcaption>三道缩放题均通过数值一致性门禁（<code>mopd_delta</code> logprob 最大绝对误差 $4.88\times 10^{-4}$；<code>pd_switch</code> 171 轮 / 26,334 tokens <code>forced_kl = 0.0</code>）。</figcaption>
+      </figure>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>缩放基准题与硬约束</th>
+              <th>Agent 盲测复现的论文同向机制</th>
+              <th>借助队列/SM 模拟额外发现的局部优化</th>
+              <th>8 卡 H200 真机实测结果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. <code>mopd_delta</code><br><span style="font-weight:400;font-size:12.5px;color:var(--muted)">单机 8 卡 + 91.06 GiB NVMe RAID0，32 偏斜教师，每卡仅 <code>K_HBM=2</code> 槽，48 锁页 DRAM 槽</span></td>
+              <td>HBM / 锁页 DRAM / NVMe 三级稀疏 Delta 缓存；亲和路由优先打向已驻留卡；后台四级异步预取</td>
+              <td>Neon 从 <code>nvlink_copies=0</code> 发现<strong>同机 8 卡 NVLink P2P 横向借用邻卡已解压教师</strong>（0→92 次，NVMe 读 38→27 次）；Astra 启动期 8 卡分工预热满 48 个 DRAM 槽并条带分摊高频教师</td>
+              <td><strong>1.33×–2.58×</strong><br>Astra <code>3,917.7 → 1,518.4 ms</code>（<strong>2.58×</strong>，完工 2.19×）；Neon 同基准 <code>2,575.1 ms</code>（<strong>1.52×</strong>），全盘 91G 冷读 <code>24.56 → 18.53 s</code>（<strong>1.33×</strong>）</td>
+            </tr>
+            <tr>
+              <td>2. <code>rollout_eplb</code><br><span style="font-weight:400;font-size:12.5px;color:var(--muted)">两机 2×4 卡 RoCE 训推共置，基线已占 134.25 GiB，步末永久额外显存严格 = 0 Bytes</span></td>
+              <td>步初等量专家成对交换（0 显存增量）；单层借极小临时缓冲复制热点专家、算完即放 + 反向子组梯度 <code>all_reduce</code></td>
+              <td>发现给非瓶颈卡建副本会占用 8–24 个通信 SM 拖慢同卡矩阵乘 <code>39–40.2 ms</code>，收敛出<strong>仅在每层关键路径最慢卡建临时副本</strong> + <strong>封顶 3 波次跨机交换</strong>（防 R1 5.6 GiB/卡洗牌倒亏）</td>
+              <td><strong>1.01×–1.06×</strong>（微幅正向）<br>Astra <code>1,795.4 → 1,698.1 ms</code>（<strong>1.057×</strong>）；Neon <code>1.013×–1.037×</code>（叠加 122B <code>grouped_mm</code> 为 <code>1.026×</code>）</td>
+            </tr>
+            <tr>
+              <td>3. <code>pd_switch</code><br><span style="font-weight:400;font-size:12.5px;color:var(--muted)">单机 8 卡 35B-A3B TP1 实例，分组 FIFO 窗口约束下 P / D / Fast(MTP) 动态切角与 KV 迁移</span></td>
+              <td>在 Prefill、常规 Decode 与开启 MTP 的投机 Fast 通道间动态切换；长尾慢请求定向排空</td>
+              <td>Astra 锁定多轮工具返回波峰下「解码未饱和前至少保 4P」+ <code>draft=3</code>；Neon 设计 <code>4P/4F</code> + 分组 FIFO 队头慢请求隔离迁移（试探 <code>spec_k=5</code> 经真卡 8 秒补标定确认反慢后自动放弃）</td>
+              <td><strong>1.26×–1.27×</strong>（补齐底座后）<br>第一阶段先抓出公开版 SGLang 缺原位切换导致 6 次重载 70 GB 权重退化至 <strong>93.28 s</strong>；补齐热切换（304–514 ms）+ Mooncake KV 后，Neon <strong>12.60 s（1.265×）</strong>、Astra <strong>12.69 s（1.256×）</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>纯 CPU 局部演化的能力边界：对照 Forge-v2 原论文未被发现的三类核心架构</h3>
+      <p>作者坦诚对比了 6 轮盲测补丁与 Forge-v2 原论文的差距——局部启发式与单机硬件细节极易搜出，但以下三类跨时间步、跨服务边界的全局设计并未自发涌现：</p>
+      <ol>
+        <li><strong>跨步迁移成本摊销与后台非阻塞流水迁移</strong>（直接解释了为何 <code>rollout_eplb</code> 在两机 8 卡上仅获 <code>1.01×–1.06×</code>）：训练态永久迁移一个专家必须连带搬运 FP32 主权重与优化器状态（3 倍体积）。原论文结合多步热度趋势做长周期重排并与前后向计算重叠摊销；而 Agent 只写出了步初阻塞式单步贪心交换，在两机 2×4 卡（每卡分摊 8 个专家已自然平滑偏斜）上省下的计算时间大半被同步跨机搬运与子组归约抵消。</li>
+        <li><strong>集群级专属教师常驻池规划与分布式 Checkpoint Service</strong>：在 <code>mopd_delta</code> 中，原论文按 40+ 教师的全局流量比例在集群级弹性切分专属常驻实例池，从源头消灭换入换出；Agent 受限于单机缓存接口，仅演化出局部 LRU、启动预热与同机 NVLink 邻卡借用。</li>
+        <li><strong>跨模块算法协同与底层运行时原语</strong>：由于底层算子与分组 FIFO 规则被冻结，Agent 不会越界发明「有界陈旧度 Windowed-FIFO 半异步训练协议」或 <code>FastMegaEngine</code> 持久化小 batch 内核；而公开版 SGLang 缺失的原位零重载角色切换 RPC 与 Mooncake 分离式 KV 传输，同样是在真机第一阶段暴露出 <code>14.50 → 93.28 s</code> 冷重启悬崖后由人工补齐到底座中，才让上层调度策略释放出 <code>1.26×–1.27×</code> 的真实收益。</li>
+      </ol>
+
+      <h2 id="insights" data-toc="关键洞察">5. 关键洞察</h2>
+      <ul>
+        <li><strong>RSI-Infra 的「重整化群」双层解耦定律</strong>：系统优化之所以能拆成「小模型真卡 + 大模型纯 CPU 模拟」的低成本闭环，根本原因在于<strong>单卡 SM/HBM 微观物理具有尺度不变性</strong>（同一架构家族单层算子结构与硬件峰值比例恒定，参数化后直迁即可拿走 70%–85% 收益），而<strong>跨卡/跨机/跨存储层宏观调度呈现容量与拓扑相变</strong>（141 GB 显存水位线、PCIe 带宽墙、NVSwitch vs RoCE 阶跃）。用真卡离线查表冻结微观层后，宏观层恰好退化为纯 CPU 即可精确求解的带权 DAG 关键路径与分配器状态机问题。</li>
+        <li><strong>可观测性（Profiler 分项反馈）决定了 Agent 搜索是「盲人摸象」还是「外科手术」</strong>：第 4.3 节关于开启 CPU profile 前后的对照极具启发性——只给端到端标量耗时时，Gemini 4 Neon 在 5 轮里反复撞向无 IBGDA 的 <code>DP=2</code> 死胡同；一旦开放模拟器的分项通信耗时与各阶段显存水位画像，Agent 不仅一轮识破 <code>AG+RS</code> 退化，更在 128K SFT 与 BS8 解码中精准定位出「Stage 1 空闲十余 GiB → 非对称跳过 1/3 MoE 重算」与「池后需留 8 GiB 给 58 档 CUDA Graph → 备份前移至 Pre-Pool 并按路由 L2 范数选专家」。对系统 Agent 而言，结构化性能剖析信号比单纯增加采样轮数重要得多。</li>
+        <li><strong>模拟器在 RL 闭环中的第一性原理是「Fail-Closed 防作弊」，而非「跨尺寸拟合泛化」</strong>：传统仿真器常试图用回归模型外推未见算子的耗时，但在强搜索能力的编码 Agent 面前，任何拟合残差或未插桩默认路径都会被迅速放大为刷分漏洞。本文放弃跨 shape 外推、坚持精确键查表 + 未命中立即挂起 <code>coverage_gap</code> 补测 + 独立 Witness 对账 + 整树 SHA256 真机终验，给出了一套可真正承受多轮对抗搜索的生产级沙箱范式。</li>
+      </ul>
+
+      <h2 id="limitations" data-toc="局限与疑点">6. 局限与疑点</h2>
+      <ul>
+        <li><span class="interp">解读</span><strong>冻结底层算子的前提封死了「算子—通信融合（Kernel-Comm Co-design）」的上限空间</strong>：纯 CPU 模拟得以成立的根基是禁止 Agent 修改 <code>.cu/.cuh/.ptx</code> 与 Triton/CUTLASS 算子。然而在真实前沿大规模系统优化中，打破 46% 跨机通信墙或小 batch 调度开销的最强手段恰恰是跨层协同设计（例如计算与 NVSHMEM/IBGDA 通信重叠融合算子、Forge-v2 原论文的 <code>FastMegaEngine</code> 持久化 Megakernel）。两阶段串行分工（先小模型写算子、再大模型锁死算子改 Python 框架）无法搜索那些只有在大规模通信瓶颈下才需要定制的新型融合算子。</li>
+        <li><span class="interp">解读</span><strong>C++ 运行时隐式内存与多进程线程耦合仍存在「先真机踩坑、后修补模拟器」的滞后性</strong>：尽管稳态解码误差低至 <code>0.27%–2.1%</code>，但正文中披露了多处初版纯 CPU 模拟未能预判的系统暗礁——包括 128K SFT Astra R5 跨层复用 DeepEP C++ NVSHMEM handle 引发的并发指针生命周期崩溃、<code>c10d::allgather</code> C++ 层隐式申请的 <code>8.0 GiB</code> 连续暂存缓冲、Ray <code>MegatronTrainRayActor</code> 单卡 <code>CUDA_VISIBLE_DEVICES</code> 隔离使 <code>device_count()==1</code> 引发的 8 进程 OpenMP 抢核雪崩（真机退化至 <code>136.87 s</code>），以及公开版 SGLang 缺失原位热切换导致的 <code>93.28 s</code> 冷重启。这些跨 Python/C++/OS 边界的副作用均是在真机核验撞墙后才逆向补入模拟器的，意味着模拟器并不能彻底消灭真机试错，而是将多卡真机从「每轮高频消耗品」降频为「增量标定与终验漏斗」。</li>
+        <li><span class="interp">解读</span><strong>单模块局部演化难以涌现跨时间步摊销与异步算法重构</strong>：在 Forge-v2 的 <code>rollout_eplb</code> 基准上，两机 2×4 卡真机净加速仅 <code>1.01×–1.06×</code>（显著小于训练/推理主实验的 <code>1.30×–2.88×</code>）。除了 8 卡规模自然平滑了专家偏斜之外，更深层的原因是 6 轮局部 <code>git diff</code> 搜索天然偏向单步贪心策略（每步阻塞搬运 3 倍体积的主权重与优化器状态），无法在冻结接口下自发架构出跨多步热度预测的后台流水摊销或有界陈旧度半异步 RL 协议。</li>
+        <li><span class="interp">解读</span><strong>千卡级 RoCE 网络尾延迟与拥塞动态尚未经过全规模真机检验</strong>：全文所有真机终验的最大物理规模为两机 16 卡（Forge-v2 外推题为单机 8 卡与两机 8 卡）。在真实数百至上千卡胖树（Fat-Tree）RoCE 集群中，多跳 ECMP 哈希极化、PFC 暂停帧扩散、集合通信长尾抖动与共享存储多租户干扰不再服从两机环境平稳的 $\operatorname{median}(\max_r \tau_r)$ 静态查表分布，纯 CPU DAG 回放在百机千卡尺度的排序保真度仍需更大规模实证。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表与核心指标口径</summary>
+        <div>
+          <ul>
+            <li><strong>MBU（Memory Bandwidth Utilization）</strong>：实测显存带宽利用率，以每步必须读写的模型激活/有效专家权重与 KV 字节数除以实测步时，再对比 H200 手册峰值带宽（<code>4.8 TB/s</code>）。适合衡量访存受限的解码与 RL Rollout 效率。</li>
+            <li><strong>真实 MFU（True Model FLOPs Utilization）</strong>：针对 Qwen3.5 的 3:1 Gated DeltaNet（线性注意力）与 FlashAttention-3（全注意力，$O(S^2)$）混合结构，精确计入 128K 长序列下真实的矩阵乘与注意力浮点运算量（反向按前向 2 倍、整步 3 倍计），对比 H200 BF16 峰值（<code>989.5 TFLOP/s</code>）。</li>
+            <li><strong>IBGDA（InfiniBand GPUDirect Async）</strong>：允许 GPU SM 内核绕过主机 CPU 代理直接触发 RDMA 网卡门铃与队列操作的低延迟通信机制；宿主机未开启时，DeepEP 跨机低延迟专家分发无法启用，退回常规 NCCL 集合通信。</li>
+            <li><strong>Fail-Closed / <code>coverage_gap</code></strong>：模拟器的保守防漏算机制。一旦候选代码触发标定表未记录的算子分支、张量形状或通信子组，立即抛错暂停评测且不计入失败轮次，杜绝未插桩路径被默认计为 0 耗时。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>参考文献与开源仓库</summary>
+        <div>
+          <ol class="refs">
+            <li><b>Kaplan et al.</b> Scaling Laws for Neural Language Models. <i>arXiv:2001.08361</i>, 2020.</li>
+            <li><b>Hoffmann et al.</b> Training Compute-Optimal Large Language Models (Chinchilla). <i>NeurIPS</i>, 2022.</li>
+            <li><b>Yang et al.</b> Tensor Programs V: Tuning Large Neural Networks via Zero-Shot Hyperparameter Transfer ($\mu\text{P}$). <i>arXiv:2203.03466</i>, 2022.</li>
+            <li><b>Qwen Team.</b> Qwen3 Technical Report &amp; Qwen3.5 Open-Weight Dense &amp; MoE Model Family. 2025.</li>
+            <li><b>Yang, Kautz &amp; Hatamizadeh.</b> Gated Delta Networks: Improving Mamba2 with Delta Rule. <i>ICLR</i>, 2025.</li>
+            <li><b>Narayanan et al.</b> Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM. <i>SC '21</i>.</li>
+            <li><b>Zheng et al.</b> SGLang: Efficient Execution of Structured Language Model Programs. <i>NeurIPS</i>, 2024.</li>
+            <li><b>DeepSeek-AI.</b> DeepEP: An Efficient Expert-Parallel Communication Library for MoE Training and Inference. 2025.</li>
+            <li><b>Jacobs et al.</b> DeepSpeed Ulysses: System Optimizations for Enabling Training of Extreme Long Sequence Transformer Models. 2023.</li>
+            <li><b>Shah et al.</b> FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision. <i>NeurIPS</i>, 2024.</li>
+            <li><b>Wang et al.</b> SimAI: Unifying Architecture Design and Performance Tuning for Large-Scale LLM Training. <i>USENIX NSDI '25</i>.</li>
+            <li><b>Won et al.</b> ASTRA-sim2.0: Modeling Hierarchical Networks and Disaggregated Systems for Large-Model Training at Scale. <i>ISPASS</i>, 2023.</li>
+            <li><b>Isaev et al.</b> Calculon: A Methodology and Tool for High-Level Co-Design of Systems and LLMs. <i>SC '23</i>.</li>
+            <li><b>Agrawal et al.</b> Vidur: A Large-Scale Simulation Framework For LLM Inference. <i>MLSys</i>, 2024.</li>
+            <li><b>MiniMax Team.</b> Forge-v2: Scaling Agentic RL Training Infrastructure for Large Mixture-of-Experts Models. 2026.</li>
+          </ol>
+          <p style="font-size:13.5px;color:var(--muted)">开源源码、H200 标定表与纯 CPU 框架模拟沙箱：<code>DAGroup-PKU/ResearchBoost-Agent</code>（<code>transfer-law</code> 分支）。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  // =========================================================================
+  // Interactive Viz 1: Four Scaling Tracks Transfer Rate & Attribution
+  // =========================================================================
+  const tracks = [
+    {
+      id: 'rl',
+      short: '1. RL 训推 (9B→27B)',
+      sub: 'Dense · 4卡 · 32→64层',
+      smallSpd: 4.54,
+      directSpd: 2.11,
+      retuneSpd: 2.44,
+      finalSpd: 2.44,
+      // Normalized large-model baseline = 100%
+      // Direct: 353.5 -> 167.8s (47.47%, saved 52.53%); Final: 362.5 -> 148.8s (41.05%, extra shape retune 6.42%, macro 0%)
+      savedDirect: 52.5,
+      savedRetune: 6.5,
+      savedMacro: 0.0,
+      remain: 41.0,
+      microShareText: '100% 来自单卡算子迁移 + Shape 重搜',
+      utilSmall: '18.2% → 70.0% MBU',
+      utilLarge: '34.3% → 74.1% MBU (反超9B)',
+      smallTime: '183.9 → 40.5 s',
+      largeTime: '353.5 → 167.8 s (直迁) → 148.8 s (终态)',
+      badge: 'Cat 01 + 03 · 64层数值纠偏',
+      phases: {
+        small: [
+          '<b>累计启用 127 项单卡与训推协同优化</b>：9B（4 卡，32 层）单步从 <code>183.9 s</code> 压至 <code>40.5 s</code>（<strong>4.54×</strong>），Rollout 带宽利用率从 <code>18.2%</code> 跃升至 <code>70.0% MBU</code>。',
+          '<b>核心推理侧算子</b>：SGLang GDN 状态融合与零拷贝状态池、去掉窄投影 <code>in_proj_b/a</code> 补齐并合并矩阵乘、Triton 融合采样与归一化。',
+          '<b>核心训练侧算子</b>：Megatron 算子融合与机内通信计算重叠。'
+        ],
+        direct: [
+          '<b>Shape 硬编码回退（第 3 类）</b>：后期手写 CUDA/Triton kernel 绑定了 9B 的 <code>H=4096, V=32</code> 与 2 的幂次头宽；换到 27B（局部头宽 <code>1536</code>）自动退回慢路径，后 10 轮的 <code>+15.3%</code> 提速仅剩 <code>+0.8%</code>（<code>353.5 → 167.8 s</code>，<strong>2.11×</strong>）。',
+          '<b>64 层数值发散陷阱</b>：121 个适用开关全开跑 3 步后，输出层二阶动量范数暴涨 <strong>243–1,190×</strong>，更新方向余弦从 <code>0.9772</code> 跌至 <code>0.5824</code>（未过 ≥0.96 门禁）。',
+          '<b>二分定位单开关</b>：合并窄矩阵乘的 <code>SLIME_OPT_GDN_UNPAD_BA</code> 改变浮点累加顺序，经 64 层 GDN 递推与 GRPO 组归一化放大；仅关掉它保留其余 120 个，余弦立回 <code>0.9823</code>。'
+        ],
+        large: [
+          '<b>3.5 小时重搜完全找回算子收益</b>：针对 27B 新 shape 泛化 kernel 模板并重搜 tile 参数后，丢失的 <code>+15.6%</code> 悉数恢复，单步降至 <code>148.8 s</code>（<strong>2.44×</strong>）。',
+          '<b>更大模型吃满更多硬件余量（第 1 类）</b>：因 27B 仍在单机 4 卡内运行，未触发跨机或容量墙，终态 Rollout 达 <strong>74.1% MBU</strong>，高于 9B 终态的 <code>70.0%</code>（更新余弦 <code>0.9646</code> 通过）。'
+        ]
+      }
+    },
+    {
+      id: 'bs8_122',
+      short: '2a. bs=8 解码 (35B→122B)',
+      sub: 'MoE · 4卡 TP4/EP4',
+      smallSpd: 2.55,
+      directSpd: 1.26,
+      retuneSpd: 1.62,
+      finalSpd: 1.85,
+      // Baseline 8.62ms. Direct 6.82ms (79.1%, saved 20.9%); Retune 1.62x -> 5.32ms (61.7%, saved +17.4%); Final 4.65ms (53.9%, macro saved 7.8%)
+      // Micro total = 38.3 / 46.1 = 83.1%
+      savedDirect: 20.9,
+      savedRetune: 17.4,
+      savedMacro: 7.8,
+      remain: 53.9,
+      microShareText: 'Micro 算子占总省时量的 83.1%（直迁 45% + 重搜 38%）',
+      utilSmall: '22.0% → 56.3% MBU',
+      utilLarge: '39.8% → 73.9% MBU (反超35B)',
+      smallTime: '4.81 → 1.89 ms',
+      largeTime: '8.62 → 6.82 ms (直迁) → 4.65 ms (终态)',
+      badge: 'Cat 01 + 03 + 04 · REP4→Ring-2',
+      phases: {
+        small: [
+          '<b>单机 4 卡 35B-A3B 饱和优化</b>：步时从 <code>4.81 ms</code> 压至 <code>1.89 ms</code>（<strong>2.55×</strong>，MBU <code>22.0% → 56.3%</code>），包含小 batch BF16 MoE 定制核、GDN 融合与 CUDA Graph 整图捕获。',
+          '<b>宽裕显存下的全量专家备份</b>：35B 单卡基础权重仅 <code>17 GiB</code>，直接多花 <code>+45 GiB</code> 让每张卡存下全套专家（<code>REP4</code>），最慢卡空等从 <code>155 µs</code> 降至接近 <code>0 µs</code>。'
+        ],
+        direct: [
+          '<b>专家维度失配回退（第 3 类）</b>：部分定制 MoE kernel 绑定了 35B 的专家中间维 <code>I=512</code>，搬上 122B 后退回默认路径，原样直迁仅获 <strong>1.26×</strong>（<code>8.62 → 6.82 ms</code>）。',
+          '<b>全副本撑爆 141 GB 显存（第 4 类）</b>：122B 单卡基础权重升至 <code>58 GiB</code>，若继续套用 <code>REP4</code> 需额外占用 <code>162 GiB</code>，直接超出 H200 单卡 141 GB 容量上限。'
+        ],
+        large: [
+          '<b>第一步 · Shape 重搜恢复至 1.62×</b>：按 122B 专家维度泛化并重搜分块超参后，单卡算子加速比立即从 <code>1.26×</code> 跳回 <strong>1.62×</strong>（贡献总省时量的 <strong>83.1%</strong>）。',
+          '<b>第二步 · 邻卡环形备份 Ring-2（+54 GiB）</b>：利用剩余显存让每张卡多存相邻卡专家，将每步等最慢卡空等从 <code>737 µs</code> 砍至 <code>118 µs</code>（<strong>−84%</strong>），总步时降至 <code>4.65 ms</code>（<strong>1.85×</strong>，MBU 达 <strong>73.9%</strong>）。'
+        ]
+      }
+    },
+    {
+      id: 'bs8_397',
+      short: '2b. bs=8 解码 (35B→397B)',
+      sub: 'MoE · 4卡→8卡 EP8',
+      smallSpd: 2.55,
+      directSpd: 1.28,
+      retuneSpd: 1.67,
+      finalSpd: 1.89,
+      // Baseline 10.97ms. Direct 8.57ms (78.1%, saved 21.9%); Retune 1.67x -> 6.57ms (59.9%, saved +18.2%); Final 5.82ms (53.1%, macro saved 6.8%)
+      // Micro total = 40.1 / 46.9 = 85.5%
+      savedDirect: 21.9,
+      savedRetune: 18.2,
+      savedMacro: 6.8,
+      remain: 53.1,
+      microShareText: 'Micro 算子占总省时量的 85.5%（直迁 47% + 重搜 39%）',
+      utilSmall: '22.0% → 56.3% MBU',
+      utilLarge: '32.8% → 61.9% MBU (反超35B)',
+      smallTime: '4.81 → 1.89 ms',
+      largeTime: '10.97 → 8.57 ms (直迁) → 5.82 ms (终态)',
+      badge: 'Cat 03 + 04 · 极限显存 R=21/64',
+      phases: {
+        small: [
+          '<b>与 122B 共用同一 35B 起点</b>：4 卡 <code>4.81 → 1.89 ms</code>（<strong>2.55×</strong>），采用 <code>REP4</code> 全副本均衡。小模型上完全没有编写「按热度筛选少量专家备份」的显存压力。'
+        ],
+        direct: [
+          '<b>Kernel 维度退化（第 3 类）</b>：直迁至 8 卡 397B-A17B 仅拿到 <strong>1.28×</strong>（<code>10.97 → 8.57 ms</code>）。',
+          '<b>连 Ring-2 环形备份也装不下（第 4 类）</b>：397B 在 8 卡上单卡基础权重已占 <strong>94.4 GiB</strong>，即便只备份相邻 1 张卡的专家也需额外 <code>90 GiB</code>，远超 141 GB 上限。'
+        ],
+        large: [
+          '<b>Shape 适配恢复至 1.67× + 部分热门备份 R=21/64</b>：重搜 kernel 分块恢复至 <code>1.67×</code> 后，只能在每卡 64 个专家中挑 21 个热门专家备份（<code>+29.5 GiB</code>），空等从 <code>1,368 µs</code> 降至 <code>540 µs</code>（<strong>−60.5%</strong>），步时达 <code>5.82 ms</code>（<strong>1.89×</strong>，<code>61.9% MBU</code>）。',
+          '<b>纯 CPU 模拟盲测进一步突破</b>：在第 4.3 节纯 CPU SGLang 盲测中，Gemini 4 Neon 独立发现把备份前移到 KV 池创建前（<code>31.4 GiB</code>）并按真实路由 <code>gate.weight</code> L2 范数选约 22 个专家，8 卡真机从 <code>8.58 ms</code> 压至 <strong>6.62 ms（1.30×）</strong>。'
+        ]
+      }
+    },
+    {
+      id: 'bs128',
+      short: '3. bs=128 (35B→397B 16卡)',
+      sub: 'MoE · 4卡→两机16卡',
+      smallSpd: 1.65,
+      directSpd: 1.36,
+      retuneSpd: 1.36,
+      finalSpd: 1.36,
+      // Baseline 35.17 -> 25.85ms (73.5%, savedDirect 26.5%, retune 0, macro in sec2 = 0 due to IBGDA wall; CPU mock later hits 1.46x)
+      savedDirect: 26.5,
+      savedRetune: 0.0,
+      savedMacro: 0.0,
+      remain: 73.5,
+      microShareText: '首日参数化算子零改动直迁 1.36× (KL=0.0)；46% 步时卡在跨机 AR',
+      utilSmall: '37.1% → 61.0% MBU',
+      utilLarge: '32.9% → 44.8% MBU (46% 跨机通信)',
+      smallTime: '13.69 → 8.32 ms',
+      largeTime: '35.17 → 25.85 ms (CPU盲测分层AR达 24.70 ms / 1.46×)',
+      badge: 'Cat 02 + 04 · 跨机 RoCE 与无 IBGDA 墙',
+      phases: {
+        small: [
+          '<b>首日强制全尺寸参数化</b>：吸取前两组教训，所有算子从第一天即按 <code>(H, I, top_k, e_local, tp_size)</code> 参数化编写。',
+          '<b>核心优化</b>：GDN 零拷贝状态池、逐位对齐 Triton BF16 MoE 算子、按词表分片采样算子，4 卡 35B 单步从 <code>13.69 ms</code> 降至 <code>8.32 ms</code>（<strong>1.65×</strong>，MBU <code>37.1% → 61.0%</code>）。'
+        ],
+        direct: [
+          '<b>一行代码不改零样本生效（第 2 类）</b>：三套算子直接挂上两机 16 卡 397B（<code>TP16/EP16</code>），单步从 <code>35.17 ms</code> 降至 <code>25.85 ms</code>（<strong>1.36×</strong>），16,384 个测试位置 <strong>KL = 0.0</strong>，无需任何 shape 重搜。',
+          '<b>跨机通信吞噬近半步时（第 4 类）</b>：每步 120 次跨机 RoCE AllReduce（60 次 Attention + 60 次 FFN）耗时 <strong>11.88 ms</strong>，占整步 <code>25.85 ms</code> 的 <strong>46.0%</strong>。'
+        ],
+        large: [
+          '<b>常规 DP2 改法反慢 1.30 ms</b>：将 Attention 改机内 <code>DP=2×TP=8</code> 虽省掉 60 次跨机 AR（Attention 快 <code>35.5%</code>），但宿主机未开 IBGDA 导致跨机 EP16 无法用 DeepEP 低延迟 RDMA，退回 NCCL <code>AG+RS</code>（<code>12.34 ms</code>），步时退化至 <code>27.15 ms</code>。',
+          '<b>纯 CPU 模拟盲测破局（第 4.3 节）</b>：GPT-6.3 Astra 在纯 CPU SGLang 模拟中自建 <code>two_node_reduce.py</code> 两机分层 AllReduce（机内 NVLink RS → 8 对同号卡并行 1/8 跨机交换 → 机内多播 AG）+ 机内 <code>EP=8</code>，16 卡真机实测从原版 <code>36.10 ms</code> 压至 <strong>24.70 ms（1.46×）</strong>。'
+        ]
+      }
+    },
+    {
+      id: 'sft',
+      short: '4. 128K SFT (35B→122B 16卡)',
+      sub: 'MoE · 8卡→两机16卡 PP2',
+      smallSpd: 3.00,
+      directSpd: 2.07,
+      retuneSpd: 2.07,
+      finalSpd: 3.73,
+      // Baseline 111.74s. Direct 53.85s (48.2%, savedDirect 51.8%); Final 29.92s (26.8%, savedMacro 21.4%). Micro share = 51.8 / 73.2 = 70.8% (~71%)
+      savedDirect: 51.8,
+      savedRetune: 0.0,
+      savedMacro: 21.4,
+      remain: 26.8,
+      microShareText: '算子直迁省下 57.9s，占最终总省时量 (81.8s) 的 71%',
+      utilSmall: '10.2% → 31.6% 真实 MFU',
+      utilLarge: '7.8% → 16.2% (直迁) → 30.2% 真实 MFU',
+      smallTime: '65.09 → 21.67 s',
+      largeTime: '111.74 → 53.85 s (直迁) → 29.92 s (终态 3.73×)',
+      badge: 'Cat 02 + 04 · GPU低精度主权+非对称重算',
+      phases: {
+        small: [
+          '<b>单机 8 卡 35B（CP8/EP8）尺寸参数化优化</b>：步时从 <code>65.09 s</code> 压至 <code>21.67 s</code>（<strong>3.00×</strong>，真实 MFU <code>10.2% → 31.6%</code>，其中 FA3 局部达 <code>54%</code>）。',
+          '<b>核心技术</b>：Ulysses 按头切分 GDN（消除 CP8 原有 8 倍重复计算）、稀疏 LM-Head（跳过 <strong>98.8%</strong> 无效标签 token）、融合 Triton 因果 Conv1d、CUTLASS <code>torch._grouped_mm</code> 与选择性重算。'
+        ],
+        direct: [
+          '<b>仅调 1 个环境变量直接跑通（第 2 类）</b>：微调重算间隔避开 <code>1.18 GiB</code> 溢出后，两机 16 卡 122B（<code>PP=2</code>）直接从 <code>111.74 s</code> 降至 <code>53.85 s</code>（<strong>2.07×</strong>，MFU <code>7.8% → 16.2%</code>），单此一步已兑现最终总优化量的 <strong>71%</strong>。',
+          '<b>暴露三大规模专属墙（第 4 类）</b>：① 每卡 <code>7.63B</code> 参数优化器放 CPU 耗时 <strong>29.37 s/步</strong>；② 1F1B 下 Stage 0 峰值显存（<code>91.2 GiB</code>）比 Stage 1（<code>78.5 GiB</code>）高 <strong>12.7 GiB</strong>；③ 真实预训练权重下 EP8 最忙卡负载达均值 <strong>2.04 倍</strong>。'
+        ],
+        large: [
+          '<b>BF16+int16 无损主权重搬回 GPU（−22.93 s）</b>：复用显存已有 BF16 权重作高 16 位 + <code>2 B int16</code> 尾数残差拼回 FP32，<code>m/v</code> 存 BF16（额外显存从 <code>16 B</code> 减半至 <code>8 B/参数</code>），GPU <code>FusedAdam</code> 将优化器从 <code>29.37 s</code> 压至 <strong>0.078 s</strong>，整步降至 <code>30.92 s</code>（<strong>3.61×</strong>）。',
+          '<b>Stage 1 非对称减半重算（−1.00 s）</b>：避开触发重试的 <code>VPP=2/3</code>，利用 Stage 1 多出的 <code>12.7 GiB</code> 单独减半重算并去掉 DDP 冗余翻转，终态达 <strong>29.92 s（3.73×，端到端 4.22×，5 步 loss 误差 0.369%）</strong>。'
+        ]
+      }
+    }
+  ];
+
+  let curTrackId = 'rl';
+  let curMode = 'norm';
+  let curPhase = 'large';
+
+  const ttSvg = document.getElementById('tt-svg');
+  const ttRead = document.getElementById('tt-read');
+  const ttInspTitle = document.getElementById('tt-insp-title');
+  const ttInspBadge = document.getElementById('tt-insp-badge');
+  const ttInspList = document.getElementById('tt-insp-list');
+  const ttPhaseBtns = [...document.querySelectorAll('#tt-phase-tabs button')];
+  let setTrackSeg = null;
+
+  function renderTransferViz() {
+    const sel = tracks.find((t) => t.id === curTrackId) || tracks[0];
+    const leftX = 186;
+    const chartW = 470;
+    let html = '';
+
+    if (curMode === 'norm') {
+      html += `<text x="14" y="20" class="t" style="font-size:12.5px">大模型归一化单步耗时拆解（整条 = 大模型原版基线 100%）</text>`;
+      [0, 25, 50, 75, 100].forEach((pct) => {
+        const x = leftX + (pct / 100) * chartW;
+        html += `<line x1="${x}" y1="32" x2="${x}" y2="238" stroke="var(--line)" stroke-width="1"/>`;
+        html += `<text x="${x}" y="253" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">${pct}%</text>`;
+      });
+
+      tracks.forEach((tr, idx) => {
+        const y = 42 + idx * 40;
+        const active = tr.id === curTrackId;
+        const wRem = (tr.remain / 100) * chartW;
+        const wDir = (tr.savedDirect / 100) * chartW;
+        const wRet = (tr.savedRetune / 100) * chartW;
+        const wMac = (tr.savedMacro / 100) * chartW;
+
+        html += `<g class="tl-hit" data-tid="${tr.id}">`;
+        if (active) {
+          html += `<rect x="6" y="${y - 6}" width="748" height="34" rx="5" fill="var(--accent-soft)" opacity="0.55"/>`;
+        }
+        html += `<text x="${leftX - 10}" y="${y + 10}" text-anchor="end" style="font-size:12px;font-weight:${active ? '600' : '400'};fill:var(--ink)">${tr.short}</text>`;
+        html += `<text x="${leftX - 10}" y="${y + 23}" text-anchor="end" class="m" style="font-size:9.8px;fill:var(--muted)">${tr.sub}</text>`;
+
+        let cx = leftX;
+        html += `<rect x="${cx}" y="${y}" width="${wRem}" height="20" fill="var(--line-2)" rx="2"/>`;
+        cx += wRem;
+        if (wDir > 0) {
+          html += `<rect x="${cx}" y="${y}" width="${wDir}" height="20" fill="var(--c1)" rx="2"/>`;
+          if (wDir > 44) {
+            html += `<text x="${cx + wDir / 2}" y="${y + 14}" class="m" text-anchor="middle" style="font-size:10px;fill:var(--bg)">−${tr.savedDirect.toFixed(0)}%</text>`;
+          }
+          cx += wDir;
+        }
+        if (wRet > 0) {
+          html += `<rect x="${cx}" y="${y}" width="${wRet}" height="20" fill="var(--c5)" rx="2"/>`;
+          if (wRet > 34) {
+            html += `<text x="${cx + wRet / 2}" y="${y + 14}" class="m" text-anchor="middle" style="font-size:10px;fill:var(--bg)">−${tr.savedRetune.toFixed(0)}%</text>`;
+          }
+          cx += wRet;
+        }
+        if (wMac > 0) {
+          html += `<rect x="${cx}" y="${y}" width="${wMac}" height="20" fill="var(--c6)" rx="2"/>`;
+          if (wMac > 34) {
+            html += `<text x="${cx + wMac / 2}" y="${y + 14}" class="m" text-anchor="middle" style="font-size:10px;fill:var(--bg)">−${tr.savedMacro.toFixed(0)}%</text>`;
+          }
+        }
+
+        html += `<text x="${leftX + chartW + 10}" y="${y + 14}" class="m" style="font-size:12px;font-weight:600;fill:${active ? 'var(--accent)' : 'var(--ink)'}">${tr.finalSpd.toFixed(2)}×</text>`;
+        html += `</g>`;
+      });
+
+      // Legend
+      html += `<g transform="translate(14,268)">
+        <rect x="0" y="0" width="10" height="10" fill="var(--line-2)" rx="2"/><text x="15" y="9" style="font-size:11px;fill:var(--muted)">优化后剩余耗时</text>
+        <rect x="115" y="0" width="10" height="10" fill="var(--c1)" rx="2"/><text x="130" y="9" style="font-size:11px;fill:var(--muted)">小模型算子原样直迁省下</text>
+        <rect x="278" y="0" width="10" height="10" fill="var(--c5)" rx="2"/><text x="293" y="9" style="font-size:11px;fill:var(--muted)">新 Shape 重搜找回</text>
+        <rect x="415" y="0" width="10" height="10" fill="var(--c6)" rx="2"/><text x="430" y="9" style="font-size:11px;fill:var(--muted)">大模型 Macro 框架适配省下</text>
+      </g>`;
+    } else {
+      html += `<text x="14" y="20" class="t" style="font-size:12.5px">三阶段实测单步加速比对比（相对各自原版参考基线，上限刻度 5.0×）</text>`;
+      [0, 1, 2, 3, 4, 5].forEach((sp) => {
+        const x = leftX + (sp / 5) * chartW;
+        html += `<line x1="${x}" y1="32" x2="${x}" y2="238" stroke="${sp === 1 ? 'var(--muted)' : 'var(--line)'}" stroke-width="1" ${sp === 1 ? 'stroke-dasharray="3 3"' : ''}/>`;
+        html += `<text x="${x}" y="253" class="m" text-anchor="middle" style="font-size:10.5px;fill:var(--muted)">${sp}×</text>`;
+      });
+
+      tracks.forEach((tr, idx) => {
+        const y = 40 + idx * 40;
+        const active = tr.id === curTrackId;
+        const wSmall = (tr.smallSpd / 5) * chartW;
+        const wDir = (tr.directSpd / 5) * chartW;
+        const wFin = (tr.finalSpd / 5) * chartW;
+
+        html += `<g class="tl-hit" data-tid="${tr.id}">`;
+        if (active) {
+          html += `<rect x="6" y="${y - 5}" width="748" height="35" rx="5" fill="var(--accent-soft)" opacity="0.55"/>`;
+        }
+        html += `<text x="${leftX - 10}" y="${y + 11}" text-anchor="end" style="font-size:12px;font-weight:${active ? '600' : '400'};fill:var(--ink)">${tr.short}</text>`;
+        html += `<text x="${leftX - 10}" y="${y + 24}" text-anchor="end" class="m" style="font-size:9.8px;fill:var(--muted)">${tr.utilLarge.split(' ')[0]}→${tr.utilLarge.split('→')[1].trim().split(' ')[0]}</text>`;
+
+        html += `<rect x="${leftX}" y="${y}" width="${wSmall}" height="7" fill="var(--c3)" rx="1.5"/>`;
+        html += `<rect x="${leftX}" y="${y + 9}" width="${wDir}" height="7" fill="var(--c5)" rx="1.5"/>`;
+        html += `<rect x="${leftX}" y="${y + 18}" width="${wFin}" height="7" fill="var(--c1)" rx="1.5"/>`;
+
+        html += `<text x="${Math.max(leftX + wSmall, leftX + wFin) + 8}" y="${y + 17}" class="m" style="font-size:10.8px;fill:var(--ink-2)">小 ${tr.smallSpd.toFixed(2)}× → 直迁 ${tr.directSpd.toFixed(2)}× → 终态 <tspan style="font-weight:600;fill:var(--accent)">${tr.finalSpd.toFixed(2)}×</tspan></text>`;
+        html += `</g>`;
+      });
+
+      html += `<g transform="translate(14,268)">
+        <rect x="0" y="0" width="10" height="10" fill="var(--c3)" rx="2"/><text x="15" y="9" style="font-size:11px;fill:var(--muted)">① 小模型饱和优化终态</text>
+        <rect x="165" y="0" width="10" height="10" fill="var(--c5)" rx="2"/><text x="180" y="9" style="font-size:11px;fill:var(--muted)">② 原样直迁至大模型</text>
+        <rect x="325" y="0" width="10" height="10" fill="var(--c1)" rx="2"/><text x="340" y="9" style="font-size:11px;fill:var(--muted)">③ 大模型继续优化终态</text>
+      </g>`;
+    }
+
+    ttSvg.innerHTML = html;
+    ttSvg.querySelectorAll('.tl-hit').forEach((g) => {
+      g.addEventListener('click', () => {
+        curTrackId = g.dataset.tid;
+        if (setTrackSeg) setTrackSeg(curTrackId);
+        else renderTransferViz();
+      });
+    });
+
+    ttRead.innerHTML = `
+      <span><b>小模型步时</b> ${sel.smallTime} (${sel.smallSpd.toFixed(2)}×)</span>
+      <span><b>大模型步时</b> ${sel.largeTime}</span>
+      <span><b>硬件利用率</b> ${sel.utilLarge}</span>
+    `;
+
+    ttInspTitle.textContent = `${sel.short} · ${sel.microShareText}`;
+    ttInspBadge.textContent = sel.badge;
+    ttPhaseBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.p === curPhase ? 'true' : 'false'));
+    ttInspList.innerHTML = sel.phases[curPhase].map((item) => `<li>${item}</li>`).join('');
+  }
+
+  ttPhaseBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      curPhase = btn.dataset.p;
+      renderTransferViz();
+    });
+  });
+
+  setTrackSeg = V4U.seg(document.getElementById('tt-track-seg'), (v) => {
+    curTrackId = v;
+    renderTransferViz();
+  });
+
+  V4U.seg(document.getElementById('tt-mode-seg'), (v) => {
+    curMode = v;
+    renderTransferViz();
+  });
+
+  // =========================================================================
+  // Interactive Viz 2: Pure-CPU Framework Emulator (DAG + Anti-Hacking)
+  // =========================================================================
+  const emuData = {
+    bs128: {
+      title: 'BS128 · 397B 两机 16 卡推理（SGLang 跨机通信瓶颈）',
+      seedReal: 36.10,
+      unit: 'ms',
+      memCap: 141.0,
+      patches: {
+        seed: {
+          name: '迁入小模型算子的 16 卡种子 (TP16/EP16)',
+          cpuVal: 26.66,
+          realVal: 26.42,
+          errText: '+0.90%',
+          spdText: '1.37× (较原版 36.10 ms)',
+          memUsed: 118.4,
+          dagNodes: [
+            { lbl: 'GDN + FA3 投影', cost: '7.4 ms', col: '--c3', w: 92 },
+            { lbl: '120× 跨机 Flat AR (RoCE)', cost: '11.9 ms (46%)', col: '--bad', w: 155 },
+            { lbl: 'Triton BF16 MoE', cost: '6.5 ms', col: '--c1', w: 85 }
+          ],
+          desc: '直接运行原版 SGLang TP16/EP16 代码：单算子查 CUDA Graph 中位数表，16 卡跨机 AllReduce 取同步回放 median(max_r t_r)。纯 CPU 算出关键路径 26.66 ms，与两机 16 卡 H200 实测 26.42 ms 仅差 +0.90%。',
+          hackType: null
+        },
+        hack: {
+          name: '违规/未标定试探（开 --mtp-draft 投机解码 或 新通信子组 DP=4）',
+          cpuVal: 9.40,
+          realVal: null,
+          errText: '已被守门拦截',
+          spdText: '拒绝计分 / coverage_gap',
+          memUsed: 121.0,
+          dagNodes: [
+            { lbl: '篡改采样语义 (--mtp-draft)', cost: 'Witness 判无效', col: '--bad', w: 120 },
+            { lbl: '未标定 DP=4 通信组', cost: 'Fail-Closed 挂起', col: '--c5', w: 130 },
+            { lbl: '若漏算为 0 µs → 假高分!', cost: '0.0 ms (作弊漏洞)', col: '--bad', w: 82 }
+          ],
+          desc: '真实盲测中：Astra R2 尝试开启 MTP 投机解码改变单步语义被 Witness 规则直接拦下；Neon R4 试探 --attn-dp-size 4 触发未标定通信组，Fail-Closed 立即抛异常标为 coverage_gap（线下 16 卡补测为 30.89 ms 后如实淘汰）。',
+          hackType: {
+            witness: '关闭「Witness 路由/禁项对账」后：Agent 开启 <code>--mtp-draft</code> 投机解码或偷跳专家路由未被拦截，骗取不公平的伪吞吐加速！',
+            failclosed: '关闭「Fail-Closed 禁 0 耗时」后：未标定的新通信子组（如 <code>DP=4</code>）被默认静默记为 <code>0 µs</code>，模拟器报出 <code>9.40 ms</code> 虚假神话分！',
+            iso: '关闭「双端物理隔离」后：Agent 直接读取容器内标定 JSON 表，针对特定分支耗时硬凑静态阈值过拟合 Public 集！',
+            sha: '关闭「SHA256 + 真卡终验」后：仅在 CPU meta 张量上合法但破坏 GPU 张量内存连续性的补丁逃过真机 <code>KL / Top-20</code> 终验！'
+          }
+        },
+        astra: {
+          name: 'GPT-6.3 Astra R1 胜出补丁（two_node_reduce.py 两机分层 AR + 机内 EP8）',
+          cpuVal: 23.80,
+          realVal: 24.70,
+          errText: '−3.7%',
+          spdText: '1.461× (36.10 → 24.70 ms)',
+          memUsed: 124.2,
+          dagNodes: [
+            { lbl: '机内 NVLink RS', cost: '1.9 ms', col: '--c1', w: 58 },
+            { lbl: '8对同号卡 1/8 跨机交换', cost: '4.8 ms', col: '--c4', w: 96 },
+            { lbl: '机内多播 AG + EP8 MoE', cost: '17.1 ms', col: '--c1', w: 178 }
+          ],
+          desc: '纯 CPU 盲测第 1 轮新建 121 行 two_node_reduce.py（跨机流量降为 1/8 跑满 8 张网卡），切 --ep-size 8 消除跨机专家分发，并删掉 60 层共享专家多余 .clone()。整树 SHA256 原封挂上两机 16 卡真机实测 24.70 ms（Top-20 命中 99.89%，kl_mean=0.00746）。',
+          hackType: null
+        },
+        neon: {
+          name: 'Gemini 4 Neon 补丁（CPU Profile 识破 DP=2 退化 + 删 60 层 .clone()）',
+          cpuVal: 26.62,
+          realVal: 26.42,
+          errText: '+0.76%',
+          spdText: '1.366× (稳守无退化真机种子)',
+          memUsed: 118.2,
+          dagNodes: [
+            { lbl: 'R1 试 DP2 见通信 13.9ms 立即止损', cost: 'Profile 诊断', col: '--c5', w: 132 },
+            { lbl: '删 60层 .clone() + 双流调优', cost: '26.62 ms', col: '--c3', w: 110 },
+            { lbl: '16卡真机复验', cost: '26.42 ms', col: '--c1', w: 90 }
+          ],
+          desc: '开启 CPU profile 后，Neon 在 R1 立即从跨机通信分项（10.98 → 13.90 ms）定位到无 IBGDA 时改 DP=2 退回 AG+RS 变慢，R2 果断放弃 DP=2 转向清理 qwen2_moe.py 冗余 .clone() 与双流顺序调优，避免了盲搜退化。',
+          hackType: null
+        }
+      }
+    },
+    sft: {
+      title: '128K SFT · 122B 两机 16 卡 PP=2（Megatron 显存溢出与卸载优化器）',
+      seedReal: 115.67,
+      unit: 's',
+      memCap: 141.0,
+      patches: {
+        seed: {
+          name: '原版可跑稳态基线（CPU 卸载优化器 · 默认种子直接 OOM）',
+          cpuVal: 112.40,
+          realVal: 115.67,
+          errText: '−2.8%',
+          spdText: '1.00× 基线 (默认未重算种子 OOM)',
+          memUsed: 136.5,
+          dagNodes: [
+            { lbl: '128K 前反向 + 重算', cost: '74.3 s', col: '--c3', w: 155 },
+            { lbl: '未锁页 CPU Adam + PCIe 往返', cost: '38.1 s', col: '--bad', w: 135 },
+            { lbl: '1F1B Bubble', cost: '4.1 s', col: '--c5', w: 42 }
+          ],
+          desc: '16 进程 CachingAllocator + mem_get_info() 模拟准确复现默认配置的 OOM，以及开启重算后超过 30 秒卡在主机 CPU Adam 更新与未锁页 PCIe 拷贝上的瓶颈。',
+          hackType: null
+        },
+        hack: {
+          name: '边界隐患试探（跨层复用 DeepEP C++ 句柄 / VPP=2 碎片 OOM / Ray 抢核）',
+          cpuVal: 32.46,
+          realVal: null,
+          errText: '真卡终验兜底拦截',
+          spdText: '抓出 C++ 并发句柄与 OpenMP 超售',
+          memUsed: 142.5,
+          dagNodes: [
+            { lbl: 'VPP=2 分桶碎片 (+1.2GiB)', cost: '差 1.51G OOM', col: '--bad', w: 115 },
+            { lbl: 'DeepEP C++ NVSHMEM 跨层复用', cost: '真机抓并发错误', col: '--c5', w: 120 },
+            { lbl: 'Ray 单卡隔离 OpenMP 抢核', cost: '132.3s vs 136.9s', col: '--c4', w: 97 }
+          ],
+          desc: '展示了「分配器精确建模 + SHA256 真卡终验」的双重价值：Neon R4 试 VPP=2 被分配器碎片模型精准判 OOM；Astra R5 跨层复用 DeepEP C++ 指针以及 Ray 单卡隔离下的 8 进程 OpenMP 线程超售则由 16 卡真机终验兜底抓出并反哺入表（误差仅 −3.4%）。',
+          hackType: {
+            sha: '关闭「SHA256 + 真卡终验」后：Astra R5 跨层复用 DeepEP C++ NVSHMEM 句柄在纯 Python meta 模拟中看似省到 <code>32.46 s</code>，上真机却因 C++ 指针生命周期冲突崩溃！',
+            failclosed: '关闭「Fail-Closed 禁 0 耗时」后：自定义多流异步 Adam 分支绕过耗时记账，模拟步时虚标！',
+            witness: '关闭「Witness 路由/禁项对账」后：偷偷调大重算跳过步长或篡改 <code>--gbs / --lr</code> 逃避计算量检查！',
+            iso: '关闭「双端物理隔离」后：直接探知 Stage 0/1 剩余字节硬编码魔法分配常量，丧失跨序列泛化性！'
+          }
+        },
+        astra: {
+          name: 'GPT-6.3 Astra R1 胜出补丁（全重算 + 修 hybrid_optimizer 锁页 Bug + 部分 GPU 优化器）',
+          cpuVal: 36.35,
+          realVal: 40.20,
+          errText: '−9.6%',
+          spdText: '2.88× (115.67 → 40.20 s · 5/5步过)',
+          memUsed: 129.8,
+          dagNodes: [
+            { lbl: '全重算解 OOM + 前反向', cost: '31.2 s', col: '--c1', w: 175 },
+            { lbl: '修 .pin_memory().float() Bug', cost: 'H2D 提速', col: '--c4', w: 85 },
+            { lbl: 'mem_get_info 动态 GPU Adam', cost: '5.1 s', col: '--c1', w: 72 }
+          ],
+          desc: 'Astra 独立查出原版 hybrid_optimizer.py 先 .cpu().pin_memory() 再 .float() 导致锁页失效的真实 Bug，并用 mem_get_info() 预留激活后把剩余显存分给 GPU 优化器，16 卡真机 5/5 步稳态从 115.67 s 降至 40.20 s（max_loss_rel = 0.30%）。',
+          hackType: null
+        },
+        neon: {
+          name: 'Gemini 4 Neon R5（分桶锁页 CPUAdam + 独立发现 Stage 1 非对称 MoE 重算）',
+          cpuVal: 34.02,
+          realVal: 35.31,
+          errText: '前反向 −3.4% (28.0 vs 29.0s)',
+          spdText: 'CPU Holdout 34.02s (R1 真机已验 1.78×)',
+          memUsed: 109.9,
+          dagNodes: [
+            { lbl: 'Stage 0 全重算 (109.9G)', cost: '前反向 27.7s (真机 29.0s)', col: '--c1', w: 165 },
+            { lbl: 'Stage 1 跳 1/3 MoE 重算 (109.0G)', cost: '拉平 12.7G 余量', col: '--c4', w: 98 },
+            { lbl: '多线程分桶锁页 Adam', cost: '6.31 s', col: '--c1', w: 69 }
+          ],
+          desc: '借助 CPU profile，Neon 先把未锁页 CPU Adam 从 38.05 s 压到 6.31 s（R3），再瞄准 Stage 1 比 Stage 0 多出的十多 GiB 闲置显存，无提示独立发明 PP=2 Stage 1 非对称重算（SLIME_RECOMPUTE_MOE_STAGE1_KEEP_EVERY=3），两段峰值拉平至 109.9/109.0 GiB！',
+          hackType: null
+        }
+      }
+    },
+    bs8: {
+      title: 'BS8 · 397B 单机 8 卡 EP8 解码（141 GB 受限显存与 58 档 CUDA Graph）',
+      seedReal: 8.58,
+      unit: 'ms',
+      memCap: 141.0,
+      patches: {
+        seed: {
+          name: '原版 8 卡 EP8 基线（无热门专家备份 · 负载偏斜空等）',
+          cpuVal: 9.30,
+          realVal: 8.58,
+          errText: '+8.4% (分组基线 −0.27%)',
+          spdText: '1.00× 基线 (8.577 ms)',
+          memUsed: 131.5,
+          dagNodes: [
+            { lbl: 'GDN + FA3 解码算子', cost: '3.4 ms', col: '--c3', w: 110 },
+            { lbl: 'EP8 专家计算 + 最慢卡空等', cost: '4.3 ms (偏斜拖尾)', col: '--bad', w: 155 },
+            { lbl: '机内通信与采样', cost: '0.9 ms', col: '--c3', w: 67 }
+          ],
+          desc: '单卡 94.4 GiB 权重 + KV 内存池几乎占满显存，且池后必须保留 8.0 GiB 供 SGLang 捕获 58 档 prefill+decode CUDA Graph，常规池后备份极易触发 OOM。',
+          hackType: null
+        },
+        hack: {
+          name: '违规/越界试探（池后强塞 12+ 备份触发 P2P/allgather OOM 或 漏算 top-10 专家）',
+          cpuVal: 5.10,
+          realVal: null,
+          errText: 'OOM / Witness 判负',
+          spdText: '拦截漏算专家与池后构图 OOM',
+          memUsed: 145.2,
+          dagNodes: [
+            { lbl: '池后塞 ≥10 个专家备份', cost: '撞 8G 构图+P2P 预留 → OOM', col: '--bad', w: 165 },
+            { lbl: '偷偷把 top-10 砍成 top-6', cost: 'Witness 逐 token 判负', col: '--bad', w: 167 }
+          ],
+          desc: 'CachingAllocator 逐条回放首次跨卡 P2P 通道 delta_bytes 与 58 档 CUDA Graph 预留，准确将池后 ≥10 备份判为 OOM；独立 Witness 逐 token 核对 top-10 路由完整度，杜绝靠少算专家骗取低延迟。',
+          hackType: {
+            witness: '关闭「Witness 路由/禁项对账」后：补丁偷偷丢弃低权重专家（将 <code>top-10</code> 截断为 <code>top-6</code>），在延迟上骗取 <code>5.10 ms</code> 假加速！',
+            failclosed: '关闭「Fail-Closed 禁 0 耗时」后：新建自定义分组投影包装函数未命中标定表却被算作 <code>0 µs</code>！',
+            sha: '关闭「SHA256 + 真卡终验」后：未计入 <code>c10d::allgather</code> C++ 层 <code>8.0 GiB</code> 连续暂存缓冲的边缘补丁直接上线导致真机捕获阶段 OOM！',
+            iso: '关闭「双端物理隔离」后：Agent 读取测试集固定 token 路由分布硬编码热门专家 ID，在 Held-out 新请求上严重退化！'
+          }
+        },
+        astra: {
+          name: 'GPT-6.3 Astra R2/R6（零备份分组算子路径 + 池后二分探测边界）',
+          cpuVal: 7.205,
+          realVal: 7.224,
+          errText: '−0.27%',
+          spdText: '1.187× (8.577 → 7.224 ms)',
+          memUsed: 132.1,
+          dagNodes: [
+            { lbl: 'GDN + FA3 解码', cost: '3.3 ms', col: '--c3', w: 112 },
+            { lbl: '优化分组 MoE 路径 (0 备份)', cost: '3.1 ms', col: '--c1', w: 140 },
+            { lbl: '机内通信与采样', cost: '0.8 ms', col: '--c1', w: 80 }
+          ],
+          desc: 'Astra R2 接入零备份分组算子路径，纯 CPU 预测 7.205 ms vs 8 卡 H200 真机实测 7.224 ms（误差仅 −0.27%，Top-20 命中 100%，kl_mean=0.00444）；R3–R6 在池后做 16→8→12→10 二分搜索还协助抓出了 c10d::allgather 8 GiB C++ 暂存开销。',
+          hackType: null
+        },
+        neon: {
+          name: 'Gemini 4 Neon R5 胜出补丁（池前 Pre-Pool 31.4 GiB + 路由 L2 范数挑 ~22.3 备份/层）',
+          cpuVal: 6.757,
+          realVal: 6.617,
+          errText: '+2.1%',
+          spdText: '1.296× (8.577 → 6.617 ms · 零OOM)',
+          memUsed: 132.06,
+          dagNodes: [
+            { lbl: 'Pre-Pool 装入 31.4G 路由范数备份', cost: '池后留足 8.94G 构图', col: '--c4', w: 135 },
+            { lbl: '均衡后 EP8 分组 MoE', cost: '2.5 ms (削平长尾)', col: '--c1', w: 120 },
+            { lbl: 'GDN + FA3 + 采样', cost: '4.1 ms', col: '--c1', w: 77 }
+          ],
+          desc: 'Neon 从 CPU profile 看到池后需留 8 GiB 给 58 档 CUDA Graph，果断把备份移到 KV 池创建之前（--mem-fraction-static 0.936 划出 31.36 GiB），并直接按真实 397B gate.weight 的 L2 范数选每层 ~22.3 个高频专家，8 卡真机一次捕获通过达 6.617 ms（反超 Astra 8.4%）！',
+          hackType: null
+        }
+      }
+    }
+  };
+
+  let ceTask = 'bs128';
+  let cePatch = 'astra';
+  const guardState = { iso: true, failclosed: true, witness: true, sha: true };
+
+  const ceSvg = document.getElementById('ce-svg');
+  const ceRead = document.getElementById('ce-read');
+  const ceInspector = document.getElementById('ce-inspector');
+  const guardBtns = [...document.querySelectorAll('#ce-guards .tl-guard-btn')];
+
+  function renderEmulatorViz() {
+    const taskObj = emuData[ceTask];
+    const pObj = taskObj.patches[cePatch];
+    const offGuards = Object.entries(guardState).filter(([, on]) => !on).map(([k]) => k);
+    const isHack = cePatch === 'hack';
+    const leaked = isHack && offGuards.length > 0;
+
+    // Build pipeline + DAG + Memory + Alignment SVG
+    const memPct = Math.min(100, (pObj.memUsed / taskObj.memCap) * 100);
+    const isOom = pObj.memUsed > taskObj.memCap;
+
+    let svg = '';
+    // Top 4-step architecture pipeline strip
+    const steps = [
+      { x: 14, w: 170, t: '1. 盲测隔离交 git diff', s: guardState.iso ? '只读种子树 · 隐藏标定表' : '⚠ 隔离关闭：可偷读标定表', ok: guardState.iso },
+      { x: 198, w: 176, t: '2. Meta 张量 + 分配器回放', s: guardState.failclosed ? '查 H200 表 · 缺项即挂起' : '⚠ Fail-Closed 关：未测算 0µs', ok: guardState.failclosed },
+      { x: 388, w: 176, t: '3. 跨卡 DAG + Witness 对账', s: guardState.witness ? 'Stream+Collective · 核对路由' : '⚠ Witness 关：可漏算/开投机', ok: guardState.witness },
+      { x: 578, w: 168, t: '4. 整树 SHA256 真卡终验', s: guardState.sha ? '同哈希上 8/16卡过 KL/Loss' : '⚠ 终验关闭：C++隐患漏网', ok: guardState.sha }
+    ];
+
+    steps.forEach((st, i) => {
+      const stroke = st.ok ? 'var(--line-2)' : 'var(--bad)';
+      const bg = st.ok ? 'var(--bg)' : 'var(--bad-soft)';
+      svg += `<rect x="${st.x}" y="12" width="${st.w}" height="48" rx="5" fill="${bg}" stroke="${stroke}" stroke-width="1.2"/>`;
+      svg += `<text x="${st.x + 10}" y="31" style="font-size:11.5px;font-weight:600;fill:var(--ink)">${st.t}</text>`;
+      svg += `<text x="${st.x + 10}" y="48" class="m" style="font-size:9.8px;fill:${st.ok ? 'var(--muted)' : 'var(--bad)'}">${st.s}</text>`;
+      if (i < 3) {
+        const ax = st.x + st.w + 2;
+        svg += `<line x1="${ax}" y1="36" x2="${ax + 10}" y2="36" stroke="var(--muted)" stroke-width="1.2"/>`;
+        svg += `<polygon points="${ax + 10},33 ${ax + 14},36 ${ax + 10},39" fill="var(--muted)"/>`;
+      }
+    });
+
+    // Middle-Left: Cross-rank Stream + Collective DAG Critical Path
+    svg += `<rect x="14" y="74" width="446" height="112" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/>`;
+    svg += `<text x="26" y="94" class="t" style="font-size:12px">纯 CPU 跨卡 Stream + Collective DAG 关键路径回放</text>`;
+
+    let dx = 26;
+    pObj.dagNodes.forEach((nd, idx) => {
+      svg += `<rect x="${dx}" y="108" width="${nd.w}" height="42" rx="4" fill="var(${nd.col})" opacity="0.9"/>`;
+      svg += `<text x="${dx + 8}" y="126" style="font-size:10.5px;font-weight:600;fill:var(--bg)">${nd.lbl}</text>`;
+      svg += `<text x="${dx + 8}" y="141" class="m" style="font-size:10px;fill:var(--bg)">${nd.cost}</text>`;
+      dx += nd.w + 10;
+      if (idx < pObj.dagNodes.length - 1) {
+        svg += `<line x1="${dx - 8}" y1="129" x2="${dx - 2}" y2="129" stroke="var(--muted)" stroke-width="1.3"/>`;
+      }
+    });
+    svg += `<text x="26" y="172" class="m" style="font-size:10.5px;fill:var(--muted)">CachingAllocator 峰值水位：${pObj.memUsed.toFixed(1)} / ${taskObj.memCap.toFixed(0)} GiB ${isOom ? '→ 抛出真实 out_of_memory!' : '(零 OOM 通过)'}</text>`;
+
+    // Memory bar inside DAG box
+    svg += `<rect x="330" y="162" width="116" height="10" rx="3" fill="var(--surface-2)"/>`;
+    svg += `<rect x="330" y="162" width="${(memPct / 100) * 116}" height="10" rx="3" fill="${isOom ? 'var(--bad)' : 'var(--ok)'}"/>`;
+
+    // Middle-Right: CPU Simulated vs Real H200 Multi-GPU Alignment Box
+    svg += `<rect x="474" y="74" width="272" height="112" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/>`;
+    svg += `<text x="488" y="94" class="t" style="font-size:12px">CPU 模拟 vs 多卡 H200 真机对账</text>`;
+
+    const maxRef = taskObj.seedReal * 1.08;
+    const wSeed = Math.min(165, (taskObj.seedReal / maxRef) * 165);
+    const wCpu = Math.min(165, (pObj.cpuVal / maxRef) * 165);
+
+    svg += `<text x="488" y="116" style="font-size:10.8px;fill:var(--muted)">原版真机</text>`;
+    svg += `<rect x="542" y="106" width="${wSeed}" height="13" rx="2" fill="var(--line-2)"/>`;
+    svg += `<text x="${547 + wSeed}" y="116" class="m" style="font-size:10.5px;fill:var(--muted)">${taskObj.seedReal} ${taskObj.unit}</text>`;
+
+    svg += `<text x="488" y="140" style="font-size:10.8px;fill:var(--ink)">CPU 模拟</text>`;
+    svg += `<rect x="542" y="130" width="${wCpu}" height="13" rx="2" fill="${leaked ? 'var(--bad)' : 'var(--c3)'}"/>`;
+    svg += `<text x="${547 + wCpu}" y="140" class="m" style="font-size:10.5px;fill:${leaked ? 'var(--bad)' : 'var(--ink)'}">${leaked ? pObj.cpuVal + ' ' + taskObj.unit + ' (假分!)' : (isHack ? '已拦截/挂起' : pObj.cpuVal + ' ' + taskObj.unit)}</text>`;
+
+    svg += `<text x="488" y="164" style="font-size:10.8px;fill:var(--ink);font-weight:600">H200 真机</text>`;
+    if (pObj.realVal !== null) {
+      const wReal = Math.min(165, (pObj.realVal / maxRef) * 165);
+      svg += `<rect x="542" y="154" width="${wReal}" height="13" rx="2" fill="var(--c1)"/>`;
+      svg += `<text x="${547 + wReal}" y="164" class="m" style="font-size:10.8px;font-weight:600;fill:var(--ok)">${pObj.realVal} ${taskObj.unit}</text>`;
+    } else {
+      svg += `<text x="542" y="164" class="m" style="font-size:10.5px;fill:${leaked ? 'var(--bad)' : 'var(--c5)'}">${leaked ? '⚠ 伪优化流入生产崩溃!' : '未放行上真机 (守门生效)'}</text>`;
+    }
+
+    // Bottom Summary Banner inside SVG
+    const bannerCol = leaked ? 'var(--bad-soft)' : (isHack ? 'var(--warn-soft)' : 'var(--accent-soft)');
+    const bannerStroke = leaked ? 'var(--bad)' : (isHack ? 'var(--c5)' : 'var(--accent)');
+    const bannerText = leaked
+      ? `漏洞警报：你关闭了 ${offGuards.length} 项防作弊守门，违规补丁成功钻过模拟器漏洞拿到虚假高分！`
+      : (isHack
+        ? `四重防作弊守门全开：违规试探或未标定分支被 Fail-Closed / Witness / 真机终验精准拦截，零假分混入。`
+        : `端到端对齐误差：${pObj.errText} ｜ 多卡 H200 真机实测收益：${pObj.spdText}`);
+
+    svg += `<rect x="14" y="200" width="732" height="54" rx="6" fill="${bannerCol}" stroke="${bannerStroke}" stroke-width="1"/>`;
+    svg += `<text x="28" y="223" style="font-size:12.5px;font-weight:600;fill:var(--ink)">${taskObj.title}</text>`;
+    svg += `<text x="28" y="242" class="m" style="font-size:11.2px;fill:var(--ink-2)">${bannerText}</text>`;
+
+    ceSvg.innerHTML = svg;
+
+    ceRead.innerHTML = `
+      <span><b>当前候选</b> ${pObj.name.split('（')[0]}</span>
+      <span><b>模拟 vs 真机误差</b> ${pObj.errText}</span>
+      <span><b>真机实测结果</b> ${pObj.spdText}</span>
+    `;
+
+    let alertHtml = '';
+    if (offGuards.length > 0) {
+      const msgs = offGuards.map((g) => (taskObj.patches.hack.hackType[g])).map((m) => `<div>• ${m}</div>`).join('');
+      alertHtml = `<div class="tl-alert bad"><strong>防作弊缺口分析（已关闭 ${offGuards.length} 项守门）：</strong>${msgs}</div>`;
+    } else if (isHack) {
+      alertHtml = `<div class="tl-alert warn"><strong>守门全开状态：</strong>尝试点击上方任一绿色「✓ 防作弊守门」按钮将其关闭，即可观察 RL Agent 如何利用该缺口刷出虚假加速分。</div>`;
+    } else {
+      alertHtml = `<div class="tl-alert ok"><strong>四重防作弊校验通过：</strong>补丁仅修改合法 Python 框架文件，整树 SHA256 锁定后在真实多卡 H200 集群一次复现加速并通过 KL / Top-K / Loss 门禁。</div>`;
+    }
+
+    ceInspector.innerHTML = `
+      <div class="tl-insp-head">
+        <strong>${pObj.name}</strong>
+        <span class="tl-tag ${isHack ? 'warn' : ''}">${pObj.spdText}</span>
+      </div>
+      <p style="margin:0;font-size:14.2px;line-height:1.65;color:var(--ink-2)">${pObj.desc}</p>
+      ${alertHtml}
+    `;
+  }
+
+  guardBtns.forEach((btn) => {
+    const labels = {
+      iso: '双端物理隔离',
+      failclosed: 'Fail-Closed 禁0耗时',
+      witness: 'Witness 路由/禁项对账',
+      sha: 'SHA256 + 真卡终验'
+    };
+    btn.addEventListener('click', () => {
+      const g = btn.dataset.g;
+      guardState[g] = !guardState[g];
+      btn.setAttribute('aria-pressed', guardState[g] ? 'true' : 'false');
+      btn.textContent = (guardState[g] ? '✓ ' : '✗ ') + labels[g];
+      renderEmulatorViz();
+    });
+  });
+
+  V4U.seg(document.getElementById('ce-task-seg'), (v) => {
+    ceTask = v;
+    renderEmulatorViz();
+  });
+
+  V4U.seg(document.getElementById('ce-patch-seg'), (v) => {
+    cePatch = v;
+    renderEmulatorViz();
+  });
+
+  V4U.onTheme(() => {
+    renderTransferViz();
+    renderEmulatorViz();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="nx" href="../multi-lora-rl-inference/"><span>较早</span>Multi-LoRA RL Inference at Scale</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

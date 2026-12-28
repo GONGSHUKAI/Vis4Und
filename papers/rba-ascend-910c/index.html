@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=05b3b65f">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>CUDA 的护城河正在瓦解：Agent 在 NPU 和 GPU 上的优化能力对比 · Vis4Und</title>
+<meta name="description" content="ResearchBoost 博客中文深度精读：在昇腾 910C-64G（CANN 8.5.1）上测试 AI Agent 迁移修复、手写 Ascend C 算子（3DGS 与 Flash-QSA 64K）、与 H200 的 MFU/MBU 及实测物理上限对比，以及 ascend-opt 渐进式 Skill 对 GLM-5.4 的赋能结果。">
+<style>
+.rba-kpi-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px;
+  margin:24px 0 28px;
+}
+@media (max-width:680px){.rba-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rba-kpi{
+  padding:14px 16px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font-family:var(--f-sans);
+}
+.rba-kpi b{
+  display:block;
+  font:600 22px/1.2 var(--f-mono);
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.rba-kpi b.c1{color:var(--c1)}
+.rba-kpi span{
+  display:block;
+  margin-top:4px;
+  font:400 12px/1.4 var(--f-sans);
+  color:var(--muted);
+}
+
+.rba-note-strip{
+  border-left:2px solid var(--c1);
+  background:var(--callout);
+  padding:12px 16px;
+  margin:20px 0 24px;
+  border-radius:0 6px 6px 0;
+  font:400 15px/1.65 var(--f-serif);
+  color:var(--ink-2);
+}
+.rba-note-strip strong{font-family:var(--f-sans);font-size:13.5px}
+
+.rba-gap-list{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin:20px 0 28px;
+}
+.rba-gap-list details.fold{margin:0}
+.rba-gap-tag{
+  display:inline-block;
+  font:500 11px/1.4 var(--f-mono);
+  color:var(--c1);
+  background:var(--c1s);
+  border-radius:3px;
+  padding:1px 6px;
+  margin-right:8px;
+  vertical-align:1px;
+}
+.rba-gap-tag.c2{color:var(--c2);background:var(--c2s)}
+.rba-gap-tag.c3{color:var(--c3);background:var(--c3s)}
+.rba-gap-tag.c5{color:var(--c5);background:var(--c5s)}
+.rba-gap-tag.c6{color:var(--c6);background:var(--c6s)}
+
+.rba-ub-wrap{margin:12px 0 6px}
+.rba-ub-bar{
+  display:flex;
+  height:36px;
+  border-radius:5px;
+  overflow:hidden;
+  border:1px solid var(--line-2);
+  background:var(--surface-2);
+}
+.rba-ub-seg{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font:500 11px/1 var(--f-mono);
+  color:#FFFFFF;
+  white-space:nowrap;
+  overflow:hidden;
+  transition:width .22s var(--ease-out);
+  border-right:1px solid rgba(255,255,255,.22);
+}
+.rba-ub-seg:last-child{border-right:0}
+.rba-ub-seg.headroom{
+  color:var(--muted);
+  background:var(--surface-2);
+}
+.rba-ub-axis{
+  display:flex;
+  justify-content:space-between;
+  font:400 11px/1.4 var(--f-mono);
+  color:var(--muted);
+  margin-top:5px;
+  position:relative;
+}
+.rba-ub-status{
+  margin-top:8px;
+  font:500 12.5px/1.5 var(--f-sans);
+  color:var(--ok);
+}
+.rba-ub-status.warn{color:var(--warn)}
+.rba-ub-status.bad{color:var(--bad)}
+
+.rba-dispatch{
+  display:inline-block;
+  font:500 11.5px/1.4 var(--f-mono);
+  padding:2px 8px;
+  border-radius:4px;
+  background:var(--c1s);
+  color:var(--c1);
+  border:1px solid color-mix(in srgb,var(--c1) 30%,transparent);
+}
+.rba-dispatch.cube{
+  background:var(--c3s);
+  color:var(--c3);
+  border-color:color-mix(in srgb,var(--c3) 30%,transparent);
+}
+.rba-dispatch.bad{
+  background:var(--bad-soft);
+  color:var(--bad);
+  border-color:color-mix(in srgb,var(--bad) 30%,transparent);
+}
+.rba-dispatch.warn{
+  background:var(--warn-soft);
+  color:var(--warn);
+  border-color:color-mix(in srgb,var(--warn) 30%,transparent);
+}
+
+.rba-svg-box svg{min-width:520px}
+.rba-viz-sub{
+  font:400 13px/1.55 var(--f-sans);
+  color:var(--muted);
+  margin:0 0 10px;
+}
+.rba-ctrl-group{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+  width:100%;
+}
+.rba-slider-label{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font:400 13px/1.3 var(--f-sans);
+  color:var(--ink-2);
+}
+.rba-slider-label input[type=range]{width:130px}
+.rba-ctrl-val{
+  font:500 12.5px/1 var(--f-mono);
+  color:var(--ink);
+  min-width:3.8em;
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/ai-infra/">Distributed System &amp; AI Infra</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-11</span>
+      <span>·</span>
+      <a href="https://ai4ai-for-anything.github.io/blog/ascend-910c/" target="_blank" rel="noopener">Blog · ResearchBoost</a>
+      <span>·</span>
+      <span>ResearchBoost · AI4AI</span>
+    </p>
+    <h1>CUDA 的护城河正在瓦解：Agent 在 NPU 和 GPU 上的优化能力对比</h1>
+    <p class="blog-subtitle">在昇腾 910C 上引入冻结裁判与渐进式 Skill 后，前沿 Agent 不仅能修复最高 1,933× 的静默回退，还能从零手写 Ascend C 算子，在密集训练上达到 92.6% 的物理 Roofline 饱和度。</p>
+    <p class="blog-byline">CUDA's Moat Is Eroding: Benchmarking Agentic Infra Optimization on NPU vs. GPU（2026 年 11 月 29 日发布）· <a href="https://github.com/DAGroup-PKU/ResearchBoost-Agent/tree/ascend" target="_blank" rel="noopener">DAGroup-PKU/ResearchBoost-Agent (ascend)</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig_02.jpg" alt="左图展示昇腾 910C-64G 上 6 个任务的端到端实测加速比（对数刻度），右图展示 H200 与 910C 同任务的 MFU、STREAM MBU 与实测物理上限占比（SOL%）。">
+      <figcaption>图 1（原文主图）：左（Part A）为 RBA 在昇腾 910C-64G（CANN 8.5.1）上 6 个任务的迁移修复与端到端实测加速比（对数刻度，严格 BF16/FP32，零降精度）；右（Part B）为同任务在 H200 与 910C 上的 MFU、STREAM MBU 与相对单卡实测物理上限占比（SOL%）。空心圆为冻结基线，实心圆为终判终态。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>6 任务全闭环迁移与加速：</strong>Gemini 4 Neon 在 <code>Ascend 910C-64G</code>（CANN 8.5.1）全程严格 BF16/FP32 下，先定位修复静默 AiCPU 回退（最高 <code>1,933×</code>）与语义/泄漏 bug，再达成 <code>2.18×</code>（NanoChat D24）至 <code>203.5×</code>（3DGS 30K 步）的端到端加速。</li>
+          <li><strong>零联网手写 Ascend C 算子：</strong>在无现成 CANN 原生实现的情况下，独立写出 3DGS 全套 FP32 光栅化核（30K 步 <code>PSNR 27.512 dB</code>）与 <code>1,021</code> 行 Flash-QSA 64K 稀疏注意力核（<code>cos_sim = 1.000000</code>，<code>indexer</code> 达 <code>1,347.1 GB/s</code>）。</li>
+          <li><strong>剥离芯片差异后的饱和度逼近 GPU：</strong>按各自实测 Roofline 归一化，NanoChat 严格 BF16 上 910C Neon 达 <code>92.6% SOL</code>（H200 为 <code>93.7%</code>）；LLaVA-1.5-7B 达 <code>~91% SOL</code>（<code>56.52% MFU</code>，H200 为 <code>~95%</code>）；而在 Qwen3.8-Flash-Next（176.7B）上，64 GB 显存墙迫使 <code>TP=8, EP=8</code>，96 次 HCCL 与发射气泡吃掉 <code>37%</code> Decode 耗时。</li>
+          <li><strong>渐进式 Skill 解锁开源模型：</strong>将构建链、UB 同步与踩坑记录封装为 <code>ascend-opt</code>（<code>34</code> 行 <code>SKILL.md</code> + <code>6</code> 张按需参考卡），GLM-5.4 在 <code>20 分钟</code>内编通首个 Ascend C <code>.so</code>，并在 4 条 10h 隔离赛道全数通过真机验证（LLaVA +Skill 达 <code>6.84× / 59.25% MFU</code>）。</li>
+        </ul>
+      </div>
+
+      <div class="rba-kpi-grid" aria-label="核心实测数据">
+        <div class="rba-kpi"><b class="c1">92.6%</b><span>NanoChat 910C SOL%（H200 93.7%）</span></div>
+        <div class="rba-kpi"><b>203.5×</b><span>3DGS garden 单步（28.10 ms）</span></div>
+        <div class="rba-kpi"><b>1,021 行</b><span>Flash-QSA 纯 Ascend C++</span></div>
+        <div class="rba-kpi"><b class="c1">6.84×</b><span>GLM-5.4 + Skill LLaVA（59.25% MFU）</span></div>
+      </div>
+
+      <h2 id="six-tasks">910C 六任务实测：先修回退，再压极限</h2>
+      <p>在 CUDA 生态里，主流训练与推理框架经过多年打磨，Agent 优化往往从一个已经“能跑且较快”的基线起步。但在 <strong>Ascend 910C-64G</strong>（单 die 规格：<code>Ascend910_9382</code>，<code>376 TFLOPS</code> BF16 Cube、<code>24 AIC</code> 核、<code>48 AIV</code> 核、<code>192 KB UB/核</code>、<code>1,600 GB/s</code> HBM，运行于 <code>CANN 8.5.1</code> 与免升级宿主机驱动 <code>25.2.t5</code>，经 <code>/proc/self/maps</code> 校验零回退）上，Agent 必须完成两阶段工作：先借 <code>torch_npu.profiler</code>、冻结参考输出和单测 A/B 隔离清掉<strong>不报错的静默回退</strong>与框架语义 bug，再实施框架调优与手写 Ascend C 算子。</p>
+
+      <p>所有实验沿用 RSI-Infra Bench 的冻结裁判（frozen judge）与长程 10h <code>/goal</code> 迭代闭环，严格锁定 <code>BF16 / FP32</code> 精度底线，零量化。全部补丁、算子源码、失败记录与 <code>13</code> 份逐轮 Trace 已开源至 <code>ResearchBoost-Agent</code> 的 <code>ascend</code> 分支。</p>
+
+      <figure class="blog-figure viz" id="fig-fallbacks">
+        <div class="viz-h">
+          <b>典型静默回退与随机散射修复前后耗时（对数刻度）</b>
+          <span>Ascend 910C-64G · CANN 8.5.1</span>
+        </div>
+        <div class="viz-stage scroll rba-svg-box">
+          <svg viewBox="0 0 680 238" role="img" aria-label="静默回退与散射瓶颈修复前后耗时对数对比图">
+            <rect x="0" y="0" width="680" height="238" fill="none"/>
+            <!-- Grid lines for log10(ms): 0.03 to 4000 => range log10: -1.52 to 3.60; x from 205 to 640 (width 435) -->
+            <!-- ticks: 0.05, 0.5, 5, 50, 500, 3000 -->
+            <g stroke="var(--line)" stroke-width="1">
+              <line x1="205" y1="24" x2="205" y2="196"/>
+              <line x1="290" y1="24" x2="290" y2="196" stroke-dasharray="3 3"/>
+              <line x1="375" y1="24" x2="375" y2="196" stroke-dasharray="3 3"/>
+              <line x1="460" y1="24" x2="460" y2="196" stroke-dasharray="3 3"/>
+              <line x1="545" y1="24" x2="545" y2="196" stroke-dasharray="3 3"/>
+              <line x1="630" y1="24" x2="630" y2="196" stroke-dasharray="3 3"/>
+            </g>
+            <!-- Formula: x = 205 + (log10(v) - log10(0.03)) / (log10(4000) - log10(0.03)) * 435 -->
+            <!-- log10(0.03)=-1.5229, log10(4000)=3.6021, span=5.125, scale=84.878 px/dec -->
+            <g font-family="var(--f-mono)" font-size="11" fill="var(--muted)" text-anchor="middle">
+              <text x="224" y="213">0.05 ms</text>
+              <text x="309" y="213">0.5 ms</text>
+              <text x="394" y="213">5 ms</text>
+              <text x="479" y="213">50 ms</text>
+              <text x="564" y="213">500 ms</text>
+              <text x="630" y="213">3,000 ms</text>
+            </g>
+            <!-- Legend -->
+            <g font-family="var(--f-sans)" font-size="11.5" fill="var(--muted)">
+              <rect x="205" y="4" width="10" height="10" rx="2" fill="var(--c6)"/>
+              <text x="220" y="13">修复前（AiCPU / 随机 MTE3）</text>
+              <rect x="408" y="4" width="10" height="10" rx="2" fill="var(--c1)"/>
+              <text x="423" y="13">修复后（硬件路径 / Ascend C）</text>
+            </g>
+
+            <!-- Row 1: bool.scatter_ 2513.7 -> 1.30 ms (1,933x) -->
+            <!-- x(2513.7)=205+(3.4003+1.5229)*84.878=622.9; x(1.30)=205+(0.1139+1.5229)*84.878=343.9 -->
+            <text x="195" y="49" text-anchor="end" font-size="12.5" font-weight="500" fill="var(--ink)">QSA bool.scatter_</text>
+            <text x="195" y="64" text-anchor="end" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">→ float32.scatter_</text>
+            <rect x="205" y="37" width="418" height="12" rx="2" fill="var(--c6)" opacity="0.88"/>
+            <text x="627" y="47" font-size="10.5" font-family="var(--f-mono)" fill="var(--c6)">2,513.7 ms</text>
+            <rect x="205" y="52" width="139" height="12" rx="2" fill="var(--c1)"/>
+            <text x="350" y="62" font-size="10.5" font-family="var(--f-mono)" fill="var(--c1)">1.30 ms (1,933×)</text>
+
+            <!-- Row 2: torch.sort(int32/64) 172-196 -> 1.24 ms (139x) -->
+            <!-- x(172)=205+(2.2355+1.5229)*84.878=524.0; x(196)=528.8; x(1.24)=205+(0.0934+1.5229)*84.878=342.2 -->
+            <text x="195" y="92" text-anchor="end" font-size="12.5" font-weight="500" fill="var(--ink)">3DGS int32/64 sort</text>
+            <text x="195" y="107" text-anchor="end" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">→ FP32 硬件 Sort32</text>
+            <rect x="205" y="80" width="324" height="12" rx="2" fill="var(--c6)" opacity="0.88"/>
+            <text x="534" y="90" font-size="10.5" font-family="var(--f-mono)" fill="var(--c6)">172–196 ms</text>
+            <rect x="205" y="95" width="137" height="12" rx="2" fill="var(--c1)"/>
+            <text x="348" y="105" font-size="10.5" font-family="var(--f-mono)" fill="var(--c1)">1.24 ms (139×)</text>
+
+            <!-- Row 3: 3DGS MTE3 scatter 10.5 -> 0.40 ms (26x) -->
+            <!-- x(10.5)=205+(1.0212+1.5229)*84.878=420.9; x(0.40)=205+(-0.3979+1.5229)*84.878=300.5 -->
+            <text x="195" y="135" text-anchor="end" font-size="12.5" font-weight="500" fill="var(--ink)">3DGS 随机 MTE3 散射</text>
+            <text x="195" y="150" text-anchor="end" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">→ gather + 连续突发</text>
+            <rect x="205" y="123" width="216" height="12" rx="2" fill="var(--c6)" opacity="0.88"/>
+            <text x="426" y="133" font-size="10.5" font-family="var(--f-mono)" fill="var(--c6)">~10.5 ms</text>
+            <rect x="205" y="138" width="96" height="12" rx="2" fill="var(--c1)"/>
+            <text x="307" y="148" font-size="10.5" font-family="var(--f-mono)" fill="var(--c1)">0.40 ms (26×)</text>
+
+            <!-- Row 4: at::cumsum(int32) 9.25 -> 0.05 ms (185x) -->
+            <!-- x(9.25)=205+(0.9661+1.5229)*84.878=416.3; x(0.05)=205+(-1.3010+1.5229)*84.878=223.8 -->
+            <text x="195" y="178" text-anchor="end" font-size="12.5" font-weight="500" fill="var(--ink)">3DGS cumsum(int32)</text>
+            <text x="195" y="193" text-anchor="end" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">→ 48 核 Ascend C 前缀和</text>
+            <rect x="205" y="166" width="211" height="12" rx="2" fill="var(--c6)" opacity="0.88"/>
+            <text x="421" y="176" font-size="10.5" font-family="var(--f-mono)" fill="var(--c6)">9.25 ms</text>
+            <rect x="205" y="181" width="19" height="12" rx="2" fill="var(--c1)"/>
+            <text x="230" y="191" font-size="10.5" font-family="var(--f-mono)" fill="var(--c1)">0.05 ms (185×)</text>
+
+            <text x="205" y="231" font-size="10.5" fill="var(--muted)" font-family="var(--f-sans)">另注：LLaVA 中 HF 4D mask 静默禁用 NPU FlashAttention，造成 25× 退化。</text>
+          </svg>
+        </div>
+        <figcaption>这 4 项单算子退化都不会抛出异常，只会默默退回 AiCPU 或低带宽随机写路径。修复这类回退是 NPU 端到端加速里贡献最大的第一阶段收益；而后续的算子融合与 Ascend C 重写，才真正决定离硬件物理上限有多近。</figcaption>
+      </figure>
+
+      <p>除静默回退外，Agent 在 6 项任务上还排除了三类隐蔽的<strong>框架语义与内存泄漏 bug</strong>：一是 <code>torch._foreach_copy_</code> 在 NPU 上不递增 <code>Tensor._version</code>，导致 NanoChat 权重 cast 缓存于第 4 步静默发散；二是 <code>torchair</code> 全图编译在 RoPE 反向产生 <code>maxdiff = 416</code>（且 <code>bf16 Pow</code> 慢 <code>4×</code>）；三是 64 卡共置 Agentic RL 中卸载 NPUGraph 每轮泄漏 <code>+18.7 GiB/cycle</code>，经 <code>untyped_storage().resize_(0)</code> 彻底清零至 <code>0 MB</code> 漂移。</p>
+
+      <details class="fold">
+        <summary>展开 6 任务完整实测、主要修复项与真机校验表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>任务（对应图 1）</th>
+                  <th>工作负载与硬件</th>
+                  <th>修复的主要问题</th>
+                  <th>基线 → 终态 / 加速比</th>
+                  <th>真实权重与数据验证</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>LLaVA-1.5-7B</td>
+                  <td>多模态 Stage-2 SFT<br>8×910C · 严格 BF16</td>
+                  <td>HF 4D mask 静默禁用 NPU FA（慢 25×）；FSDP 微批次缺 <code>no_sync</code></td>
+                  <td class="num">18,769.6 → 2,906.7 ms<br><strong>6.46×</strong> (Neon)<br><strong>5.99×</strong> (GLM-5.4)</td>
+                  <td>Neon 56.52% MFU（R5）；GLM-5.4 3,132.6 ms / 51.90% MFU（R7），均 N1 PASS；mix665k 300 步 4.20×（Val PPL 2.3017 vs 2.3017）</td>
+                </tr>
+                <tr>
+                  <td>NanoChat D24</td>
+                  <td>1.384B（729.8M matmul）<br>8×910C · 严格 BF16</td>
+                  <td><code>_foreach_copy_</code> 不增 <code>_version</code>；bf16 Pow 慢 4×；<code>torchair</code> 反向错误</td>
+                  <td class="num">7,448 → 3,422 ms<br><strong>2.18×</strong> (Neon, 2.176×)<br><strong>1.76×</strong> (GLM-5.4)</td>
+                  <td>Neon 手写 10 个双缓冲 Ascend C 核（达实测上限 92.6%）；ClimbMix-400B 200 步配对 2.17×，N1 PASS</td>
+                </tr>
+                <tr>
+                  <td>Faster-3DGS</td>
+                  <td>Mip-NeRF 360 garden<br>1×910C · 严格 FP32</td>
+                  <td>Sort32 int32/64 回退 AiCPU（139×）；cumsum 回退 AiCPU（185×）</td>
+                  <td class="num">5,716.15 → 28.10 ms<br><strong>203.5×</strong> (203.46×)<br>400² <strong>97.2×</strong></td>
+                  <td>1K 墙钟 32.45 s；30,000 步（138.8K → 4.18M 高斯球）1h 43m，PSNR 27.512 dB / SSIM 0.8685（原论文 27.41 / 0.868），11.92 FPS</td>
+                </tr>
+                <tr>
+                  <td>Qwen3.8-Flash-Next 4K Prefill</td>
+                  <td>176.7B 真权重 MoE+GDN+QSA<br>8×910C TP=8, EP=8</td>
+                  <td><code>bool.scatter_</code> 回退 AiCPU（慢 1,933×）；64K 稠密 mask 超时</td>
+                  <td class="num"><strong>52.3×</strong>（图 1 标 52.26×）<br>6,151 tok/s</td>
+                  <td>11 个手写 Ascend C 核；Prefill MFU 4.40%（受 TP8/EP8 切分与 chunk=2048 限制）</td>
+                </tr>
+                <tr>
+                  <td>Flash-QSA &amp; Qwen3.8-FN bs=8</td>
+                  <td>176.7B 真权重推理<br>8×910C TP=8, EP=8</td>
+                  <td>CANN 4 个原生稀疏算子均不支持 QSA 形状与 block_size=4</td>
+                  <td class="num">56.34 → 16.54 ms<br><strong>3.41×</strong> (483.8 tok/s)</td>
+                  <td>B=1 8K 96.4 tok/s / 64K 94.4 tok/s（Pre 9.69 s）；136/136 逐 token 一致 + 64K 大海捞针（NEBULA7941）</td>
+                </tr>
+                <tr>
+                  <td>256K Agentic RL</td>
+                  <td>Qwen3.8-27B TIS+GRPO<br>64×910C · Docker 沙箱</td>
+                  <td>共置 NPUGraph 卸载泄漏 +18.7 GiB/cycle；GDN 8×8 幂零精度误差；<code>fla</code> 48.1% 反向重算</td>
+                  <td class="num"><strong>2.82×</strong> (256K 端到端)<br>Rollout <strong>3.59×</strong></td>
+                  <td>256K GDN 3.88×（N0 逐比特 0.0）；64 卡 7.80M tok RL：0 MB 显存漂移，<code>actor_train_vs_infer = 0.0</code> 逐比特一致</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="custom-kernels">非常规算子与 Flash-QSA-Ascend 实战</h2>
+      <p>如果只跑标准矩阵乘，Agent 很容易借力闭源 Cube 库蒙混过关。原文因此选取了两个 CANN 无现成实现的非标准负载，直接检验模型从零手写 Ascend C++ 算子的工程能力：<strong>3DGS 可微光栅化</strong>与 <strong>Flash-QSA 64K 稀疏注意力</strong>。</p>
+
+      <h3>3DGS：无 GEMM 图形学算子的 24 轮重写</h3>
+      <p>在 <code>Mip-NeRF 360 garden</code>（<code>1297×840</code>，<code>4,346</code> 个 <code>16×16</code> tile，初始 <code>138,766</code> 个高斯，严格 FP32）上，纯 PyTorch NPU 基线单步耗时 <code>5,716.15 ms</code>（<code>17.67 GB</code> 显存）。Neon 用 24 轮迭代手写整套 Ascend C++ 算子，将其压至 <code>28.10 ms</code>（<code>203.46×</code>）：</p>
+      <ul>
+        <li><strong>向量化 SoA SIMD 预处理（R20a/b）：</strong>用硬件 Gather 完成 AoS→SoA 转换，<code>64</code> 宽 FP32 SIMD 并行计算投影、协方差与 0–3 阶球谐，前向 <code>2.95 → 0.68 ms</code>（<code>4.32×</code>），反向 <code>5.44 → 2.70 ms</code>（<code>2.01×</code>）。</li>
+        <li><strong>零散射连续 Binning（R21b）：</strong>910C 上 64B 随机 MTE3 散射耗时约 <code>10.5 ms</code>，改为 <code>index_select</code> 随机 MTE2 gather 加连续 MTE3 突发写可跑出 <code>150+ GB/s</code>（<code>0.40 ms</code>，快 <code>26×</code>）；叠加 48 核两趟前缀和（<code>0.05 ms</code>）与 FP32 硬件 Sort32，Binning 整体从 <code>11.03 → 4.76 ms</code>。</li>
+        <li><strong>Tight-Conic AABB 剪枝与 192 KB UB 常驻光栅化（R16–R24b）：</strong>每个 <code>16×16</code> tile 常驻 <code>192 KB UB</code>，在保持精确 FP32 一致的前提下按紧外接盒公式剪掉无效 tile-高斯对（iter 0 减少 <code>27.0%</code>，中后期减少 <code>45%–60%</code>）：
+          $$dx = \sqrt{2.004 \cdot \ln(255 \cdot \mathrm{op}) \cdot c_{00}}$$
+          配合 <code>STRIP_W=384</code> 消除 <code>PIPE_ALL</code> 的融合 SSIM 与 6 张量融合 <code>adam_step6</code>（L2 驻留达 <code>2,576 GB/s</code>）。</li>
+      </ul>
+
+      <h3>Flash-QSA-Ascend：零联网手写 1,021 行稀疏注意力</h3>
+      <p>Qwen3.8-Flash-Next 的 12 层 Query-Sparse Attention（QSA）在 64K 上下文下把 KV 压缩为 <code>16,384</code> 个 4-token 块，每个 Query 仅取 Top-512 块（$\le 2{,}048$ tokens，占 <code>3.1%</code>），8 卡 TP8 下单卡形状为 $H_q=3,\, H_{kv}=1,\, D=256,\, \text{block\_size}=4,\, \text{topk}=512$。H200 上 sglang 只需几十行 Triton gather 接入现成 FA3 varlen；但在 910C 上，测试 CANN 全部 4 个原生稀疏算子（<code>npu_nsa_select_attention_infer</code>、<code>mlp_sparse_flash_attention</code> 等）均报错不支持该形状和 <code>block_size=4</code>，退回稠密 <code>[B, 1, 64K, 64K]</code> bool mask 则单次占用 <code>4.0 GB</code> 并触发 <code>AICORE_TIMEOUT (507014, &gt;40 GiB)</code>。</p>
+
+      <p>Agent 在零联网环境下直接写出了 <code>3</code> 个源文件共 <code>1,021</code> 行纯 Ascend C++，达到 <code>cos_sim = 1.000000</code>：其中自定义 <code>indexer_relu_sum_mask</code> 带宽达 <code>1,347.1 GB/s</code>（标称 <code>84.2%</code> / STREAM <code>106%</code>），单层 64K Decode <code>bs=8</code> 纯 AIV 核 <code>0.076 ms</code>（<code>FlashQSA-Cube</code> 约 <code>0.07 ms</code>），B=1 全模型 64K 精确召回密钥 <code>NEBULA7941</code>（<code>L=65,493</code>）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_01.svg" alt="Flash-QSA-Ascend 四面板微架构图：192 KB UB 静态对齐布局、64K 稀疏 Gather 跳过 96.9% HBM、v1 PIPE_ALL 与 v3 批量 HardEvent::V_S 流水对比、48 AIV 核 Split-K 与 3 核 Log-Sum-Exp 归约。">
+        <figcaption>图 2（原文 Figure 2）：Flash-QSA-Ascend 微架构总览。(A) 单 AIV 核 192 KB UB 静态 32B 对齐布局（总占 ~125 KB，3 个 Query 头共享同一块 K/V Tile，HBM 读减少 3×）；(B) 64K 稀疏 Gather 跳过 96.9% HBM（2 MB vs 64 MB/query）；(C) v1 频繁 <code>PIPE_ALL</code> 气泡（慢 ~2.4×）对比 v3 交错 3 头与单次批量 <code>HardEvent::V_S</code> 同步；(D) 48 核 Split-K FlashDecoding 与 3 核精确 Log-Sum-Exp 归约。</figcaption>
+      </figure>
+
+      <figure class="blog-figure viz" id="viz-pipeline">
+        <div class="viz-h">
+          <b>交互演示 · Ascend 910C 双管线、192 KB UB 切分与 AIV/Cube 分流</b>
+          <span>Flash-QSA-Ascend (Hq=3, Hkv=1, D=256)</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="rba-ctrl-group">
+            <div class="seg" id="pipe-mode" role="group" aria-label="执行路径">
+              <button type="button" data-v="eager" aria-pressed="false">R4 稠密基线</button>
+              <button type="button" data-v="v1" aria-pressed="false">Ascend C v1 (PIPE_ALL)</button>
+              <button type="button" data-v="v3" aria-pressed="true">Ascend C v3 (零 PIPE_ALL)</button>
+            </div>
+            <span id="pipe-dispatch-badge" class="rba-dispatch">AIV 48 核 Split-K + 3 核 LSE</span>
+          </div>
+          <div class="rba-ctrl-group">
+            <label class="rba-slider-label">
+              TILE_BLK (4-tok 块)
+              <input id="ub-tile" type="range" min="4" max="16" step="4" value="8">
+              <span class="rba-ctrl-val" id="ub-tile-out">8 (32 tok)</span>
+            </label>
+            <label class="rba-slider-label">
+              并发 query (B×S)
+              <input id="pipe-bs" type="range" min="1" max="64" step="1" value="8">
+              <span class="rba-ctrl-val" id="pipe-bs-out">B×S = 8</span>
+            </label>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <p class="rba-viz-sub">单 AIV 核 192 KB Unified Buffer (UB) 静态 32B 对齐水位（<code>TILE_BLK=8</code> 为原文实测 <code>125 KB</code>；其他档位按块线性估算，工程建议严守 <code>≤ 160 KB</code>）：</p>
+          <div class="rba-ub-wrap">
+            <div class="rba-ub-bar" id="ub-bar"></div>
+            <div class="rba-ub-axis">
+              <span>0 KB</span>
+              <span>80 KB</span>
+              <span>160 KB 水位</span>
+              <span>192 KB 上限</span>
+            </div>
+            <div class="rba-ub-status" id="ub-status"></div>
+          </div>
+        </div>
+        <div class="viz-stage scroll rba-svg-box" style="border-top:1px solid var(--line)">
+          <svg id="pipe-svg" viewBox="0 0 680 185" role="img" aria-label="MTE2、Vector、Scalar 与 Cube 执行流水线示意图"></svg>
+        </div>
+        <div class="viz-read" id="pipe-read"></div>
+        <figcaption>切换三种路径可直观看到 <code>PIPE_ALL</code> 全核停顿与单次批量 <code>HardEvent::V_S</code> 的流水差异；拖动 <code>TILE_BLK</code> 可观察 UB 容量如何逼近 <code>160 KB</code> 安全水位（<code>16</code> 块需溢出 HBM）；拖动 <code>B×S</code> 可触发原文的 <code>B×S &lt; 24</code> 分流阈值（AIV 48 核 Split-K vs UB 零拷贝喂给 376 TF/s Cube FIA）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开 Flash-QSA-Ascend 实测性能表与 4 步核心模板代码</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>Flash-QSA 实测负载（Ascend 910C, BF16）</th>
+                  <th>R4 稠密 FIA 基线</th>
+                  <th>Flash-QSA-Ascend</th>
+                  <th>收益</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>单层 64K Full Prefill (L=65,536)</td>
+                  <td class="num">TIMEOUT (&gt;40 GiB)</td>
+                  <td class="num">212.7 ms (1.52 GiB)</td>
+                  <td>跑通 · 显存 &gt;26×↓</td>
+                </tr>
+                <tr>
+                  <td>单层 64K Decode B=1 / B=8 / B=16 / B=32</td>
+                  <td class="num">1.79 / — / 6.41 / 12.52 ms</td>
+                  <td class="num">0.0394 / 0.076 (核) / 1.27 / 2.33 ms</td>
+                  <td>B=16/32 为 5.05×–5.37×（原文记 5.05×–5.36×）；B=8 接近硬件极限</td>
+                </tr>
+                <tr>
+                  <td>自定义 <code>indexer_relu_sum_mask</code> 带宽</td>
+                  <td class="num">PyTorch Eager (1.07 GB 缓冲)</td>
+                  <td class="num">1,347.1 GB/s</td>
+                  <td>7.5×–9.2× · 84.2% 标称 / 106% STREAM</td>
+                </tr>
+                <tr>
+                  <td>8 卡 48 层 360 GB 真权重 64K (L=65,536, B=1)</td>
+                  <td class="num">Pre 15.72 s / Dec 131.5 ms</td>
+                  <td class="num">Pre 9.69 s / Dec 10.60 ms (94.37 tok/s)</td>
+                  <td>Pre +1.62× / Dec 12.41×</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Split-K 第二阶段（<code>splitk_reduce_kernel</code>）用 3 核并行按 H0/H1/H2 执行精确 Log-Sum-Exp 合并：</p>
+          $$m = \max_k m_k,\qquad l = \sum_k l_k e^{m_k - m},\qquad O = \frac{1}{l}\sum_k O_k e^{m_k - m}$$
+          <p><strong>1 · <code>CMakeLists.txt</code>（CANN 8.5.1 一键接入 <code>ascendc_library()</code>）：</strong>需显式传 <code>-DCMAKE_BUILD_TYPE=Release</code>，并过滤 <code>torch.utils.cmake_prefix_path</code> 首行杂输出。</p>
+<pre><code>set(SOC_VERSION "Ascend910_9382" CACHE STRING "")
+set(RUN_MODE "npu" CACHE STRING "")
+include(${ASCEND_CANN_PACKAGE_PATH}/tools/tikcpp/ascendc_kernel_cmake/ascendc.cmake)
+
+ascendc_library(flashqsa_kernels STATIC flash_qsa_kernel.cpp)
+add_library(flashqsa_cann SHARED torch_bridge.cpp)
+target_link_libraries(flashqsa_cann PRIVATE flashqsa_kernels ${TORCH_LIBRARIES} torch_npu ascendcl)</code></pre>
+          <p><strong>2 · <code>flash_qsa_kernel.cpp</code>（32B 对齐静态 UB 池 + 单次批量 <code>HardEvent::V_S</code>）：</strong>把 32 个 score 与 $(m_{\mathrm{old}} - m_{\mathrm{new}})$ 拼成 <code>stride=40</code>，一次向量 <code>AscendC::Exp</code> 完成缩放。</p>
+<pre><code>template &lt;typename T&gt;
+__aicore__ inline AscendC::LocalTensor&lt;T&gt; UbAlloc(
+    AscendC::TBuf&lt;AscendC::TPosition::VECCALC&gt;&amp; buf, uint32_t n, uint32_t&amp; off) {
+  auto t = buf.GetWithOffset&lt;T&gt;(n, off);
+  off += ((n * static_cast&lt;uint32_t&gt;(sizeof(T)) + 31u) / 32u) * 32u;
+  return t;
+}
+
+// 32-token tile 内全部 Hq=3 头做完 Mul + WholeReduceSum，仅发一次 HardEvent::V_S
+AscendC::SetFlag&lt;AscendC::HardEvent::V_S&gt;(EVENT_ID0);
+AscendC::WaitFlag&lt;AscendC::HardEvent::V_S&gt;(EVENT_ID0);</code></pre>
+          <p><strong>3 · 编译与 <code>PrivateUse1</code> 调用：</strong>在 <code>torch_bridge.cpp</code> 中经 <code>c10_npu::getCurrentNPUStream().stream(true)</code> 刷队列并注册 <code>TORCH_LIBRARY(..., PrivateUse1)</code>，约 15 秒产出 <code>libflashqsa_cann.so</code>，可直接纳入 NPUGraph 捕获。</p>
+<pre><code>source /usr/local/Ascend/ascend-toolkit/set_env.sh
+cd ascendc_ext/flash_qsa &amp;&amp; cmake -B build -S . -DCMAKE_BUILD_TYPE=Release &amp;&amp; cmake --build build -j16</code></pre>
+        </div>
+      </details>
+
+      <h2 id="cross-hardware">H200 与 910C：物理上限、MFU/MBU 与轨迹差异</h2>
+      <p>单看加速比容易把“修掉糟糕的 NPU 基线”混同于“逼近硬件极限”。要公平对比 Agent 在 GPU 与 NPU 上的真实优化能力，必须先测出两块芯片单卡可达的<strong>实测物理上限</strong>，再统一按算力受限指标 <code>MFU</code>、访存受限指标 <code>MBU</code>（按实测 STREAM 带宽归一化）以及相对实测上限占比 <code>SOL%</code> 对齐。对于 NanoChat，为避免原生 <code>estimate_flops()</code> 重复计入因果掩码外注意力，原文同时报告纯矩阵乘 <code>Strict MFU</code>（$6\cdot N_{\mathrm{matmul}}$）与含精确因果滑窗注意力（$w=512$）的统一 MFU。</p>
+
+      <figure class="blog-figure viz" id="viz-cross-hw">
+        <div class="viz-h">
+          <b>交互对照板 · H200 (GPU) vs Ascend 910C (NPU) 实测峰值与 MFU / MBU</b>
+          <span>点击切换任务与口径</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="rba-ctrl-group">
+            <div class="seg" id="hw-task" role="group" aria-label="选择任务">
+              <button type="button" data-v="nanochat" aria-pressed="true">NanoChat D24</button>
+              <button type="button" data-v="llava" aria-pressed="false">LLaVA-1.5-7B</button>
+              <button type="button" data-v="qwen_dec" aria-pressed="false">Qwen3.8-FN Dec</button>
+              <button type="button" data-v="qwen_pre" aria-pressed="false">Qwen3.8-FN Pre</button>
+              <button type="button" data-v="ceiling" aria-pressed="false">单卡物理上限</button>
+            </div>
+            <div class="seg" id="hw-metric" role="group" aria-label="选择口径">
+              <button type="button" data-v="primary" aria-pressed="true">MFU / MBU / 实测值</button>
+              <button type="button" data-v="sol" aria-pressed="false">SOL%（相对实测上限）</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage scroll rba-svg-box">
+          <svg id="hw-svg" viewBox="0 0 680 250" role="img" aria-label="H200 与 Ascend 910C 实测性能与物理上限交互对比图"></svg>
+        </div>
+        <div class="viz-read" id="hw-read"></div>
+        <figcaption>空心圆表示冻结基线，实心圆表示终判终态（在单卡物理上限视图中展示标称峰值与实测可达值）。Qwen3.8-Flash-Next（176.7B，360 GB）在 910C 上因 64 GB 显存墙被迫采用 <code>TP=8, EP=8</code>，而在 H200（141 GB）上仅需 <code>TP=4, EP=4</code>。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开双平台单卡实测硬件上限明细表（1×H200 vs 1×Ascend 910C 单 die）</summary>
+        <div>
+          <p>测试环境：<code>1×H200</code>（143 GB, 700 W TDP, Torch 2.9.1 + CUDA 12.8）对比 <code>1×Ascend 910C</code>（64 GB 单 die, Ascend910_9382, CANN 8.5.1）。</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>单卡微基准项</th>
+                  <th>H200 实测（占标称）</th>
+                  <th>910C 单 die 实测（占标称）</th>
+                  <th>硬件实测比</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>BF16 稠密 GEMM (4096³ / 8192³)</td>
+                  <td class="num">730.6 / 680.3 TF/s (73.8% / 68.8% of 989.5)</td>
+                  <td class="num">319.2 / 294.8 TF/s (84.9% / 78.4% of 376)</td>
+                  <td class="num">2.3×</td>
+                </tr>
+                <tr>
+                  <td>BF16 GEMM（LLM/VLM 实际形状）</td>
+                  <td class="num">615.1 – 677.4 TF/s (62.2%–68.5%)</td>
+                  <td class="num">均 ~283 TF/s，前向峰值 321 TF/s（原文标 75.3%）</td>
+                  <td class="num">~2.3×</td>
+                </tr>
+                <tr>
+                  <td>HBM STREAM Copy / Triad</td>
+                  <td class="num">4,292 / 4,371 GB/s (89.4% / 91.1% of 4,800)</td>
+                  <td class="num">1,269.5 / 1,194.1 GB/s (79.3% / 74.6% of 1,600)</td>
+                  <td class="num">3.4×–3.7×</td>
+                </tr>
+                <tr>
+                  <td>BF16 算存比拐点 (Ridge Point)</td>
+                  <td class="num">标称 206 · 实测 ~158 FLOP/B</td>
+                  <td class="num">标称 235 · 实测 242–252 FLOP/B</td>
+                  <td>910C 更偏带宽敏感</td>
+                </tr>
+                <tr>
+                  <td>FP32 非矩阵乘矢量峰值</td>
+                  <td class="num">51.1 TF/s GEMM / 45.2 FMA (of 67.0)</td>
+                  <td class="num">11.06 TF/s（48 AIV 核，Ridge 8.71 FLOP/B）</td>
+                  <td class="num">6.06× (标称)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>3DGS FP32 峰值补充：</strong>1×H200 <code>truck</code>（2.03M G, 979×546）由 <code>307.5 → 72.7 s</code>（<code>4.23×</code>，FP32 <code>16.4%</code>，带宽 <code>~39%</code>）；1×910C <code>garden</code>（4.18M G, 1297×840）单步 <code>28.10 ms</code>（<code>203.5×</code>，30K 步 <code>1h 43m</code>，FP32 <code>3.88%</code>，光栅化 <code>5.3%–6.5%</code>，AI 达 <code>40–60 FLOP/B</code>，属 Vector-Pipe 算力受限）。</p>
+        </div>
+      </details>
+
+      <h3>Qwen3.8-Flash-Next 16.54 ms 拆解：算子饱和后的系统墙</h3>
+      <p>在 8×910C 上，<code>Qwen3.8-Flash-Next</code>（176.7B，360 GB 权重）<code>bs=8</code> Decode 单步 <code>16.54 ms</code>（<code>STREAM MBU 28.1%</code>），看似落后于 4×H200 的 <code>46.0%</code>（R28 <code>55.0%</code>）。但按耗时逐项拆解后，910C 的 <strong>MoE 算子本身已达 <code>79% STREAM</code></strong>；真正拉开差距的是物理显存墙带来的并行度切分开销：</p>
+
+      <figure class="blog-figure viz" id="fig-qwen-breakdown">
+        <div class="viz-h">
+          <b>Qwen3.8-Flash-Next 8×910C Decode 单步 16.54 ms 构成归因</b>
+          <span>TP=8, EP=8 · bs=8, 8K/1024</span>
+        </div>
+        <div class="viz-stage scroll rba-svg-box">
+          <svg viewBox="0 0 680 128" role="img" aria-label="16.54 ms Decode 耗时堆叠拆解条形图">
+            <!-- Total bar x: 24..656 (width 632 -> 16.54 ms => 38.210 px/ms) -->
+            <!-- HBM lower bound: 4.64 ms (28.05%) = 177.3 px -->
+            <!-- 96x HCCL + ~1200 launch bubbles combined = 37% = 6.12 ms = 233.8 px -->
+            <!--   sub-part HCCL: 3.2-3.5 ms (use 3.35 ms midpoint labeled 3.2–3.5 ms) = 128.0 px -->
+            <!--   sub-part bubbles/routing/PLE/LM head remainder of 37% ≈ 2.77 ms = 105.8 px -->
+            <!-- Remaining compute/memory overhead beyond pure HBM floor & 37% sync/bubble: 34.95% = 5.78 ms = 220.9 px -->
+            <text x="24" y="22" font-size="12" font-weight="500" fill="var(--ink)" font-family="var(--f-sans)">单步总延迟 = 16.54 ms（483.8 tok/s · STREAM MBU 28.1%）</text>
+
+            <rect x="24" y="34" width="177" height="38" rx="4" fill="var(--c1)"/>
+            <rect x="201" y="34" width="221" height="38" fill="var(--c3)"/>
+            <rect x="422" y="34" width="128" height="38" fill="var(--c5)"/>
+            <rect x="550" y="34" width="106" height="38" rx="4" fill="var(--c6)"/>
+            <line x1="201" y1="34" x2="201" y2="72" stroke="var(--bg)" stroke-width="2"/>
+            <line x1="422" y1="34" x2="422" y2="72" stroke="var(--bg)" stroke-width="2"/>
+            <line x1="550" y1="34" x2="550" y2="72" stroke="var(--bg)" stroke-width="2"/>
+
+            <g font-family="var(--f-mono)" font-size="11.5" font-weight="600" fill="#FFFFFF" text-anchor="middle">
+              <text x="112" y="51">4.64 ms</text>
+              <text x="112" y="65" font-size="9.5" font-weight="400">纯 HBM 物理下限 (28%)</text>
+              <text x="311" y="51">~5.78 ms</text>
+              <text x="311" y="65" font-size="9.5" font-weight="400">核效率差/路由等 (35%)</text>
+              <text x="486" y="51">3.2–3.5 ms</text>
+              <text x="486" y="65" font-size="9.5" font-weight="400">96× HCCL 同步</text>
+              <text x="603" y="51">~2.77 ms</text>
+              <text x="603" y="65" font-size="9.5" font-weight="400">~1,200 发射气泡</text>
+            </g>
+
+            <!-- Bracket for 37% -->
+            <path d="M422 80 L422 88 L656 88 L656 80" fill="none" stroke="var(--c6)" stroke-width="1.3"/>
+            <text x="539" y="105" text-anchor="middle" font-size="11.5" fill="var(--c6)" font-family="var(--f-sans)">HCCL 同步 + ~1,200 次核发射气泡合计占 37%</text>
+            <text x="24" y="105" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">注：HCCL 单次约 35 µs；3.2–3.5 ms 之外的剩余份额按原文“合计 37%”及总长 16.54 ms 示意拆分。</text>
+          </svg>
+        </div>
+        <figcaption>原文指出 16.54 ms 中纯 HBM 下限仅 4.64 ms（即 28.1% STREAM MBU 的由来），96 次串行 HCCL all_reduce（3.2–3.5 ms）与约 1,200 次发射气泡合计吃去 37%，核心 MoE 算子本身已达 79% STREAM。</figcaption>
+      </figure>
+
+      <h3>轨迹分析：Agent 在 GPU 和 NPU 上的四类行为差异</h3>
+      <p>对比 H200（NanoChat 25 轮、Qwen3.8-FN 28 轮、3DGS）与 910C（13 份完整 Trace）的逐轮优化轨迹，两类硬件的剩余差距来自四个结构性因素：</p>
+
+      <div class="rba-gap-list">
+        <details class="fold" open>
+          <summary><span class="rba-gap-tag">Gap 1</span>中层 DSL 成熟度与模型先验：弱模型难以跨越 Ascend C++ 门槛</summary>
+          <div>
+            <p>H200 拥有成熟的 <code>PyTorch → torch.compile → Triton → CUTLASS/CUDA</code> 阶梯，大模型预训练语料中 Triton 代码极丰富，中等模型也能靠几十行 Triton 拿到主要融合收益。910C 虽有 <code>TileLang-Ascend</code> 与 <code>Triton-Ascend</code>，但默认集群常未预装且在复杂反向图/非规则访存上覆盖不足（本环境中 <code>torchair</code> 存在 RoPE 反向错误，编译核带宽仅 <code>0.62–1.27 TB/s</code>），模型对其预训练先验也极少。因此突破框架上限往往必须手写 Ascend C++，直接放大了模型间差距：NanoChat 10h 中纯 PyTorch 的 GLM-5.4 止步 <code>36.08%</code> Strict MFU，而写出 10 核双缓冲 Ascend C 的 Neon 达 <code>44.60%</code>（<code>+8.52 pp</code>）。</p>
+          </div>
+        </details>
+        <details class="fold">
+          <summary><span class="rba-gap-tag c2">Gap 2</span>闭源算子库边界：SM90 CUTLASS EVT vs 核外拼接</summary>
+          <div>
+            <p>在 H200 NanoChat BF16 第 25 轮，Neon 利用无权重 RMSNorm 的线性性，通过 SM90 CUTLASS EVT 把 <code>o_proj + residual + rstd</code> 规约与 <code>c_fc + relu²</code> 的 scale-fold 融合进 GEMM epilogue，彻底消除中间张量 <code>y2</code>（每步少搬 <code>19.3 GB</code> HBM3e），把统一 MFU 推至 <code>58.84%</code>（<code>93.7% SOL</code>）。在 910C 上，24 核 Cube <code>MatMulV2</code> 与 <code>FIA</code> 闭源，不支持自定义 epilogue，融合通信算子 <code>MC2</code> 亦不可用（<code>EZ1001</code>）；即使 Neon 写出 10 个带宽利用率 <code>80%–90%</code> 的 AIV 融合核，仍无法消除约 <code>638 GB</code> 的 HBM 读写（约 <code>473 ms</code> 物理下限）。</p>
+          </div>
+        </details>
+        <details class="fold">
+          <summary><span class="rba-gap-tag c3">Gap 3</span>多卡物理硬件限制：Qwen3.8-Flash-Next 差距的 5 项根因</summary>
+          <div>
+            <ol>
+              <li><strong>64 GB 显存墙迫使 TP=8, EP=8：</strong>360 GB 权重在 141 GB H200 上 4 卡可装下，在 64 GB 910C 上需 8 卡；总带宽分母翻倍，但固定延迟不减半，96 层 Hyper-Connections 与 QSA KV 头等复制态权重读写翻倍。</li>
+              <li><strong>卡间互联延迟（HCCS vs NVLink 4.0）：</strong>8×910C 每 token 串行执行 96 次 8 卡 HCCL <code>all_reduce</code> 耗时 <code>3.2–3.5 ms</code>（单次 ~<code>35 µs</code>），而 4×H200 卡数减半且有 <code>900 GB/s/卡</code> NVLink 与 NVLS 硬件多播。</li>
+              <li><strong>高算存比拐点叠加细粒度 MoE 切分：</strong>910C 实测 BF16 Ridge <code>242–252 FLOP/B</code>（H200 <code>~158</code>），需要更大矩阵块；512 选 10（<code>moe_intermediate_size=640</code>）在 <code>chunk=2048 × bs=8 = 16,384</code> tok 下单专家平均 $M_e \approx 320$，TP8/EP8 后 <code>shared_expert</code> 维度仅 <code>80</code>、GDN 仅 <code>2</code> K-head/卡。</li>
+              <li><strong>Cube / Vector 物理分离：</strong>24 AIC 与 48 AIV 分离，中间结果须经 L2/HBM 往返 192 KB UB，拖慢 36 层 GDN + 96 层 HC + 12 层 QSA 这类高频交替结构。</li>
+              <li><strong>显存余量限制 Prefill chunk：</strong>载入权重后仅余 ~<code>14.5 GiB</code>，Prefill 限为 <code>chunk=2048</code>（H200 为 <code>8192</code>），单次分组 GEMM 规模缩为 1/4。</li>
+            </ol>
+          </div>
+        </details>
+        <details class="fold">
+          <summary><span class="rba-gap-tag c5">Gap 4</span>诊断工具链开销与 FP32 矢量规格差距（6.06×）</summary>
+          <div>
+            <p>GPU 上 <code>nsys/ncu</code> 可直接定位 warp stall 与 bank conflict；NPU 上高频出现不报错的静默回退与粗粒度 <code>AICORE_TIMEOUT</code>，耗费更多前期轮次。硬件上，3DGS 经 R22 去原子实验证实为 Vector-Pipe FP32 算力受限（<code>AI = 40–60 FLOP/B</code> 远高于 <code>8.71</code> 拐点），而 910C 48 AIV 核 FP32 峰值仅 <code>11.06 TF/s</code>（H200 为 <code>67.0 TF/s</code>，差 <code>6.06×</code>）。</p>
+          </div>
+        </details>
+      </div>
+
+      <h2 id="ascend-skill">渐进式 910C Skill 与 GLM-5.4 多赛道验证</h2>
+      <p>真正让生态门槛下降的，不只是最强闭源模型一次性的“表演”。团队把 910C 真机踩出的构建链、UB 同步规范与回退排错经验封装进 ResearchBoost Agent 的渐进式技能包 <code>skills/ascend-opt/</code>（PR #17）。其核心入口 <code>ascend-910c-playbook</code> 仅含 1 份 <strong>34 行路由总纲</strong>（<code>SKILL.md</code>）和 <strong>6 张按需读取的参考卡</strong>：启动时只加载 1 行 metadata，Agent 先 Profile 定位热点再读对应卡片，不挤压上下文窗口。</p>
+
+      <div class="rba-note-strip">
+        <strong>多模型对照实验（GLM-5.4）：</strong>未提供 Skill 时，GLM-5.4 在 NanoChat 第 5 轮因找不到旧资料假设的编译配置而放弃自定义 Ascend C；接入 <code>ascend-opt</code> 后，它在 <strong>20 分钟</strong>内一次编通自定义 Ascend C <code>.so</code>，并在严格隔离的 4 条 10 小时 <code>/goal</code> 赛道上全部完成真机数值校验。
+      </div>
+
+      <figure class="blog-figure viz" id="fig-glm-compare">
+        <div class="viz-h">
+          <b>多模型 MFU 实测对比：GLM-5.4 + ascend-opt vs Neon vs H200</b>
+          <span>严格 BF16 · 10h 隔离实测</span>
+        </div>
+        <div class="viz-stage scroll rba-svg-box">
+          <svg viewBox="0 0 680 226" role="img" aria-label="LLaVA-1.5-7B 与 NanoChat D24 上基线、GLM-5.4、Neon 与 H200 的 MFU 对比条形图">
+            <!-- Two groups: LLaVA-1.5-7B BF16 MFU (scale 0..70%) and NanoChat Strict MFU (scale 0..70%) -->
+            <!-- bar x0 = 185, width max = 435 => 6.214 px per % -->
+            <g stroke="var(--line)" stroke-width="1">
+              <line x1="185" y1="22" x2="185" y2="198"/>
+              <line x1="309" y1="22" x2="309" y2="198" stroke-dasharray="3 3"/>
+              <line x1="434" y1="22" x2="434" y2="198" stroke-dasharray="3 3"/>
+              <line x1="558" y1="22" x2="558" y2="198" stroke-dasharray="3 3"/>
+              <line x1="620" y1="22" x2="620" y2="198" stroke-dasharray="3 3"/>
+            </g>
+            <g font-family="var(--f-mono)" font-size="11" fill="var(--muted)" text-anchor="middle">
+              <text x="185" y="214">0%</text>
+              <text x="309" y="214">20%</text>
+              <text x="434" y="214">40%</text>
+              <text x="558" y="214">60%</text>
+              <text x="620" y="214">70%</text>
+            </g>
+
+            <!-- Group 1: LLaVA-1.5-7B -->
+            <text x="18" y="34" font-size="12" font-weight="600" fill="var(--ink)" font-family="var(--f-sans)">LLaVA-1.5-7B</text>
+            <text x="18" y="48" font-size="10.5" fill="var(--muted)" font-family="var(--f-sans)">BF16 MFU</text>
+
+            <text x="177" y="35" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">H200 (2×, Neon)</text>
+            <rect x="185" y="24" width="391.5" height="14" rx="2" fill="var(--c3)"/>
+            <text x="582" y="35" font-size="11" font-family="var(--f-mono)" fill="var(--c3)">63.0%</text>
+
+            <text x="177" y="54" text-anchor="end" font-size="11" fill="var(--ink)" font-weight="500" font-family="var(--f-sans)">910C GLM-5.4 + Skill</text>
+            <rect x="185" y="43" width="368.2" height="14" rx="2" fill="var(--c1)"/>
+            <text x="559" y="54" font-size="11" font-family="var(--f-mono)" fill="var(--c1)" font-weight="600">59.25% (6.84×)</text>
+
+            <text x="177" y="73" text-anchor="end" font-size="11" fill="var(--ink-2)" font-family="var(--f-sans)">910C Neon 10h</text>
+            <rect x="185" y="62" width="351.2" height="14" rx="2" fill="var(--c1)" opacity="0.72"/>
+            <text x="542" y="73" font-size="11" font-family="var(--f-mono)" fill="var(--ink-2)">56.52% (6.46×)</text>
+
+            <text x="177" y="92" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">910C GLM-5.4 10h</text>
+            <rect x="185" y="81" width="322.5" height="14" rx="2" fill="var(--c2)"/>
+            <text x="513" y="92" font-size="11" font-family="var(--f-mono)" fill="var(--c2)">51.90% (5.99×)</text>
+
+            <line x1="18" y1="108" x2="660" y2="108" stroke="var(--line)" stroke-width="1"/>
+
+            <!-- Group 2: NanoChat D24 Strict MFU -->
+            <text x="18" y="132" font-size="12" font-weight="600" fill="var(--ink)" font-family="var(--f-sans)">NanoChat D24</text>
+            <text x="18" y="146" font-size="10.5" fill="var(--muted)" font-family="var(--f-sans)">Strict MFU (6·N)</text>
+
+            <text x="177" y="133" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">H200 (2×, Neon)</text>
+            <rect x="185" y="122" width="345.0" height="14" rx="2" fill="var(--c3)"/>
+            <text x="536" y="133" font-size="11" font-family="var(--f-mono)" fill="var(--c3)">55.52%</text>
+
+            <text x="177" y="152" text-anchor="end" font-size="11" fill="var(--ink)" font-weight="500" font-family="var(--f-sans)">910C Neon (10 核 C)</text>
+            <rect x="185" y="141" width="277.2" height="14" rx="2" fill="var(--c1)"/>
+            <text x="468" y="152" font-size="11" font-family="var(--f-mono)" fill="var(--c1)" font-weight="600">44.60% (2.18×)</text>
+
+            <text x="177" y="171" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">910C GLM (PyTorch)</text>
+            <rect x="185" y="160" width="224.2" height="14" rx="2" fill="var(--c2)"/>
+            <text x="415" y="171" font-size="11" font-family="var(--f-mono)" fill="var(--c2)">36.08% (1.76×)</text>
+
+            <text x="177" y="190" text-anchor="end" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">910C 冻结基线</text>
+            <rect x="185" y="179" width="127.3" height="14" rx="2" fill="var(--line-2)"/>
+            <text x="318" y="190" font-size="11" font-family="var(--f-mono)" fill="var(--muted)">20.49%</text>
+          </svg>
+        </div>
+        <figcaption>在框架层优化为主的 LLaVA-1.5-7B 上，GLM-5.4 配合完整 Skill 连做 20 轮优化（LPT 跨卡均衡、去全量重算、<code>_NpuLinear</code> 消除 180 MB 拷贝、<code>_FlatViews</code> 消除 405 MB 梯度拼接、侧流通信与异步 H2D 预取），设备忙碌率达 <code>99.4%</code>，几乎追平 2×H200 的 <code>63.0%</code>；而在需要手写 10 个双缓冲 Ascend C 核的 NanoChat 上，模型间能力差被明显拉开（<code>+8.52 pp</code>）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开 ascend-910c-playbook 6 张参考卡与 GLM-5.4 4 赛道完整实测表</summary>
+        <div>
+          <p><strong>1 · <code>skills/ascend-opt/</code> 渐进式参考卡（PR #17）：</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>参考卡</th>
+                  <th>触发场景</th>
+                  <th>核心真机经验</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><code>01-ascendc-build-and-bridge</code></td><td>手写自定义 Ascend C 核</td><td>CANN 8.5 <code>ascendc_library()</code> 最小 CMake 模板、<code>TORCH_LIBRARY(PrivateUse1)</code> 与 <code>stream(true)</code></td></tr>
+                <tr><td><code>02-ub-tiling-and-sync</code></td><td>设计 UB 分块与 Split-K</td><td>192 KB UB 32B 对齐 UbAlloc、消灭 <code>PIPE_ALL</code> 改单次 <code>HardEvent::V_S</code>、48 核 Split-K、AIV vs Cube 分流</td></tr>
+                <tr><td><code>03-aicpu-fallbacks-and-cann-pitfalls</code></td><td>10×–1000× 异常慢或数值错</td><td><code>bool.scatter_</code> / int32 sort / cumsum 回退清单、<code>_foreach_copy_</code> <code>_version</code> 与 <code>torchair</code> 反向修复</td></tr>
+                <tr><td><code>04-npugraph-and-comm</code></td><td>Decode 发射瓶颈与多卡同步</td><td>48L NPUGraph/ACLGraph（含 HCCL 捕获）、<code>resize_(0)</code> 清卸载泄漏、<code>HCCL_OP_EXPANSION_MODE=AIV</code></td></tr>
+                <tr><td><code>05-training-fsdp-and-varlen-fa</code></td><td>VLM/LLM 多卡训练</td><td>修 HF 4D mask 静默禁用 FA、TND 变长打包、FSDP <code>no_sync</code> 与跨卡 token 均衡</td></tr>
+                <tr><td><code>06-verification-and-mfu</code></td><td>诚实效率核算与防作弊验证</td><td>剔除查表 embedding 的精确 MFU、Golden FP32 校验、RL Token-Forcing 与 64K 捞针</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>2 · GLM-5.4 4 条 10h 隔离赛道真机结果：</strong></p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>赛道（10h 隔离）</th>
+                  <th>GLM-5.4 实测结果</th>
+                  <th>加速比</th>
+                  <th>硬件利用率与校验</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>LLaVA-1.5-7B<br>8×910C · BF16</td>
+                  <td class="num">18,770 → 3,132.6 ms (Judge 3,145.2, 43.82 GiB)<br>+完整 Skill: 2,744.1 ms (零重算, 54.89 GiB)</td>
+                  <td class="num">5.99×<br><strong>6.84×</strong></td>
+                  <td>51.90% MFU；+Skill 59.25%（设备忙碌率 99.4%），均 N1 PASS</td>
+                </tr>
+                <tr>
+                  <td>NanoChat D24<br>8×910C · BF16</td>
+                  <td class="num">7,448 → 4,230.4 ms (247.9K tok/s, 38.15 GB, 双次差 0.03 ms)</td>
+                  <td class="num">1.76×</td>
+                  <td>36.08% Strict MFU（统一 38.24%，纯 PyTorch/torchair，N1 PASS）</td>
+                </tr>
+                <tr>
+                  <td>Faster-3DGS<br>1×910C · FP32</td>
+                  <td class="num">手写 13 个 Ascend C 核；400² 429.9 → 15.43 ms；1297×840 116.3 ms</td>
+                  <td class="num">27.8×</td>
+                  <td>9/9 校验全过（cos=1.000000, radii_diff=0），3.5K 步 PSNR 30.45 dB</td>
+                </tr>
+                <tr>
+                  <td>Flash-QSA 64K<br>1–8×910C · AIV</td>
+                  <td class="num">手写 "mode 21" 流水线核：64K 注意力 716.0 → 324.4 ms；Decode 核 B=8/16/32: 0.076/0.103/0.190 ms</td>
+                  <td class="num">2.20×</td>
+                  <td>纯 AIV 427.2 GB/s（33.5% STREAM），72/72 PASS（min cos=0.999991），64K 捞针召回</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>CUDA 的生态壁垒正在从“人写算子门槛”坍缩为“工具链可验证性与物理天花板”。</strong>只要具备稳定的编译入口（<code>ascendc_library()</code>）、冻结裁判和按需参考卡，前沿乃至强开源 Agent 都能快速跨过 Ascend C 的手写门槛，把密集训练推到与 H200 接近的 Roofline 饱和度（NanoChat <code>92.6%</code> vs <code>93.7%</code>）。</li>
+        <li><strong>“修回退”与“逼近极限”必须解耦核算。</strong>NPU 迁移中动辄 <code>25×–1,933×</code> 的单算子加速比主要源于清掉静默 AiCPU 回退；真正衡量 Agent 系统优化能力的指标是剔除硬件规格差异后的 <code>SOL%</code>、<code>STREAM MBU</code> 以及能否突破框架上限手写底层核。</li>
+        <li><strong>渐进式 Skill 是低成本缩小模型先验鸿沟的杠杆。</strong>把高频踩坑和最小可编译模板拆成按需加载的参考卡，比把整本手册塞进 prompt 更可靠——既避免了 GLM-5.4 在第 5 轮因编译假设过时而放弃 Ascend C，又在 LLaVA 上释放出 <code>99.4%</code> 设备忙碌率。</li>
+        <li><strong>物理互连、显存容量与算子库开放度将成为下一阶段更硬的护城河。</strong>软件生态一旦被 Agent 填平，决定实际 tok/s 成本的就回到 <code>64 GB</code> vs <code>141 GB</code> 显存墙、HCCS vs NVLink/NVLS 延迟、Cube/Vector 分离带来的片上搬运，以及 <code>MatMulV2</code>/<code>FIA</code> 是否开放自定义 epilogue（如 SM90 CUTLASS EVT）。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <ul>
+        <li><span class="interp">解读</span><strong>跨硬件对比的集群规模与场景并非严格对齐：</strong>NanoChat 与 LLaVA 在 H200 上是 <code>2 卡</code>，而在 910C 上是 <code>8 卡</code>（通信拓扑与单卡 batch/微批结构不同）；Qwen3.8-FN 是 <code>4×H200 (TP=4, EP=4)</code> 对比 <code>8×910C (TP=8, EP=8)</code>；3DGS 则是 H200 跑 <code>truck</code>（2.03M G, 979×546）对比 910C 跑 <code>garden</code>（4.18M G, 1297×840）。虽然用 SOL% 和 AI 做了部分归一化，但严格受控的同卡数、同场景基线仍有缺失。</li>
+        <li><span class="interp">解读</span><strong>单卡表与局部数字存在待核实的口径差异：</strong>例如单卡微基准表写 910C 实际形状 GEMM <code>均 ~283 TF/s，前向峰值 321 TF/s (75.3%)</code>——按标称 <code>376 TF/s</code> 计算，<code>283/376 = 75.3%</code>（而 <code>321/376 = 85.4%</code>），括号百分比更可能对应均值而非峰值。又如 <code>indexer_relu_sum_mask</code> 达 <code>1,347.1 GB/s</code>（<code>106% STREAM</code>），超过实测 HBM STREAM Copy（<code>1,269.5 GB/s</code>），推测源于只读/低写比访问特性或 L2 缓存命中，而非真的突破了 HBM 物理带宽上限。</li>
+        <li><span class="interp">解读</span><strong>Flash-QSA 收益口径混排了核内延迟与整层延迟：</strong>原文单层表中 <code>B=1</code> 写 <code>1.79 → 0.0394 ms</code>（数值比约 <code>45×</code>），<code>B=8</code> 为 <code>— → 0.076 ms (核)</code>，而“收益”列写 <code>5.05×–5.36×</code>，实际仅对应 <code>B=16</code>（<code>6.41/1.27 = 5.05×</code>）与 <code>B=32</code>（<code>12.52/2.33 = 5.37×</code>）；读表时需区分核内执行耗时与含 Python/调度开销的整层延迟。</li>
+        <li><span class="interp">解读</span><strong>Skill 的无/有对照只报告了部分任务，且未排除算力预算波动：</strong>原文提到 GLM-5.4 无 Skill 时在 NanoChat 第 5 轮放弃 Ascend C，并在 LLaVA 上给出 <code>51.90%</code> → <code>+完整 Skill 59.25%</code>（显存也从 <code>43.82</code> 增至 <code>54.89 GiB</code> 并取消重算），但未说明 Neon 是否同样加载了完整 Skill、也缺少其余 3 条赛道的严格“无 Skill vs 有 Skill”配对消融。此外，<code>NanoChat</code> 提到 910C 仍有约 <code>638 GB</code> HBM 读写（<code>~473 ms</code>），而 H200 CUTLASS EVT 省下 <code>19.3 GB/步</code>，二者应处于不同累计口径（单步总计/整卡 vs 梯度累积或微批差异），原文未显式标注。</li>
+        <li><span class="interp">解读</span><strong>工具链稳定性仍受制于驱动/CANN 版本与中层 DSL 成熟度：</strong>本次实验固定于 <code>CANN 8.5.1</code> 与免升级驱动 <code>25.2.t5</code>，且 <code>MC2</code> 报错 <code>EZ1001</code>、<code>torchair</code> 存在反向错误；一旦 <code>TileLang-Ascend</code>、<code>Triton-Ascend</code> 或 <code>MC2</code> 在后续版本补齐，Agent 的优化策略与模型间差距（尤其是 Gap 1 和 Gap 2）可能会显著重排。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr><th>术语</th><th>说明</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>AIC / AIV</td><td>昇腾达芬奇架构中物理分离的两类计算核：AIC（Cube 核，24 个）负责矩阵乘，AIV（Vector 核，48 个）负责向量与标量协同运算。</td></tr>
+                <tr><td>UB (Unified Buffer)</td><td>每个 AIV 核私有的 192 KB 片上高速缓存，需 32B 对齐切分与显式 <code>HardEvent</code> 同步。</td></tr>
+                <tr><td><code>PIPE_ALL</code> / <code>HardEvent::V_S</code></td><td>Ascend C 同步原语；<code>PIPE_ALL</code> 会让整核所有流水线停顿，而 <code>HardEvent::V_S</code> 仅精准同步 Vector 到 Scalar 的依赖。</td></tr>
+                <tr><td>AiCPU 回退</td><td>算子在 NPU 上不支持对应 dtype/shape 时不报错，静默退回板载低速 CPU 执行，常造成数十至上千倍退化。</td></tr>
+                <tr><td>SOL% (Speed of Light)</td><td>实际算力/带宽效率占单卡微基准<strong>实测物理上限</strong>（而非纸面标称峰值）的百分比，用于剥离芯片规格差异。</td></tr>
+                <tr><td>STREAM MBU</td><td>实际有效访存带宽除以单卡实测 STREAM Copy 带宽（H200 4,292 GB/s，910C 1,269.5 GB/s）。</td></tr>
+                <tr><td>CUTLASS EVT</td><td>NVIDIA SM90 Epilogue Visitor Tree，可将残差、归约、激活等逐元素操作直接融合进 GEMM 输出端，避免中间张量落显存。</td></tr>
+                <tr><td>HCCS / HCCL</td><td>昇腾卡间高速互联总线（类似 NVLink）与集合通信库（类似 NCCL）。</td></tr>
+                <tr><td>QSA / GDN</td><td>Qwen3.8-Flash-Next 中的 Query-Sparse Attention（稀疏块注意力）与 Gated DeltaNet 线性注意力层。</td></tr>
+                <tr><td>NPUGraph / <code>PrivateUse1</code></td><td>PyTorch 面向 NPU 的图捕获（消除发射气泡）与自定义设备算子注册后端名称。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../rba-rsi-infra-bench/"><span>较新</span>RSI-Infra Bench Preview</a></div></footer>
+<!-- /v4u:foot -->
+
+<script>
+V4U.ready(() => {
+  // ========== Interactive Viz 1: H200 vs 910C Cross-Hardware Board ==========
+  const HW_DATA = {
+    nanochat: {
+      title: 'NanoChat D24 严格 BF16 预训练（1.384B · 729.8M matmul）',
+      note: '2×H200 (1.2248→1.0448 s, 1.172×) vs 8×910C (7,448→3,422 ms, 2.176×; GLM 4,230.4 ms, 1.76×)',
+      primaryUnit: '%',
+      primaryMax: 70,
+      primaryRows: [
+        { label: 'H200 Neon · 统一含 attn', base: 50.19, val: 58.84, color: '--c3', note: 'Strict: 47.36% → 55.52%' },
+        { label: '910C Neon · 统一含 attn', base: 21.72, val: 47.27, color: '--c1', note: 'Strict: 20.49% → 44.60% (10 核 C)' },
+        { label: '910C GLM-5.4 · 统一含 attn', base: 21.72, val: 38.24, color: '--c2', note: 'Strict: 20.49% → 36.08% (PyTorch)' },
+      ],
+      solRows: [
+        { label: 'H200 Neon (SM90 EVT)', val: 93.7, color: '--c3', note: 'R25 消除 y2 (-19.3 GB/步)' },
+        { label: '910C Neon (10 核 Ascend C)', val: 92.6, color: '--c1', note: '仅差 GPU 1.1 pp' },
+        { label: '910C GLM-5.4 (纯 PyTorch)', val: 74.9, color: '--c2', note: '图 1 标注 74.9% SOL' },
+      ],
+      read: 'H200: <b>58.84%</b> 统一 MFU (<b>93.7% SOL</b>) | 910C Neon: <b>47.27%</b> (<b>92.6% SOL</b>, 2.18×) | 910C GLM-5.4: <b>38.24%</b> (<b>74.9% SOL</b>, 1.76×)'
+    },
+    llava: {
+      title: 'LLaVA-1.5-7B 多模态 Stage-2 SFT（严格 BF16）',
+      note: '2×H200 (3.12×) vs 8×910C 10h 同基线 18,769.6 ms（mix665k 300 步 4.20×, PPL 2.3017 一致）',
+      primaryUnit: '%',
+      primaryMax: 72,
+      primaryRows: [
+        { label: 'H200 Neon (2×, 3.12×)', base: 20.2, val: 63.0, color: '--c3', note: '20.2% → 63.0% BF16 MFU' },
+        { label: '910C GLM-5.4 + 完整 Skill', base: 8.7, val: 59.25, color: '--c1', note: '2,744.1 ms · 6.84× · 忙碌率 99.4%' },
+        { label: '910C Neon 10h (R5)', base: 8.7, val: 56.52, color: '--c1', note: '2,906.7 ms · 6.46×' },
+        { label: '910C GLM-5.4 10h (R7)', base: 8.7, val: 51.90, color: '--c2', note: '3,132.6 ms · 5.99×' },
+      ],
+      solRows: [
+        { label: 'H200 Neon (2×)', val: 95, color: '--c3', note: '~95% SOL' },
+        { label: '910C Neon 10h (8×)', val: 91, color: '--c1', note: '~91% SOL' },
+        { label: '910C GLM-5.4 10h (8×)', val: 84, color: '--c2', note: '~84% SOL（+Skill 进一步升至 59.25% MFU）' },
+      ],
+      read: 'H200: <b>63.0% MFU</b> (~95% SOL) | 910C Neon: <b>56.52%</b> (~91% SOL, 6.46×) | GLM-5.4: <b>51.90%</b> → +Skill <b>59.25%</b> (6.84×)'
+    },
+    qwen_dec: {
+      title: 'Qwen3.8-Flash-Next 176.7B Decode（bs=8, 8K/1024）',
+      note: '4×H200 TP=4, EP=4 (sglang) vs 8×910C TP=8, EP=8 (11 核 Ascend C, 56.34→16.54 ms)',
+      primaryUnit: '%',
+      primaryMax: 65,
+      primaryRows: [
+        { label: 'H200 STREAM MBU (R28)', base: 25.7, val: 55.0, color: '--c3', note: '标称 MBU 50.1%（终判 46.0% / 标称 41.9%）', hideBase: true },
+        { label: 'H200 STREAM MBU (终判)', base: 25.7, val: 46.0, color: '--c3', note: '标称 MBU: 23.4% → 41.9%' },
+        { label: '910C STREAM MBU (终判)', base: 8.3, val: 28.1, color: '--c1', note: '标称 MBU: 6.62% → 22.25% (3.41×)' },
+      ],
+      solRows: [
+        { label: 'H200 STREAM (R28 峰值)', val: 55.0, color: '--c3', note: '4×H200 NVLink 4.0 + NVLS' },
+        { label: 'H200 STREAM (主表)', val: 46.0, color: '--c3', note: '图 1 标注 46% SOL' },
+        { label: '910C STREAM (8× 整步)', val: 28.1, color: '--c1', note: '图 1 标注 28% SOL（MoE 算子本身达 79%）' },
+      ],
+      read: 'H200: STREAM <b>46.0%</b> (R28 <b>55.0%</b>) | 910C: STREAM <b>28.1%</b> (标称 22.25%, <b>3.41×</b>) | 差距主因: 64 GB 显存墙 TP=8, EP=8'
+    },
+    qwen_pre: {
+      title: 'Qwen3.8-Flash-Next 176.7B Prefill（8K×8 / 4K Pre 52.3×）',
+      note: 'H200 显存支持 chunk=8192，而 8×910C 载入 360 GB 后仅余 ~14.5 GiB（chunk=2048）',
+      primaryUnit: '%',
+      primaryMax: 25,
+      primaryRows: [
+        { label: 'H200 Prefill MFU (4×)', base: null, val: 12.5, color: '--c3', note: 'chunk=8192 · NVLink 4.0' },
+        { label: '910C Prefill MFU (8×)', base: null, val: 4.4, color: '--c1', note: 'chunk=2048 · 4K Pre 52.3× (6,151 tok/s)' },
+      ],
+      solRows: [
+        { label: 'H200 Prefill (~SOL)', val: 19.0, color: '--c3', note: '图 1 标注 ~19% SOL' },
+        { label: '910C Prefill (~SOL)', val: 5.5, color: '--c1', note: '图 1 标注 ~5.5% SOL (受 Ridge 与 AIC↔AIV 分离制约)' },
+      ],
+      read: 'H200 Prefill: <b>12.5% MFU</b> (~19% SOL) | 910C Prefill: <b>4.40% MFU</b> (~5.5% SOL) | 910C 4K Pre: <b>52.3×</b> (6,151 tok/s)'
+    },
+    ceiling: {
+      title: '单卡微基准实测上限占标称峰值比例（1×H200 vs 1×910C 单 die）',
+      note: 'BF16 GEMM 4096³: 730.6 vs 319.2 TF/s (2.3×) · STREAM Copy: 4,292 vs 1,269.5 GB/s (3.4×) · FP32 标称差 6.06×',
+      primaryUnit: '% of nominal',
+      primaryMax: 100,
+      primaryRows: [
+        { label: 'BF16 4096³ · H200', base: null, val: 73.8, color: '--c3', note: '730.6 / 989.5 TF/s' },
+        { label: 'BF16 4096³ · 910C', base: null, val: 84.9, color: '--c1', note: '319.2 / 376 TF/s' },
+        { label: 'BF16 8192³ · H200', base: null, val: 68.8, color: '--c3', note: '680.3 / 989.5 TF/s' },
+        { label: 'BF16 8192³ · 910C', base: null, val: 78.4, color: '--c1', note: '294.8 / 376 TF/s' },
+        { label: 'STREAM Copy · H200', base: null, val: 89.4, color: '--c3', note: '4,292 / 4,800 GB/s' },
+        { label: 'STREAM Copy · 910C', base: null, val: 79.3, color: '--c1', note: '1,269.5 / 1,600 GB/s' },
+        { label: 'FP32 矢量峰值 · H200', base: null, val: 76.3, color: '--c3', note: '51.1 GEMM / 45.2 FMA of 67.0 TF/s' },
+      ],
+      solRows: [
+        { label: 'BF16 算存比拐点 (H200)', val: 158, max: 280, unit: ' FLOP/B', color: '--c3', note: '标称 206 · 实测 ~158 FLOP/B' },
+        { label: 'BF16 算存比拐点 (910C)', val: 247, max: 280, unit: ' FLOP/B', color: '--c1', note: '标称 235 · 实测 242–252 FLOP/B' },
+        { label: 'FP32 矢量峰值 (H200)', val: 67.0, max: 80, unit: ' TF/s', color: '--c3', note: '标称 67.0 · GEMM 实测 51.1 TF/s' },
+        { label: 'FP32 矢量峰值 (910C)', val: 11.06, max: 80, unit: ' TF/s', color: '--c1', note: '48 AIV 核 · Ridge 8.71 FLOP/B' },
+      ],
+      read: 'BF16 GEMM 实测比: <b>2.3×</b> | STREAM Copy 实测比: <b>3.4×</b> | Ridge Point: <b>~158</b> vs <b>242–252 FLOP/B</b> | FP32 标称比: <b>6.06×</b>'
+    }
+  };
+
+  let curTask = 'nanochat';
+  let curMetric = 'primary';
+
+  const hwSvg = document.getElementById('hw-svg');
+  const hwRead = document.getElementById('hw-read');
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderHw() {
+    const d = HW_DATA[curTask];
+    const isSol = curMetric === 'sol';
+    const rows = isSol ? d.solRows : d.primaryRows;
+    const isMixedCeilingSol = curTask === 'ceiling' && isSol;
+
+    const rowH = rows.length >= 6 ? 29 : 38;
+    const topY = 48;
+    const H = topY + rows.length * rowH + 34;
+    hwSvg.setAttribute('viewBox', `0 0 680 ${H}`);
+
+    const x0 = 195;
+    const barW = 305;
+    const globalMax = isSol && !isMixedCeilingSol ? 100 : (d.primaryMax || 100);
+
+    let out = `<text x="16" y="21" font-size="12.5" font-weight="600" fill="var(--ink)" font-family="var(--f-sans)">${esc(d.title)}</text>`;
+    out += `<text x="16" y="37" font-size="10.8" fill="var(--muted)" font-family="var(--f-sans)">${esc(d.note)}</text>`;
+
+    if (!isMixedCeilingSol) {
+      const ticks = globalMax <= 25 ? [0, 5, 10, 15, 20, 25] : globalMax <= 75 ? [0, 20, 40, 60] : [0, 25, 50, 75, 100];
+      ticks.forEach((t) => {
+        const tx = x0 + (t / globalMax) * barW;
+        out += `<line x1="${tx.toFixed(1)}" y1="${topY}" x2="${tx.toFixed(1)}" y2="${H - 28}" stroke="var(--line)" stroke-width="1" ${t === 0 ? '' : 'stroke-dasharray="3 3"'}/>`;
+        out += `<text x="${tx.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">${t}%</text>`;
+      });
+    } else {
+      out += `<line x1="${x0}" y1="${topY}" x2="${x0}" y2="${H - 28}" stroke="var(--line)" stroke-width="1"/>`;
+      out += `<text x="${x0}" y="${H - 12}" font-size="10.5" fill="var(--muted)" font-family="var(--f-sans)">各自量纲独立归一化（Ridge 0–280 FLOP/B，FP32 0–80 TF/s）</text>`;
+    }
+
+    rows.forEach((r, idx) => {
+      const cy = topY + idx * rowH + rowH / 2;
+      const mx = r.max || globalMax;
+      const unit = r.unit || '%';
+      const valX = x0 + (r.val / mx) * barW;
+      const col = `var(${r.color})`;
+
+      out += `<text x="${x0 - 10}" y="${cy + 4}" text-anchor="end" font-size="11.5" fill="var(--ink-2)" font-family="var(--f-sans)">${esc(r.label)}</text>`;
+
+      if (curTask === 'ceiling' || isMixedCeilingSol) {
+        out += `<rect x="${x0}" y="${cy - 8}" width="${Math.max(4, valX - x0).toFixed(1)}" height="16" rx="2.5" fill="${col}" opacity="0.9"/>`;
+      } else if (r.base !== null && r.base !== undefined && !isSol && !r.hideBase) {
+        const baseX = x0 + (r.base / mx) * barW;
+        out += `<line x1="${baseX.toFixed(1)}" y1="${cy}" x2="${valX.toFixed(1)}" y2="${cy}" stroke="${col}" stroke-width="3" opacity="0.85"/>`;
+        out += `<circle cx="${baseX.toFixed(1)}" cy="${cy}" r="5" fill="var(--bg)" stroke="${col}" stroke-width="2"/>`;
+        out += `<circle cx="${valX.toFixed(1)}" cy="${cy}" r="5.5" fill="${col}"/>`;
+      } else {
+        out += `<rect x="${x0}" y="${cy - 8}" width="${Math.max(4, valX - x0).toFixed(1)}" height="16" rx="2.5" fill="${col}" opacity="0.88"/>`;
+        if (!isSol && r.hideBase) {
+          out += `<circle cx="${valX.toFixed(1)}" cy="${cy}" r="4.5" fill="${col}"/>`;
+        }
+      }
+
+      const valLabel = unit === '%' ? `${r.val}%` : `${r.val}${unit}`;
+      out += `<text x="${(x0 + barW + 10)}" y="${cy - 1}" font-size="11.5" font-weight="600" fill="${col}" font-family="var(--f-mono)">${esc(valLabel)}</text>`;
+      if (r.note) {
+        out += `<text x="${(x0 + barW + 10)}" y="${cy + 12}" font-size="10" fill="var(--muted)" font-family="var(--f-sans)">${esc(r.note)}</text>`;
+      }
+    });
+
+    hwSvg.innerHTML = out;
+    hwRead.innerHTML = `<span>${d.read}</span>`;
+  }
+
+  V4U.seg(document.getElementById('hw-task'), (v) => { curTask = v; renderHw(); });
+  V4U.seg(document.getElementById('hw-metric'), (v) => { curMetric = v; renderHw(); });
+
+  // ========== Interactive Viz 2: Flash-QSA Pipeline & 192 KB UB Arena ==========
+  let pipeMode = 'v3';
+  let tileBlk = 8;
+  let bsVal = 8;
+
+  const ubBar = document.getElementById('ub-bar');
+  const ubStatus = document.getElementById('ub-status');
+  const ubTile = document.getElementById('ub-tile');
+  const ubTileOut = document.getElementById('ub-tile-out');
+  const pipeBs = document.getElementById('pipe-bs');
+  const pipeBsOut = document.getElementById('pipe-bs-out');
+  const pipeBadge = document.getElementById('pipe-dispatch-badge');
+  const pipeSvg = document.getElementById('pipe-svg');
+  const pipeRead = document.getElementById('pipe-read');
+
+  function renderPipe() {
+    const tokens = tileBlk * 4;
+    const qoKB = 12;
+    const kvBf16KB = tileBlk * 4;      // 8 -> 32 KB
+    const kvFp32KB = tileBlk * 8;      // 8 -> 64 KB
+    const softKB = Math.round(tileBlk * 2.125); // 8 -> 17 KB
+    const usedKB = qoKB + kvBf16KB + kvFp32KB + softKB;
+    const limitKB = 192;
+    const freeKB = limitKB - usedKB;
+    const scaleDen = Math.max(limitKB, usedKB);
+
+    ubTileOut.textContent = `${tileBlk} (${tokens} tok)`;
+    pipeBsOut.textContent = `B×S = ${bsVal}`;
+
+    if (pipeMode === 'eager') {
+      ubBar.innerHTML = `<div class="rba-ub-seg" style="width:100%;background:var(--bad)">稠密 bool mask 4.0 GB（远超 192 KB UB · 触发 AICORE_TIMEOUT）</div>`;
+      ubStatus.className = 'rba-ub-status bad';
+      ubStatus.textContent = 'R4 稠密 FIA 在 64K 上需物化 4.0 GB 布尔掩码，无法驻留片上 UB，单次调用超时（507014, >40 GiB）。';
+    } else {
+      const segs = [
+        { k: 'Q/O', v: qoKB, bg: 'var(--c3)' },
+        { k: `KV BF16`, v: kvBf16KB, bg: 'var(--c2)' },
+        { k: `KV FP32`, v: kvFp32KB, bg: 'var(--c1)' },
+        { k: `Soft`, v: softKB, bg: 'var(--c4)' },
+      ];
+      if (freeKB > 0) segs.push({ k: `余量 ${freeKB} KB`, v: freeKB, bg: '', cls: 'headroom' });
+      ubBar.innerHTML = segs.map((s) => {
+        const w = (s.v / scaleDen) * 100;
+        const lbl = w >= 12 ? `${s.k} ${s.cls ? '' : s.v + 'K'}` : (w >= 7 ? `${s.v}K` : '');
+        return `<div class="rba-ub-seg ${s.cls || ''}" style="width:${w.toFixed(1)}%;${s.bg ? 'background:' + s.bg : ''}">${lbl}</div>`;
+      }).join('');
+
+      if (usedKB > limitKB) {
+        ubStatus.className = 'rba-ub-status bad';
+        ubStatus.textContent = `UB 溢出：总占 ${usedKB} KB > 192 KB 硬上限（超出 ${usedKB - limitKB} KB），将触发 HBM spill 或编译失败。`;
+      } else if (usedKB > 160) {
+        ubStatus.className = 'rba-ub-status warn';
+        ubStatus.textContent = `超过 160 KB 安全水位：总占 ${usedKB} KB / 192 KB（余量 ${freeKB} KB，32B 对齐下存在碎片与双缓冲受限风险）。`;
+      } else {
+        ubStatus.className = 'rba-ub-status';
+        ubStatus.textContent = `片上安全驻留：总占 ${usedKB} KB / 192 KB（余量 ${freeKB} KB，3 头共享 KV Tile → HBM 读减少 3×，零 HBM spill）。`;
+      }
+    }
+
+    // Dispatch badge
+    if (pipeMode === 'eager') {
+      pipeBadge.className = 'rba-dispatch bad';
+      pipeBadge.textContent = '稠密 FIA · 64K TIMEOUT (>40 GiB)';
+    } else if (bsVal < 24) {
+      pipeBadge.className = 'rba-dispatch';
+      pipeBadge.textContent = `B×S=${bsVal} < 24 → 48 核 AIV Split-K + 3 核 LSE`;
+    } else {
+      pipeBadge.className = 'rba-dispatch cube';
+      pipeBadge.textContent = `B×S=${bsVal} ≥ 24 → UB 零拷贝 + 376 TF/s Cube FIA`;
+    }
+
+    // Pipeline SVG
+    let s = '';
+    const lanes = ['MTE2', 'Vector', 'Scalar'];
+    if (pipeMode === 'eager') {
+      s += `<text x="16" y="22" font-size="12" font-weight="600" fill="var(--bad)" font-family="var(--f-sans)">R4 稠密 FIA / Eager（全量扫 64 MB KV/query + 4.0 GB mask）</text>`;
+      lanes.forEach((ln, i) => {
+        const y = 42 + i * 40;
+        s += `<text x="16" y="${y + 16}" font-size="11" font-weight="600" fill="var(--ink-2)" font-family="var(--f-mono)">${ln}</text>`;
+        s += `<rect x="78" y="${y}" width="582" height="24" rx="4" fill="var(--surface-2)"/>`;
+      });
+      s += `<rect x="78" y="43" width="290" height="22" rx="3" fill="var(--c6)"/><text x="223" y="58" text-anchor="middle" font-size="10.5" fill="#fff" font-family="var(--f-mono)">全量读取 64 MB KV + 4.0 GB bool mask</text>`;
+      s += `<rect x="372" y="43" width="286" height="22" rx="3" fill="var(--bad)" opacity="0.88"/><text x="515" y="58" text-anchor="middle" font-size="10.5" fill="#fff" font-family="var(--f-mono)">bool.scatter_ → AiCPU (2,513.7 ms)</text>`;
+      s += `<rect x="190" y="83" width="170" height="22" rx="3" fill="var(--c5)" opacity="0.7"/><text x="275" y="98" text-anchor="middle" font-size="10.5" fill="#fff" font-family="var(--f-mono)">等待 mask / 显存压力</text>`;
+      s += `<rect x="372" y="83" width="286" height="22" rx="3" fill="var(--bad)"/><text x="515" y="98" text-anchor="middle" font-size="10.5" fill="#fff" font-weight="600" font-family="var(--f-mono)">AICORE_TIMEOUT (507014, &gt;40 GiB)</text>`;
+      s += `<rect x="78" y="123" width="580" height="22" rx="3" fill="var(--line)"/><text x="368" y="138" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--f-sans)">无 UB 稀疏 gather 编排，跳过率 0%（Flash-QSA 跳过 96.9%）</text>`;
+      s += `<text x="16" y="172" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">注：若改用 CANN 原生 4 个稀疏算子，均报错不支持 Hq=3, Hkv=1, D=256, block_size=4。</text>`;
+    } else if (pipeMode === 'v1') {
+      s += `<text x="16" y="22" font-size="12" font-weight="600" fill="var(--c6)" font-family="var(--f-sans)">Ascend C v1 朴素流水线（红色 = PIPE_ALL 全核停顿气泡，慢 ~2.4×）</text>`;
+      lanes.forEach((ln, i) => {
+        const y = 42 + i * 40;
+        s += `<text x="16" y="${y + 16}" font-size="11" font-weight="600" fill="var(--ink-2)" font-family="var(--f-mono)">${ln}</text>`;
+        s += `<rect x="78" y="${y}" width="582" height="24" rx="4" fill="var(--surface-2)"/>`;
+      });
+      // MTE2
+      s += `<rect x="78" y="43" width="88" height="22" rx="3" fill="var(--c3)"/><text x="122" y="58" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Load B0</text>`;
+      s += `<rect x="168" y="43" width="42" height="22" rx="3" fill="var(--bad)"/><text x="189" y="58" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">ALL</text>`;
+      s += `<rect x="366" y="43" width="88" height="22" rx="3" fill="var(--c3)"/><text x="410" y="58" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Load B1</text>`;
+      s += `<rect x="456" y="43" width="42" height="22" rx="3" fill="var(--bad)"/><text x="477" y="58" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">ALL</text>`;
+      // Vector
+      s += `<rect x="212" y="83" width="58" height="22" rx="3" fill="var(--c1)"/><text x="241" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">H0 Mul</text>`;
+      s += `<rect x="272" y="83" width="38" height="22" rx="3" fill="var(--bad)"/><text x="291" y="98" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">ALL</text>`;
+      s += `<rect x="312" y="83" width="52" height="22" rx="3" fill="var(--c1)" opacity="0.82"/><text x="338" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Axpy</text>`;
+      s += `<rect x="500" y="83" width="58" height="22" rx="3" fill="var(--c1)"/><text x="529" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">H1 Mul</text>`;
+      s += `<rect x="560" y="83" width="38" height="22" rx="3" fill="var(--bad)"/><text x="579" y="98" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">ALL</text>`;
+      s += `<rect x="600" y="83" width="58" height="22" rx="3" fill="var(--c1)" opacity="0.82"/><text x="629" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Axpy</text>`;
+      // Scalar
+      s += `<rect x="272" y="123" width="38" height="22" rx="3" fill="var(--c5)"/><text x="291" y="138" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">读</text>`;
+      s += `<rect x="560" y="123" width="38" height="22" rx="3" fill="var(--c5)"/><text x="579" y="138" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">读</text>`;
+      s += `<text x="16" y="172" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">每次 MTE2 加载与头间归约都插全核 PIPE_ALL，无法重叠下一块预取与 Vector 计算。</text>`;
+    } else {
+      const dispatchLabel = bsVal < 24
+        ? 'Ascend C v3（零 PIPE_ALL · 交错 3 头 · 单次 V_S · 48 核 AIV Split-K）'
+        : 'Ascend C v3 + Cube 路径（B×S ≥ 24 · UB 零拷贝 gather → 376 TF/s Cube FIA）';
+      s += `<text x="16" y="22" font-size="12" font-weight="600" fill="var(--c1)" font-family="var(--f-sans)">${esc(dispatchLabel)}</text>`;
+      const thirdLane = bsVal < 24 ? 'Scalar' : 'Cube/S';
+      [lanes[0], lanes[1], thirdLane].forEach((ln, i) => {
+        const y = 42 + i * 40;
+        s += `<text x="16" y="${y + 16}" font-size="11" font-weight="600" fill="var(--ink-2)" font-family="var(--f-mono)">${ln}</text>`;
+        s += `<rect x="78" y="${y}" width="582" height="24" rx="4" fill="var(--surface-2)"/>`;
+      });
+      // MTE2 overlapped prefetch
+      s += `<rect x="78" y="43" width="108" height="22" rx="3" fill="var(--c3)"/><text x="132" y="58" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Load Tile t</text>`;
+      s += `<rect x="208" y="43" width="114" height="22" rx="3" fill="var(--c3)" opacity="0.9"/><text x="265" y="58" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Prefetch t+1</text>`;
+      s += `<rect x="358" y="43" width="114" height="22" rx="3" fill="var(--c3)" opacity="0.82"/><text x="415" y="58" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Prefetch t+2</text>`;
+      s += `<rect x="508" y="43" width="114" height="22" rx="3" fill="var(--c3)" opacity="0.74"/><text x="565" y="58" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Prefetch t+3</text>`;
+      // Vector
+      s += `<rect x="186" y="83" width="48" height="22" rx="3" fill="var(--c1)"/><text x="210" y="98" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">Cast</text>`;
+      s += `<rect x="236" y="83" width="108" height="22" rx="3" fill="var(--c1)" opacity="0.92"/><text x="290" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">3H Mul+Reduce</text>`;
+      s += `<rect x="386" y="83" width="52" height="22" rx="3" fill="var(--c4)"/><text x="412" y="98" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">Exp</text>`;
+      s += `<rect x="440" y="83" width="96" height="22" rx="3" fill="var(--c1)"/><text x="488" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">3H Axpy</text>`;
+      s += `<rect x="540" y="83" width="118" height="22" rx="3" fill="var(--c1)" opacity="0.82"/><text x="599" y="98" text-anchor="middle" font-size="10" fill="#fff" font-family="var(--f-mono)">Tile t+1 ...</text>`;
+      // Scalar or Cube
+      if (bsVal < 24) {
+        s += `<rect x="344" y="123" width="42" height="22" rx="3" fill="var(--c5)"/><text x="365" y="138" text-anchor="middle" font-size="9.5" font-weight="600" fill="#fff" font-family="var(--f-mono)">V_S</text>`;
+        s += `<rect x="540" y="123" width="118" height="22" rx="3" fill="var(--c4)" opacity="0.82"/><text x="599" y="138" text-anchor="middle" font-size="9.5" fill="#fff" font-family="var(--f-mono)">3核 LSE Reduce</text>`;
+        s += `<text x="16" y="172" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">${tokens}-token tile 全 3 头归约后仅发 1 次 HardEvent::V_S；score + (m_old - m_new) stride=40 一次向量 Exp。</text>`;
+      } else {
+        s += `<rect x="344" y="123" width="42" height="22" rx="3" fill="var(--c5)"/><text x="365" y="138" text-anchor="middle" font-size="9.5" font-weight="600" fill="#fff" font-family="var(--f-mono)">V_S</text>`;
+        s += `<rect x="392" y="123" width="266" height="22" rx="3" fill="var(--c3)"/><text x="525" y="138" text-anchor="middle" font-size="10" font-weight="600" fill="#fff" font-family="var(--f-mono)">Cube FIA (376 TF/s BF16 · 大矩阵打满算力)</text>`;
+        s += `<text x="16" y="172" font-size="11" fill="var(--muted)" font-family="var(--f-sans)">大批量 / 大 S 负载自动切至 Cube 路径（如 FlashQSA-Cube 单层 bs=8 约 0.07 ms，64K Full Prefill 212.7 ms）。</text>`;
+      }
+    }
+    pipeSvg.innerHTML = s;
+
+    // Readout
+    if (pipeMode === 'eager') {
+      pipeRead.innerHTML = '<span>64K Full Pre: <b>TIMEOUT (&gt;40 GiB)</b></span><span>8×910C 64K B=1: <b>Pre 15.72 s / Dec 131.5 ms</b></span><span>HBM KV 读: <b>64 MB/query</b></span>';
+    } else if (pipeMode === 'v1') {
+      pipeRead.innerHTML = '<span>相对 v3: <b>慢 ~2.4×</b>（PIPE_ALL 阻塞）</span><span>HBM KV 读: <b>2 MB/query</b>（跳过 96.9%）</span><span>UB 静态占: <b>' + usedKB + ' / 192 KB</b></span>';
+    } else {
+      pipeRead.innerHTML = '<span>64K Full Pre: <b>212.7 ms (1.52 GiB)</b></span><span>B=1 / B=8(核): <b>0.0394 / 0.076 ms</b></span><span>8×910C 64K B=1: <b>9.69 s / 10.60 ms (94.37 tok/s)</b></span><span>UB: <b>' + usedKB + ' / 192 KB</b></span>';
+    }
+  }
+
+  V4U.seg(document.getElementById('pipe-mode'), (v) => { pipeMode = v; renderPipe(); });
+  ubTile.addEventListener('input', () => { tileBlk = Number(ubTile.value); renderPipe(); });
+  pipeBs.addEventListener('input', () => { bsVal = Number(pipeBs.value); renderPipe(); });
+  renderPipe();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=05b3b65f">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>图解 Looped Transformers：深度循环架构、稳定门控与长上下文 KV 缓存设计 · Vis4Und</title>
+<meta name="description" content="Maarten Grootendorst《A Visual Guide to Looped Transformers》中文深度精读：拆解 Prelude-Core-Coda 纵向深度循环架构、潜空间测试时扩展、Inkling 2 Mini（24→48 层，Block AttnRes + 4 路零初始化 Rank-64 门控 + 5:1 混合 KV）与 GLM-5.4（78→106 层，逐 Token 更新门 + 跨循环 MLA/DSA 全局 KV 复用）。">
+<style>
+.lt-source-card{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:0 0 26px;
+  padding:10px 14px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+}
+.lt-source-card img{
+  width:36px;
+  height:36px;
+  border-radius:50%;
+  border:1px solid var(--line);
+  flex:none;
+  display:block;
+  background:#FFFFFF;
+}
+.lt-source-card figcaption{
+  margin:0;
+  font:400 13.5px/1.55 var(--f-sans);
+  color:var(--muted);
+}
+.lt-source-card figcaption b{
+  color:var(--ink);
+  font-weight:500;
+}
+.lt-lead-svg{
+  display:block;
+  width:100%;
+  height:auto;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+}
+.lt-grid-2{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0 22px;
+}
+@media (max-width:640px){.lt-grid-2{grid-template-columns:1fr}}
+.lt-card{
+  padding:14px 16px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 15px/1.65 var(--f-serif);
+}
+.lt-card b{
+  display:block;
+  font:600 13.5px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:5px;
+}
+.lt-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.lt-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 16px;
+}
+.lt-ctrl-row label{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  font:400 12.5px/1.3 var(--f-sans);
+  color:var(--ink-2);
+}
+.lt-ctrl-row input[type=range]{
+  width:112px;
+}
+.lt-ctrl-row output{
+  font:500 12px/1 var(--f-mono);
+  color:var(--ink);
+  min-width:2.4em;
+  font-variant-numeric:tabular-nums;
+}
+.lt-tag{
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:.04em;
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/llm/">LLM</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-looped-transformers" target="_blank" rel="noopener">Blog · Grootendorst</a>
+      <span>·</span>
+      <span>Maarten Grootendorst</span>
+    </p>
+    <h1>图解 Looped Transformers：深度循环架构、稳定门控与长上下文 KV 缓存设计</h1>
+    <p class="blog-subtitle">将解码器栈拆分为 Prelude → Looped Core（重复执行 $T$ 次）→ Coda，在不增加参数显存（VRAM）的前提下沿纵向深度循环精炼隐状态，并以零初始化低秩门控与跨循环混合 KV 缓存打通百万上下文推理。</p>
+    <p class="blog-byline">A Visual Guide to Looped Transformers · Maarten Grootendorst (Exploring Language Models, Dec 22, 2026) · <a href="https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-looped-transformers" target="_blank" rel="noopener">Original Post</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <svg class="lt-lead-svg" viewBox="0 0 840 330" role="img" aria-label="Looped Transformer 核心机制与 Inkling 2 Mini、GLM-5.4 深度扩展概览">
+        <defs>
+          <marker id="lt-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 Z" fill="var(--ink-2)"/>
+          </marker>
+          <marker id="lt-arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 Z" fill="var(--c1)"/>
+          </marker>
+        </defs>
+        <!-- Left panel: Prelude -> Looped Core (xT) -> Coda schematic -->
+        <text x="28" y="30" fill="var(--ink)" font-family="var(--f-sans)" font-size="14" font-weight="600">1. 纵向深度循环拓扑（Prelude → Core × T → Coda）</text>
+        <text x="28" y="48" fill="var(--muted)" font-family="var(--f-mono)" font-size="11.5">L_stored = L_pre + L_core + L_coda  |  L_eff = L_pre + T·L_core + L_coda</text>
+
+        <!-- Input node -->
+        <rect x="28" y="130" width="66" height="56" rx="5" fill="var(--bg)" stroke="var(--line-2)"/>
+        <text x="61" y="154" text-anchor="middle" fill="var(--ink)" font-family="var(--f-sans)" font-size="12" font-weight="500">Tokens</text>
+        <text x="61" y="171" text-anchor="middle" fill="var(--muted)" font-family="var(--f-mono)" font-size="11">Embed</text>
+        <line x1="94" y1="158" x2="116" y2="158" stroke="var(--ink-2)" stroke-width="1.4" marker-end="url(#lt-arr)"/>
+
+        <!-- Prelude -->
+        <rect x="120" y="114" width="84" height="88" rx="6" fill="var(--c3s)" stroke="var(--c3)" stroke-width="1.3"/>
+        <text x="162" y="142" text-anchor="middle" fill="var(--ink)" font-family="var(--f-sans)" font-size="12.5" font-weight="600">Prelude</text>
+        <text x="162" y="160" text-anchor="middle" fill="var(--c3)" font-family="var(--f-mono)" font-size="11.5">1× 执行</text>
+        <text x="162" y="180" text-anchor="middle" fill="var(--muted)" font-family="var(--f-sans)" font-size="11">输入编码</text>
+        <line x1="204" y1="158" x2="228" y2="158" stroke="var(--ink-2)" stroke-width="1.4" marker-end="url(#lt-arr)"/>
+
+        <!-- Looped Core -->
+        <rect x="232" y="88" width="144" height="140" rx="8" fill="var(--c1s)" stroke="var(--c1)" stroke-width="1.8"/>
+        <text x="304" y="112" text-anchor="middle" fill="var(--c1)" font-family="var(--f-sans)" font-size="13" font-weight="600">Looped Core</text>
+        <rect x="248" y="123" width="112" height="24" rx="4" fill="var(--bg)" stroke="var(--c1)"/>
+        <text x="304" y="139" text-anchor="middle" fill="var(--ink)" font-family="var(--f-mono)" font-size="11">Attention + KV</text>
+        <rect x="248" y="153" width="112" height="24" rx="4" fill="var(--bg)" stroke="var(--c1)"/>
+        <text x="304" y="169" text-anchor="middle" fill="var(--ink)" font-family="var(--f-mono)" font-size="11">MoE / FFN</text>
+        <rect x="248" y="183" width="112" height="24" rx="4" fill="var(--c5s)" stroke="var(--c5)"/>
+        <text x="304" y="199" text-anchor="middle" fill="var(--ink)" font-family="var(--f-mono)" font-size="10.8">Anchor / Gates</text>
+
+        <!-- Recurrence feedback arc -->
+        <path d="M 352 88 C 352 58, 256 58, 256 84" fill="none" stroke="var(--c1)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#lt-arr-acc)"/>
+        <rect x="268" y="53" width="72" height="19" rx="9" fill="var(--c1)" stroke="none"/>
+        <text x="304" y="66" text-anchor="middle" fill="var(--on-accent)" font-family="var(--f-mono)" font-size="11" font-weight="500">循环 T 次</text>
+
+        <!-- Coda -->
+        <line x1="376" y1="158" x2="400" y2="158" stroke="var(--ink-2)" stroke-width="1.4" marker-end="url(#lt-arr)"/>
+        <rect x="404" y="114" width="84" height="88" rx="6" fill="var(--c4s)" stroke="var(--c4)" stroke-width="1.3"/>
+        <text x="446" y="142" text-anchor="middle" fill="var(--ink)" font-family="var(--f-sans)" font-size="12.5" font-weight="600">Coda</text>
+        <text x="446" y="160" text-anchor="middle" fill="var(--c4)" font-family="var(--f-mono)" font-size="11.5">1× 执行</text>
+        <text x="446" y="180" text-anchor="middle" fill="var(--muted)" font-family="var(--f-sans)" font-size="11">读出预测</text>
+
+        <!-- Bottom note on left -->
+        <rect x="28" y="250" width="460" height="58" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+        <text x="42" y="272" fill="var(--ink)" font-family="var(--f-sans)" font-size="12.2" font-weight="500">固定显存（Fixed VRAM）胜出 vs. 固定算力（Fixed FLOPs）权衡</text>
+        <text x="42" y="293" fill="var(--muted)" font-family="var(--f-sans)" font-size="11.8">权重驻留显存仅计 1× L_stored；推理与训练算力按循环步数 T× 线性增长，专攻多步潜空间推理。</text>
+
+        <!-- Divider -->
+        <line x1="512" y1="20" x2="512" y2="310" stroke="var(--line)" stroke-width="1"/>
+
+        <!-- Right panel: Two flagship production blueprints -->
+        <text x="534" y="30" fill="var(--ink)" font-family="var(--f-sans)" font-size="14" font-weight="600">2. 两代代表性架构深度放大</text>
+        <text x="534" y="48" fill="var(--muted)" font-family="var(--f-mono)" font-size="11.5">均支持 1M 上下文窗口</text>
+
+        <!-- Inkling 2 Mini card -->
+        <rect x="534" y="68" width="280" height="112" rx="6" fill="var(--bg)" stroke="var(--c1)" stroke-width="1.3"/>
+        <text x="548" y="90" fill="var(--c1)" font-family="var(--f-sans)" font-size="13" font-weight="600">Inkling 2 Mini (~26B A3B · 开源权重)</text>
+        <text x="548" y="110" fill="var(--ink)" font-family="var(--f-mono)" font-size="11.8">6 Prelude + 12 Core × 3 + 6 Coda</text>
+        <rect x="548" y="121" width="116" height="16" rx="3" fill="var(--c3s)" stroke="var(--c3)"/>
+        <text x="606" y="133" text-anchor="middle" fill="var(--ink)" font-family="var(--f-mono)" font-size="10.5">24 存储层</text>
+        <rect x="548" y="143" width="232" height="16" rx="3" fill="var(--c1s)" stroke="var(--c1)"/>
+        <text x="664" y="155" text-anchor="middle" fill="var(--c1)" font-family="var(--f-mono)" font-size="10.5" font-weight="600">48 等效层 (2.0× · 对齐 ~600B Small)</text>
+        <text x="548" y="172" fill="var(--muted)" font-family="var(--f-sans)" font-size="11">Block AttnRes + 4× Rank-64 门 · 5:1 局部/全局 KV</text>
+
+        <!-- GLM-5.4 card -->
+        <rect x="534" y="196" width="280" height="112" rx="6" fill="var(--bg)" stroke="var(--c2)" stroke-width="1.3"/>
+        <text x="548" y="218" fill="var(--c2)" font-family="var(--f-sans)" font-size="13" font-weight="600">GLM-5.4 (~750B A40B · 续训演化)</text>
+        <text x="548" y="238" fill="var(--ink)" font-family="var(--f-mono)" font-size="11.8">50 外层 + 28 Core × 2 (基于 GLM-5)</text>
+        <rect x="548" y="249" width="170" height="16" rx="3" fill="var(--c3s)" stroke="var(--c3)"/>
+        <text x="633" y="261" text-anchor="middle" fill="var(--ink)" font-family="var(--f-mono)" font-size="10.5">78 存储层</text>
+        <rect x="548" y="271" width="232" height="16" rx="3" fill="var(--c2s)" stroke="var(--c2)"/>
+        <text x="664" y="283" text-anchor="middle" fill="var(--c2)" font-family="var(--f-mono)" font-size="10.5" font-weight="600">106 等效层 (1.36× · 零新增参数显存)</text>
+        <text x="548" y="300" fill="var(--muted)" font-family="var(--f-sans)" font-size="11">逐 Token 更新门 · Loop 2 复用 Loop 1 MLA/DSA + 局部窗</text>
+      </svg>
+      <figcaption>导读总览图：Looped Transformer 将传统解码器序列划分为单次执行的 <strong>Prelude</strong> 与 <strong>Coda</strong> 以及重复循环 $T$ 次的 <strong>Core</strong>。右侧对比原文剖析的两款百万上下文代表模型：从零预训练的 <code>Inkling 2 Mini</code>（24 存储层实现 48 等效层）与基于预训练基座续训的 <code>GLM-5.4</code>（78 存储层实现 106 等效层）。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>第三条扩展轴：纵向深度循环</strong>：在大模型参数规模扩展（加层扩容）与离散思维链扩展（生成更多 CoT Token）之外，Looped Transformer 通过 <strong>Prelude → Looped Core（循环 $T$ 次）→ Coda</strong> 复用同一组核心权重，在<strong>固定显存（Fixed VRAM）</strong>约束下放大有效计算深度 $L_{\text{eff}} = L_{\text{pre}} + T \cdot L_{\text{core}} + L_{\text{coda}}$。</li>
+          <li><strong>只增“知识操控”，不增“知识容量”</strong>：循环不增加唯一参数量，因此在 <code>SimpleQA</code> 等闭卷事实回忆基准上收益几乎持平，但在多步推理、代码与知识组合操控任务上持续提升；且支持单权重测试时弹性扩深（如 24 层冻结权重扩展至 60 等效层）与逐 Token 动态早退（<strong>MoR / Ouro / ACT</strong>）。</li>
+          <li><strong>跨循环稳定性靠“锚定 + 渐进门控”</strong>：朴素首尾直连会引发激活范数爆炸与分布漂移。<strong>Inkling 2 Mini</strong> 每轮从 Prelude 重启，通过 <strong>Block AttnRes</strong> 横向传入上轮块输出，并为 <code>Q</code>、<code>K</code>、<code>V</code> 与 <code>MoE</code> 设置 <strong>4 路零初始化 Rank-64 低秩门控</strong>（其中独立 MoE 门防止路由器每轮坍缩到同一批专家）；<strong>GLM-5.4</strong> 则采用<strong>逐 Token 动态更新门</strong>（首轮保守写入、次轮对难 Token 放大步长）。</li>
+          <li><strong>破解百万上下文的多轮 KV 缓存倍增</strong>：每轮隐状态变化导致 $(K, V)$ 不同。面对 <strong>1M 上下文</strong>，<strong>Inkling 2 Mini</strong> 在 12 层 Core 中采用 <strong>5:1 混合注意力</strong>（10 层 1,024-token 局部滑窗 + 2 层全局注意力）；<strong>GLM-5.4</strong> 让 Loop 2 直接复用 Loop 1 的 <strong>MLA 全局缓存与 DSA 稀疏索引</strong>（免重索引）并仅追加局部滑窗；<strong>MoR</strong> 与 <strong>NVIDIA Dory1.0-4B</strong> 则分别通过按路由筛选槽位与仅保留末轮缓存压平显存。</li>
+        </ul>
+      </div>
+
+      <figure class="lt-source-card">
+        <img src="fig/fig_01.png" alt="Exploring Language Models 专栏徽标" width="36" height="36">
+        <figcaption>图 1（原文专栏徽标）：本文精读自 Maarten Grootendorst 在 <b>Exploring Language Models</b> 发表的《A Visual Guide to Looped Transformers》（2026 年 12 月 22 日），原文围绕 Thinking Machines Lab 开源权重模型 <code>Inkling 2 Mini</code> 与 Z.ai <code>GLM-5.4</code> 系统拆解了深度循环架构。</figcaption>
+      </figure>
+
+      <h2 id="architecture" data-toc="架构原理与算力权衡">架构原理：Prelude → Looped Core → Coda</h2>
+      <p>大语言模型的性能提升长期依赖两条经典扩展律（Scaling Laws）：一是<strong>扩大模型参数规模</strong>（堆叠更多独立解码器层），二是<strong>扩展推理过程</strong>（输出更长、更精细的思维链 Chain-of-Thought）。随着 Thinking Machines Lab 发布开源权重模型 <code>Inkling 2 Mini</code> 以及 Z.ai 推出 <code>GLM-5.4</code>，第三条架构路径进入主流视野——<strong>Looped Transformers（循环 Transformer）</strong>。</p>
+      <p>在标准的仅解码器（Decoder-only）Transformer 中，输入提示词经分词与嵌入得到初始隐状态 $h_0$，随后依次穿过 $N$ 层拥有<strong>各自独立权重</strong>（Unique Weights）的解码器。沿水平方向展开这组层栈可以看到，每一层读取上一层输出并作一次变换，整条前向通路严格单遍执行：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_02.png" alt="标准 Transformer 水平展开示意：每个解码器持有独立权重，隐状态从 h0 逐步演化至 h3">
+        <figcaption>图 2（原文图 #5）：标准 Transformer 的单遍水平展开。每个 Decoder 持有独立参数权重，隐状态由 $h_0$ 逐层单向演化至 $h_3$，每层仅执行一次。</figcaption>
+      </figure>
+
+      <p>单纯靠堆叠独立层面临尖锐的系统两难：层数过浅时序列计算深度不足，模型推理表现受限；层数过深时唯一参数量线性膨胀，很快突破单卡或节点显存（VRAM）上限。Looped Transformer 通过把同一套解码器栈切分为三个功能明确的分段来解耦“参数存储深度”与“实际计算深度”：</p>
+      <ul>
+        <li><strong>Prelude（前奏层，$L_{\text{pre}}$ 层）</strong>：前部非循环解码器，仅运行 $1$ 次，负责将原始输入 Token 编码为结构化语义表征。</li>
+        <li><strong>Core（核心循环层，$L_{\text{core}}$ 层）</strong>：中部共享权重的解码器栈，在单次前向传播中重复循环执行 $T$ 次（原文亦记作 $R$ 次），对隐状态作多轮迭代精炼。</li>
+        <li><strong>Coda（尾声层，$L_{\text{coda}}$ 层）</strong>：后部非循环解码器，仅运行 $1$ 次，负责将循环收敛后的隐状态映射回词表分布以完成下一 Token 预测。</li>
+      </ul>
+      <p>实验研究（如 Ekbote 等人，<code>arXiv:2610.40325</code>）表明，保留首尾两段外层不参与循环、仅循环中间 Core，能够在推理速度与模型质量之间取得显著优于“全栈整体循环”的平衡。以原文给出的 8 层模型为例：令 Prelude = $2$ 层（Decoder 1–2）、Core = $4$ 层（Decoder 3–6，循环 $T=3$ 次）、Coda = $2$ 层（Decoder 7–8），则实际驻留显存的<strong>存储层数</strong>与展开后的<strong>等效深度</strong>分别为：</p>
+      <div class="eq">
+        $$L_{\text{stored}} = L_{\text{pre}} + L_{\text{core}} + L_{\text{coda}} = 2 + 4 + 2 = 8, \qquad L_{\text{eff}} = L_{\text{pre}} + T \cdot L_{\text{core}} + L_{\text{coda}} = 2 + 3 \times 4 + 2 = 16$$
+      </div>
+      <p>在 Core 的每一轮循环内部，Decoder 3 至 Decoder 6 像常规 Transformer 一样顺序执行；核心层权重始终固定不变，唯有隐状态随循环轮次从 $h^{(0)}$ 逐步精炼至 $h^{(T)}$。</p>
+
+      <h3>纵向深度循环 vs. RNN 横向时间循环</h3>
+      <p>权重复用容易让人联想到循环神经网络（RNN），但两者的循环维度正交。<strong>RNN 沿序列时间轴（Token Time）横向循环</strong>，每次只能串行步进一个 Token 并更新单一隐向量；而 <strong>Looped Transformer 仍通过自注意力机制并行处理整个上下文序列中的所有 Token，转而沿解码器深度轴（Decoder Depth）纵向循环</strong>：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_03.png" alt="RNN 沿 Token 时间轴横向串行循环与 Looped Transformer 沿解码器深度轴纵向并行循环的对比">
+        <figcaption>图 3（原文图 #9）：循环维度的根本差异。左侧 RNN 沿 Token 时间轴横向循环，逐词串行更新 $h_1 \to h_2 \to h_3$；右侧 Looped Transformer 对所有输入词并行执行自注意力，但沿解码器深度轴纵向重复穿过 Loop 1 → Loop 2 → Loop 3。</figcaption>
+      </figure>
+
+      <h3>并非免费午餐：Fixed VRAM 与 Fixed FLOPs 的双向权衡</h3>
+      <p>将同一组 Core 解码器循环 $T=3$ 次，依然需要消耗单遍执行该 Core <strong>$3$ 倍的原始浮点算力（FLOPs）</strong>。这一物理约束划定了 Looped Transformer 的精确适用边界：</p>
+      <div class="lt-grid-2">
+        <div class="lt-card">
+          <b>固定显存预算（Fixed VRAM）→ Looped 胜出</b>
+          当硬件受限于显存容量或内存带宽（Memory-bound）时，无法再塞入更多独立解码器层。此时复用驻留显存的 Core 权重多跑几轮循环，无需额外参数显存即可换取更深的序列计算图与更强的推理表现。
+        </div>
+        <div class="lt-card">
+          <b>固定算力预算（Fixed FLOPs）→ 标准架构胜出</b>
+          当对比双方拥有完全相同的解码器执行步数（相同 FLOPs）且显存充裕时，标准非循环 Transformer 往往更优——因为它的每一步都拥有独立参数（$L_{\text{eff}}$ 组唯一权重而非 $L_{\text{stored}}$ 组），总参数知识容量更大。
+        </div>
+      </div>
+
+      <h2 id="latent-reasoning" data-toc="潜空间推理与动态早退">潜空间推理：知识容量 vs. 知识操控与动态早退</h2>
+      <p>为什么让同一组权重反复处理同一个输入会有收益？核心机制在于<strong>潜空间推理（Latent Reasoning）</strong>。当前扩展大模型推理计算量的路径可归纳为三类范式：</p>
+      <ol>
+        <li><strong>离散思维链（Chain-of-Thought, CoT）</strong>：在输出最终答案前自回归生成更多离散推理 Token，推理过程暴露在词表空间，但序列长度与 KV 缓存随思维链拉长而线性增长。</li>
+        <li><strong>连续潜向量自回归（如 Coconut）</strong>：不再把每步思考投影回离散词表，而是将连续隐状态直接作为下一步输入嵌入回喂给模型（Hao 等人，<code>arXiv:2412.06769</code>），仍沿水平序列步扩展。</li>
+        <li><strong>Looped Transformer 深度内迭代</strong>：<strong>保持序列长度严格不变</strong>，在单个 Token 时间步内部通过纵向循环解码器投入更多算力。</li>
+      </ol>
+      <p>理论与实验工作（Giannou 等人 2023“可编程计算机”视角、Yang 等人 2023 算法学习、Fan 等人 2024 长度泛化）证实，Core 的多轮循环在功能上等价于<strong>迭代精炼算法（Iterative Refinement）</strong>。在第 1 轮循环结束时，模型对下一 Token 的预测概率往往分散在多个候选词上，置信度较低；经过第 2、3 轮循环反复借助注意力与前馈网络重加权上下文后，概率质量逐步向正确答案尖锐集中。</p>
+
+      <h3>知识容量（Capacity）与知识操控（Manipulation）的分野</h3>
+      <p>深度循环带来了一个极具启发性的实验分化：由于循环<strong>没有增加哪怕一个新参数</strong>，模型权重中记忆的世界事实总量不会随循环次数增长。原文指出，这导致参数知识记忆与知识推理操控彻底解耦：</p>
+      <ul>
+        <li><strong>闭卷事实回忆（如 <code>SimpleQA</code>）完全持平</strong>：模型不知道的冷门事实，循环再多轮也无法凭空检索出来。</li>
+        <li><strong>多步知识操控（数学推导、代码生成、算法执行与多跳组合）稳步攀升</strong>：当所需事实已存在于上下文或现有参数中，额外循环提供了多步组合、校验与修正隐表征的算力深度。</li>
+      </ul>
+
+      <h3>单权重测试时弹性扩深与逐 Token 动态早退</h3>
+      <p>由于 Core 的输入与输出共享同一隐空间维度，推理时可以灵活调节循环次数 $T$ 来实现<strong>测试时计算扩展（Test-Time Compute Scaling）</strong>。例如同一个冻结在显存中的 <strong>24 层 Checkpoint</strong>（6 Prelude + 12 Core + 6 Coda），无需重新加载权重即可按任务难度在测试时从 $T=1$（24 层）弹性伸缩至 $T=2$（36 层）、$T=3$（48 层）乃至 $T=4$（<strong>60 等效层</strong>）。</p>
+      <p>更进一步，自然语言中充斥着大量无需深思即可预测的模板词（如 <code>"The"</code>、<code>"new"</code>、<code>"this"</code>）。借鉴自适应计算时间 <strong>ACT</strong>（Graves, 2016）、<strong>Ouro</strong>（Zhu 等人, 2025）与<strong>递归混合 Mixture-of-Recursions（MoR）</strong>（Bae 等人, 2025），模型可以在每轮循环末尾挂载轻量级逐 Token 路由器（Per-Token Router）：当某位置预测置信度已足够高时即刻<strong>早退（Early Exit）</strong>，仅将困难推理位置送入更深轮次循环：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_04.png" alt="逐 Token 动态早退机制：简单提示词如 The、new 在 Loop 1 后直接退出，困难词如 think 继续深入 Loop 3">
+        <figcaption>图 4（原文图 #15）：逐 Token 动态早退（Per-Token Early Exit / MoR）。<code>"The"</code> 与 <code>"new"</code> 在 Loop 1 后即退出，<code>"looped"</code> 与 <code>"models"</code> 在 Loop 2 后退出，仅高不确定性的核心词 <code>"think"</code> 走满 Loop 3 输出 <code>"deeper"</code>，把测试时算力精确集中到难 Token 上。</figcaption>
+      </figure>
+
+      <h2 id="loop-stability" data-toc="稳定循环动力学">稳定循环动力学：从锚点重注入到零初始化门控</h2>
+      <p>如果天真地把 Core 最后一层的输出直接连回第一层输入反复循环，模型训练与推理很快就会遭遇<strong>激活爆炸（Exploding Activations）</strong>：残差更新在多轮循环间快速复利累加，隐状态范数剧烈膨胀并漂移出常规分布（Out-of-Distribution），同时令下游单次执行的 Coda 承受剧烈的输入分布“休克（Activation Shock）”。</p>
+      <p>从深度均衡模型（<strong>Deep Equilibrium Models, DEQ</strong>；Bai 等人, 2019, <code>arXiv:1909.01377</code>）的动力学视角看，健康的循环层应当表现为受控的收缩映射：随着循环轮数增加，每一步隐状态增量 $\|\Delta h^{(t)}\|$ 逐步缩小并螺旋收敛到稳定的不动点（Fixed Point）$h^*$，而非向外发散。围绕这一目标，社区演化出三代跨循环稳定机制：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_05.png" alt="三种跨循环稳定机制对比：Prelude Anchor 锚点相加、Inkling 2 Mini 的 Prelude 重启加 Rank-64 门控、GLM-5.4 的逐 Token 更新门">
+        <figcaption>图 5（原文图 #25）：三代跨循环稳定架构并排对比。（左）<strong>Prelude Anchor</strong> 在每轮循环起始重新注入 Prelude 输出以锚定分布；（中）<strong>Inkling 2 Mini</strong> 每轮从 Prelude 重启，并通过 <code>rank-64</code> 低秩门控横向融合上一轮的 Block AttnRes 输出；（右）<strong>GLM-5.4</strong> 以逐 Token 更新门直接调控每轮写入幅度（L1 保守小步更新，L2 在困难 Token 上开大更新幅度）。</figcaption>
+      </figure>
+
+      <h3>1. Prelude 锚点重注入（Geiping et al., 2025）</h3>
+      <p>Geiping 等人（<code>arXiv:2502.05171</code>）在小规模递归深度模型中普及了<strong>锚点（Anchor）</strong>设计：每一轮循环开始时，不再单独依赖上一轮末尾的原始激活，而是将 <strong>Prelude 的输出 $h_{\text{pre}}$ 重新注入</strong>，使隐状态始终锚定在原始提示词编码附近。锚点法有效抑制了小模型的范数发散，但跨轮过渡仍偏生硬，深层大模型在循环交界处与 Coda 入口处依然存在残余的激活休克。</p>
+
+      <h3>2. Inkling 2 Mini：Block AttnRes 横向记忆 + 4 路零初始化 Rank-64 门控</h3>
+      <p><code>Inkling 2 Mini</code> 将中间 12 层 Core 循环 3 次，在保留“每轮从 Prelude 输出重新起步”的基础上，引入了两项精细的跨轮耦合设计：</p>
+      <ul>
+        <li><strong>Block Attention Residuals（Block AttnRes）横向传值</strong>：标准 Transformer 用等权加法（$+$）累加残差，层数极深时早期关键特征易被稀释。Kimi 团队提出的 <strong>Attention Residuals</strong>（<code>arXiv:2603.15031</code>）改用学习到的查询向量对历史层输出计算逐 Token Softmax 注意力权重；为控制开销，<strong>Block AttnRes</strong> 将解码器分组为块（Block），仅在块粒度做注意力聚合。在 <code>Inkling 2 Mini</code> 中，Loop 1 运行时保存各个解码器块的聚合输出 $m$；进入 Loop 2 时，每一层解码器并非只在循环入口加一次上一轮结果，而是<strong>横向（Sideways）接收上一轮保存的块输出 $m$</strong>。</li>
+        <li><strong>为 Q、K、V 与 MoE 独立配置 4 路零初始化 Rank-64 低秩门控</strong>：在每个循环解码器内部，当前轮隐状态 $x$ 与上一轮保存块输出 $m$ 不会合并成单一共享向量，而是分别经由 <strong>4 个独立的低秩门控（秩为 64）</strong>送入注意力的 <code>Q</code>、<code>K</code>、<code>V</code> 投影与 <code>MoE</code>（混合专家）模块。每个门先将 $x$ 与 $m$ 压缩至 64 维瓶颈以控制参数开销，再上投影生成两个逐通道控制向量 $f_k$ 与 $g_k$，按如下公式逐通道混合：</li>
+      </ul>
+      <div class="eq">
+        $$\tilde{x}_k = (1 - f_k) \odot x + g_k \odot m, \qquad k \in \{Q,\; K,\; V,\; \text{MoE}\}$$
+      </div>
+      <p><strong>零初始化防休克机制</strong>：训练启动时刻，上投影权重使 $f_k = \mathbf{0},\; g_k = \mathbf{0}$，此时 $\tilde{x}_k = 1 \cdot x + 0 \cdot m = x$——所有跨循环门控<strong>完全关闭</strong>，上一轮信息零注入，彻底消除了训练初期的激活休克；随着训练推进，模型按需缓慢打开门控，自主学习每个子模块在各轮循环需要吸纳多少前序循环表征。</p>
+      <p><strong>为什么 MoE 必须拥有专属的第 4 路门控？</strong>如果 MoE 路由器（Router）在不同循环轮次看到高度相似的隐状态输入，它会机械地在 Loop 1、Loop 2、Loop 3 <strong>反复挑出完全相同的那几名专家</strong>，导致稀疏参数容量在深度循环中被闲置。赋予 MoE 专属的 Rank-64 门控后，跨轮混合主动偏移了送入路由器的输入分布，使每一轮循环得以<strong>激活不同的专家组合</strong>，在固定显存下撬动更丰富的稀疏专家能力。</p>
+
+      <h3>3. GLM-5.4：逐 Token 动态更新门（Per-Token Update Gates）</h3>
+      <p><code>GLM-5.4</code> 没有采用 Prelude 重启路线，而是沿直通残差流在每轮循环挂载轻量级<strong>逐 Token 更新门（Per-Token Update Gates）</strong>，根据当前所处循环轮次与 Token 语义动态调节隐状态写入步长：在 <strong>Loop 1</strong> 中门控开度保守，仅对隐状态作温和微调以平稳建立全局上下文；进入 <strong>Loop 2</strong> 后，简单 Token 的更新步长继续收缩趋零，而复杂推理位置上的门控显著张开，允许模型在难 Token 上执行更大幅度的潜空间修正。</p>
+
+      <!-- Interactive Visualization 2: Loop Dynamics & MoE Routing Simulator -->
+      <figure class="blog-figure viz" id="viz-dynamics">
+        <div class="viz-h">
+          <b>交互实验 1 · 循环动力学收敛轨迹与跨轮 MoE 专家路由模拟器</b>
+          <span id="dyn-badge">Inkling 2 Mini · 4× Rank-64 门控</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="dyn-traj-svg" viewBox="0 0 380 265" aria-label="潜空间隐状态跨循环演化轨迹与范数包络"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="dyn-moe-svg" viewBox="0 0 380 265" aria-label="各轮循环激活的 MoE 专家分布对比"></svg>
+          </div>
+        </div>
+        <div class="lt-ctrl-stack">
+          <div class="lt-ctrl-row">
+            <span class="lt-tag">稳定策略</span>
+            <div class="seg" id="dyn-mode-seg" role="group" aria-label="跨循环稳定机制选择">
+              <button type="button" data-v="naive">朴素直连</button>
+              <button type="button" data-v="anchor">Prelude 锚点</button>
+              <button type="button" data-v="inkling" aria-pressed="true">Inkling 2 Mini</button>
+              <button type="button" data-v="glm">GLM-5.4 更新门</button>
+            </div>
+          </div>
+          <div class="lt-ctrl-row">
+            <label>循环轮数 $T$
+              <input type="range" id="dyn-loops" min="2" max="6" step="1" value="3">
+              <output id="dyn-loops-out">3</output>
+            </label>
+            <label id="dyn-gate-wrap">门控训练开度 $\gamma$
+              <input type="range" id="dyn-gate" min="0" max="100" step="5" value="75">
+              <output id="dyn-gate-out">0.75</output>
+            </label>
+            <label id="dyn-moegate-wrap" style="cursor:pointer">
+              <input type="checkbox" id="dyn-moegate" checked style="accent-color:var(--accent)">
+              <span>启用独立第 4 路 MoE 门控</span>
+            </label>
+          </div>
+        </div>
+        <div class="viz-read" id="dyn-read"></div>
+        <figcaption>原理性动力学仿真（对应原文“The Loop”一节）：左图展示隐状态在潜平面向目标不动点 $h^*$ 收敛或发散出界（虚线圆为正常分布边界 OOD 阈值）；右图展示 8 个代表性 MoE 专家槽位在各轮循环中的 Top-2 激活情况。在 <code>Inkling 2 Mini</code> 模式下取消勾选“启用独立第 4 路 MoE 门控”，可直观复现原文指出的<strong>跨循环专家坍缩</strong>（每轮重复命中同一对专家）；将 $\gamma$ 拉回 <code>0.00</code> 则对应训练初始零初始化状态（$f=g=0$，完全屏蔽跨轮冲击）。</figcaption>
+      </figure>
+
+      <h2 id="kv-cache" data-toc="长上下文 KV 缓存压缩">破解每轮循环的 KV Cache 爆炸</h2>
+      <p>稳定住激活分布与专家路由之后，Looped Transformer 在工程落地时还会撞上第二个硬瓶颈——<strong>长上下文 KV 缓存倍增</strong>。标准自回归推理通过缓存历史 Token 的 Key 与 Value 张量避免重复计算；但在循环架构中，<strong>每一轮循环穿过 Core 时隐状态 $h^{(t)}$ 已经改变，因而每一轮都会生成截然不同的 $(K^{(t)}, V^{(t)})$</strong>。</p>
+      <p>短提示词下为每轮单独存一份 KV 尚可承受，但 <code>Inkling 2 Mini</code> 与 <code>GLM-5.4</code> 均支持 <strong>1,000,000（1M）Token 的超长上下文窗口</strong>！若在 1M 上下文下按循环轮数把全套全局 KV 缓存直接乘以 $3\times$ 或在 28 层深核上乘以 $2\times$，推理显存将被瞬间击穿（完全违背循环架构“省显存”的初衷）。围绕这一矛盾，工业界演化出四条截然不同的 KV 压缩路线：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_06.png" alt="三种 KV 缓存方案对比：朴素循环 3 倍全量缓存、Inkling 2 Mini 的 5:1 局部全局混合缓存、GLM-5.4 的全局复用加局部滑窗">
+        <figcaption>图 6（原文图 #29）：百万上下文下的三种核心 KV 缓存架构对比。（左）<strong>Naive Looping</strong> 每轮保存独立全长 KV，显存暴涨至 $3\times$；（中）<strong>Inkling 2 Mini</strong> 保留每轮独立缓存，但在 12 层 Core 中采用 <code>5:1</code> 混合注意力（每轮仅 2 层粉色全局缓存 + 10 层绿色 1,024-token 局部滑窗）；（右）<strong>GLM-5.4</strong> 让 Loop 2 直接复用 Loop 1 的稀疏全局 KV 与 DSA 索引（虚线框），仅在近期局部滑窗内写入新 KV（绿框）。</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>Inkling 2 Mini：每轮独立缓存 + 5:1 局部/全局混合注意力</strong>。Thinking Machines Lab 选择保留各轮循环各自独立的 KV 缓存以确保表征精度，但通过混合注意力大幅削减单轮体积：在 12 层 Core 的每一轮循环中，<strong>10 层采用窗口长度仅为 1,024 Token 的局部滑动窗口注意力（Local Sliding-Window Attention）</strong>，<strong>仅 2 层使用全长全局注意力（Global Attention）</strong>。凭借 <code>5:1</code> 的局部/全局配比，在 1M 上下文下，单轮 Core 的全局 KV 层数从 12 层骤降至 2 层（3 轮合计仅 6 层等效 1M 全局缓存，较朴素 36 层核心全局缓存削减约 <strong>83%</strong>）。</li>
+        <li><strong>GLM-5.4：跨循环共享 MLA 全局缓存与 DSA 索引 + 局部滑窗覆写</strong>。<code>GLM-5.4</code> 的注意力层结合了<strong>多头潜在注意力（Multi-head Latent Attention, MLA）</strong>与 <strong>DeepSeek 稀疏注意力（DeepSeek Sparse Attention, DSA）</strong>，且其 Core 高达 <strong>28 层</strong>（远深于 Inkling 的 12 层），存两套 28 层全局缓存代价过高。Z.ai 利用了“相邻循环轮次的远距离上下文 KV 高度重叠”这一性质：在 <strong>Loop 2</strong> 中，模型<strong>直接读取 Loop 1 已生成的压缩全局 KV 缓存以及 Loop 1 选出的精确 DSA 稀疏注意力索引</strong>（同时省去了昂贵的百万 Token 二次稀疏重索引计算！），随后<strong>仅在一个小型局部滑动窗口内写入 Loop 2 自己的新鲜 KV 条目</strong>。原文援引 Ekbote 等人 [3] 的实验强调：若完全只复用 Loop 1 缓存而不加局部窗，邻近 Token 因缺乏更新后的 $(K, V)$ 会导致生成质量明显受损；补上一小段每轮独立的局部滑窗即可用极低显存代价（<code>~1× 全局 + 1 局部窗</code>）追回绝大部分质量损失。</li>
+        <li><strong>MoR 按路由动态分配槽位 vs. NVIDIA Dory1.0-4B 仅保留末轮缓存</strong>：更激进的设计进一步压低上限。<strong>Mixture-of-Recursions（MoR）</strong> [10] 仅为被路由器送入更深轮次的未早退 Token 分配深层 KV 槽位；而 <strong>NVIDIA <code>Dory1.0-4B</code></strong>（Fishman 等人, 2026, <code>arXiv:2611.03998</code>，Looped Normalized-GPT）干脆在自回归步结束后丢弃前序轮次缓存、<strong>仅保留最后一轮循环（Last-Loop-Only）的 KV 缓存</strong>，使 KV 显存占用在 1、2 或 4 轮循环下保持<strong>绝对恒定（Flat $1\times$）</strong>。</li>
+      </ul>
+
+      <!-- Interactive Visualization 1 (Required flagship simulator): Effective Depth, Weight Memory & KV Cache Simulator -->
+      <figure class="blog-figure viz" id="viz-kv-sim">
+        <div class="viz-h">
+          <b>交互实验 2 · Looped Transformer 有效深度、权重显存与长上下文 KV Cache 模拟器</b>
+          <span id="sim-preset-tag">预设：Inkling 2 Mini (24→48 层 · 1M 上下文)</span>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="sim-stack-svg" viewBox="0 0 380 290" aria-label="存储层栈与展开后有效深度对比示意图"></svg>
+          </div>
+          <div class="viz-stage">
+            <svg id="sim-bars-svg" viewBox="0 0 380 290" aria-label="有效深度、参数权重体积与 KV Cache 占用比例图"></svg>
+          </div>
+        </div>
+        <div class="lt-ctrl-stack">
+          <div class="lt-ctrl-row">
+            <span class="lt-tag">模型预设</span>
+            <div class="seg" id="sim-preset-seg" role="group" aria-label="典型架构预设">
+              <button type="button" data-v="inkling" aria-pressed="true">Inkling 2 Mini</button>
+              <button type="button" data-v="glm">GLM-5.4</button>
+              <button type="button" data-v="dory">24→60 层弹性扩深</button>
+              <button type="button" data-v="toy">8 层教学示例</button>
+            </div>
+          </div>
+          <div class="lt-ctrl-row">
+            <label>Prelude $L_{\text{pre}}$
+              <input type="range" id="sim-pre" min="0" max="30" step="1" value="6">
+              <output id="sim-pre-out">6</output>
+            </label>
+            <label>Core $L_{\text{core}}$
+              <input type="range" id="sim-core" min="2" max="32" step="2" value="12">
+              <output id="sim-core-out">12</output>
+            </label>
+            <label>Coda $L_{\text{coda}}$
+              <input type="range" id="sim-coda" min="0" max="30" step="1" value="6">
+              <output id="sim-coda-out">6</output>
+            </label>
+            <label>循环次数 $T$
+              <input type="range" id="sim-loops" min="1" max="6" step="1" value="3">
+              <output id="sim-loops-out">3×</output>
+            </label>
+          </div>
+          <div class="lt-ctrl-row">
+            <span class="lt-tag">KV 策略</span>
+            <div class="seg" id="sim-kv-seg" role="group" aria-label="KV 缓存策略">
+              <button type="button" data-v="naive">Naive Full</button>
+              <button type="button" data-v="inkling" aria-pressed="true">Inkling 5:1 混合</button>
+              <button type="button" data-v="glm">GLM 共享全局+窗</button>
+              <button type="button" data-v="last">Last-Loop Only</button>
+            </div>
+            <label>上下文 $S$
+              <select id="sim-ctx" aria-label="上下文窗口长度">
+                <option value="4096">4K tokens</option>
+                <option value="32768">32K tokens</option>
+                <option value="131072">128K tokens</option>
+                <option value="1000000" selected>1M tokens</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="viz-read" id="sim-read"></div>
+        <figcaption>定量核算说明：左图对比当前配置的<strong>实际驻留权重层数</strong> $L_{\text{stored}}$ 与循环展开后的<strong>等效计算深度</strong> $L_{\text{eff}}$；右图以“等效全长（$S$-token）全局层数”为单位精确核算 KV Cache 体积。<code>Inkling 5:1 混合</code>按每 6 层含 1 层全局（$S$）+ 5 层 1,024-token 局部窗折算；<code>GLM 共享全局+窗</code>在 Loop $2\dots T$ 零复制 Core 全局缓存，仅追加局部滑窗（按 4,096-token 窗口折算；注：原文披露 <code>GLM-5.4</code> 共 78 层、中间 28 层循环，模拟器将剩余 50 层外层对称拆为 $25+25$）；<code>Last-Loop Only</code> 对应 <code>Dory1.0-4B</code> 仅保留末轮缓存。</figcaption>
+      </figure>
+
+      <h2 id="training-blueprints" data-toc="训练管线与旗舰蓝图">训练管线与两代旗舰架构蓝图</h2>
+      <p>拥有了无休克门控与低开销 KV 缓存后，最后一个核心工程问题是：<strong>应该从零预训练 Looped Transformer，还是从现成预训练基座半途改造？</strong><code>Inkling 2 Mini</code> 与 <code>GLM-5.4</code> 恰好代表了这两条互补的训练路线。</p>
+
+      <h3>路线一：从零预训练 + 专家剪枝 + 1T Token 蒸馏（Inkling 2 Mini）</h3>
+      <p>Thinking Machines Lab 从头训练了开源权重模型 <code>Inkling 2 Mini</code>（<code>~26B A3B</code>，即总参数约 26B、单层激活约 3B），完整流水线包含四步：</p>
+      <ol>
+        <li><strong>零初始化门控从头预训练</strong>：在预训练开始前将全部 4 路 Rank-64 门控置零（$f=g=0$），让模型在无跨轮冲击的条件下逐步学会开启门控、利用 3 轮循环精炼表征。</li>
+        <li><strong>大幅专家剪枝（384 → 128 Experts）</strong>：预训练完成后，团队砍掉了三分之二的稀疏专家（从 <strong>384 个剪枝至 128 个</strong>），以打造体积更小、推理更快的高效模型。</li>
+        <li><strong>1 万亿（1T）Token 教师蒸馏修复</strong>：使用未剪枝的 384 专家教师模型在 <strong>1 Trillion 蒸馏 Token</strong> 上恢复剪枝损失的能力。</li>
+        <li><strong>常规后训练</strong>：最后依次执行监督微调（SFT）与强化学习（RL）。</li>
+      </ol>
+      <p>尤为引人注目的是它与非循环同族模型 <code>Inkling 2 Small</code> 的结构对照：<code>Inkling 2 Small</code> 拥有<strong>近 600B 参数</strong>与 <strong>48 层实际存储深度</strong>；而 <code>Inkling 2 Mini</code> 仅存储 <strong>24 层解码器</strong>（6 层 Prelude + 12 层 Core + 6 层 Coda），通过将 12 层 Core 循环 3 次，以约二十三分之一的总参数体积达到了<strong>完全相同的 48 层等效计算深度</strong>：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_07.png" alt="Inkling 2 Mini (~26B A3B) 完整架构蓝图：6 层 Prelude、12 层 Core 循环 3 次、6 层 Coda，以 24 存储层达到与 48 层 Inkling 2 Small 相同的 48 等效层">
+        <figcaption>图 7（原文图 #33）：<code>Inkling 2 Mini</code>（<code>~26B A3B</code>）完整架构蓝图。左侧展示 6 层 Prelude → 12 层 Core（含 5:1 局部/全局注意力、Prelude 重启 + 每轮独立 KV、MoE 及 4 路 Rank-64 门控，循环 $3\times$）→ 6 层 Coda → RMSNorm → LM Head；右侧展示其以 24 存储层实现与 <code>Inkling 2 Small</code>（~600B，48 存储层）相等的 48 层有效深度。</figcaption>
+      </figure>
+
+      <h3>路线二：免从零预训练，直接基于成熟基座后程续训（GLM-5.4）</h3>
+      <p>与前者相反，Z.ai 在构建 <code>GLM-5.4</code>（<code>~750B A40B</code>，总参数约 750B、激活约 40B）时<strong>完全跳过了从零预训练循环模型</strong>的高昂开销。既然前文已经揭示“循环提升的是多步推理操控能力，而非参数化事实记忆”，那么最耗费算力的海量世界知识预训练根本无需带着循环重跑一遍。</p>
+      <p>因此，<code>GLM-5.4</code> 直接从已经预训练完毕的 <strong>78 层 <code>GLM-5</code> 基座 Checkpoint</strong> 出发，在后续训练阶段（Continued Training）选定中间 <strong>28 层作为 Core 循环 2 次</strong>，配合逐 Token 更新门与 Loop-1 MLA/DSA 全局缓存复用，在保持实际存储层数仍为 <strong>78 层</strong>（零新增模型权重体积）的前提下，将有效计算深度直接推高至 <strong>106 层</strong>（$50 + 28 \times 2 = 106$）：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_08.jpg" alt="GLM-5.4 (~750B A40B) 完整架构蓝图：基于 78 层 GLM-5 基座将中间 28 层循环 2 次，以相同权重体积扩展至 106 等效层">
+        <figcaption>图 8（原文图 #34）：<code>GLM-5.4</code>（<code>~750B A40B</code>）完整架构蓝图。以 78 层 <code>GLM-5 Base</code> 为起点续训，保留首尾非循环层并将中间 28 层 Core（MLA + Sparse Attention、Loop-1 KV/DSA 复用 + 局部窗、MoE 及逐 Token 更新门）循环 $2\times$，在相同 78 层存储足迹下将有效深度提升至 106 层。</figcaption>
+      </figure>
+
+      <h3>代表性循环架构横评图谱与精确参数表</h3>
+      <p>下图按实际比例汇总了原文涉及的四款核心对比模型在<strong>存储层数（Stored Layers）</strong>与<strong>等效计算层数（Effective Layers）</strong>上的缩放关系，并在下方折叠表中列出全部架构与训练细节：</p>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>存储层数（显存足迹）vs. 等效计算深度（序列步数）定量对比</b>
+          <span>原文披露精确层数比例</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 740 228" aria-label="Inkling 2 Mini、Inkling 2 Small、GLM-5 Base 与 GLM-5.4 存储层与等效深度比例条形图">
+            <!-- Grid ticks: max 110 layers -> scale: x0=195, maxW=470 => 1 layer = 4.2727 px -->
+            <line x1="195" y1="22" x2="195" y2="192" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="297.5" y1="22" x2="297.5" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="400.1" y1="22" x2="400.1" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="528.3" y1="22" x2="528.3" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="647.9" y1="22" x2="647.9" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <text x="195" y="16" text-anchor="middle" class="m" fill="var(--muted)">0</text>
+            <text x="297.5" y="16" text-anchor="middle" class="m" fill="var(--muted)">24</text>
+            <text x="400.1" y="16" text-anchor="middle" class="m" fill="var(--muted)">48</text>
+            <text x="528.3" y="16" text-anchor="middle" class="m" fill="var(--muted)">78</text>
+            <text x="647.9" y="16" text-anchor="middle" class="m" fill="var(--muted)">106 层</text>
+
+            <!-- Row 1: Inkling 2 Mini (24 stored -> 48 eff) -->
+            <text x="183" y="47" text-anchor="end" class="t">Inkling 2 Mini (~26B A3B)</text>
+            <rect x="195" y="31" width="205.1" height="12" rx="3" fill="var(--c1)"/>
+            <rect x="195" y="46" width="102.5" height="10" rx="3" fill="var(--c3)"/>
+            <text x="407" y="42" class="m" fill="var(--c1)">48 等效层 (2.00× 深度放大)</text>
+            <text x="304" y="55" class="m" fill="var(--muted)">24 存储层 (6 + 12×3 + 6)</text>
+
+            <!-- Row 2: Inkling 2 Small (48 stored -> 48 eff) -->
+            <text x="183" y="90" text-anchor="end" fill="var(--ink-2)">Inkling 2 Small (~600B)</text>
+            <rect x="195" y="74" width="205.1" height="12" rx="3" fill="var(--line-2)"/>
+            <rect x="195" y="89" width="205.1" height="10" rx="3" fill="var(--c3)"/>
+            <text x="407" y="85" class="m" fill="var(--ink-2)">48 等效层 (1.00× 非循环同族)</text>
+            <text x="407" y="98" class="m" fill="var(--muted)">48 存储层</text>
+
+            <!-- Row 3: GLM-5.4 (78 stored -> 106 eff) -->
+            <text x="183" y="135" text-anchor="end" class="t">GLM-5.4 (~750B A40B)</text>
+            <rect x="195" y="119" width="452.9" height="12" rx="3" fill="var(--c2)"/>
+            <rect x="195" y="134" width="333.3" height="10" rx="3" fill="var(--c3)"/>
+            <text x="654" y="130" class="m" fill="var(--c2)">106 层</text>
+            <text x="535" y="143" class="m" fill="var(--muted)">78 存储层 (50 + 28×2 · 1.36×)</text>
+
+            <!-- Row 4: GLM-5 Base (78 stored -> 78 eff) -->
+            <text x="183" y="178" text-anchor="end" fill="var(--ink-2)">GLM-5 Base</text>
+            <rect x="195" y="162" width="333.3" height="12" rx="3" fill="var(--line-2)"/>
+            <rect x="195" y="177" width="333.3" height="10" rx="3" fill="var(--c3)"/>
+            <text x="535" y="173" class="m" fill="var(--ink-2)">78 等效层 (1.00× 续训起点)</text>
+            <text x="535" y="186" class="m" fill="var(--muted)">78 存储层</text>
+
+            <!-- Legend -->
+            <rect x="195" y="206" width="12" height="10" rx="2" fill="var(--c1)"/>
+            <text x="212" y="215" font-size="12" fill="var(--muted)">Inkling 等效深度</text>
+            <rect x="322" y="206" width="12" height="10" rx="2" fill="var(--c2)"/>
+            <text x="339" y="215" font-size="12" fill="var(--muted)">GLM-5.4 等效深度</text>
+            <rect x="462" y="206" width="12" height="10" rx="2" fill="var(--c3)"/>
+            <text x="479" y="215" font-size="12" fill="var(--muted)">驻留显存存储层数 (L<tspan baseline-shift="sub" font-size="9.5">stored</tspan>)</text>
+          </svg>
+        </div>
+        <figcaption>两代循环旗舰与其非循环基座的层数比例对照：<code>Inkling 2 Mini</code> 用一半存储层对齐了 48 层 <code>Inkling 2 Small</code> 的计算深度；<code>GLM-5.4</code> 则在不增加任何存储层的前提下，在 78 层 <code>GLM-5 Base</code> 之上凭空拓展出 28 层额外推理深度（共 106 层）。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开完整架构对比表（Inkling 2 Mini / GLM-5.4 / MoR / Dory1.0-4B）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型 / 方案</th>
+                  <th>机构与权重状态</th>
+                  <th>参数规模</th>
+                  <th>层拓扑与存储层</th>
+                  <th>等效深度</th>
+                  <th>循环稳定机制</th>
+                  <th>KV Cache 方案</th>
+                  <th>训练范式</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inkling 2 Mini</td>
+                  <td>Thinking Machines Lab（开源权重）</td>
+                  <td class="num">~26B A3B</td>
+                  <td class="num">6 + 12×3 + 6（24 层）</td>
+                  <td class="num">48 层 (2.0×)</td>
+                  <td>Prelude 重启 + Block AttnRes 横向传值 + 4× 零初始化 Rank-64 门（Q/K/V/MoE）</td>
+                  <td>1M 窗口；每轮独立缓存，Core 内 5:1 混合（10 层 1,024 局部窗 + 2 层全局）</td>
+                  <td>从零预训练 → 384→128 专家剪枝 → 1T Token 蒸馏 → SFT + RL</td>
+                </tr>
+                <tr>
+                  <td>Inkling 2 Small（对照）</td>
+                  <td>Thinking Machines Lab</td>
+                  <td class="num">~600B</td>
+                  <td class="num">48 非循环层（48 层）</td>
+                  <td class="num">48 层 (1.0×)</td>
+                  <td>标准残差连接</td>
+                  <td>单遍常规缓存</td>
+                  <td>标准非循环预训练与后训练</td>
+                </tr>
+                <tr>
+                  <td>GLM-5.4</td>
+                  <td>Z.ai（暂未开源权重）</td>
+                  <td class="num">~750B A40B</td>
+                  <td class="num">50 外层 + 28×2（78 层）</td>
+                  <td class="num">106 层 (1.36×)</td>
+                  <td>逐 Token 动态更新门（Loop 1 保守微调，Loop 2 难 Token 放大）</td>
+                  <td>1M 窗口；Loop 2 复用 Loop 1 的 MLA 全局 KV 与 DSA 稀疏索引 + 仅写入局部滑窗</td>
+                  <td>跳过从零预训练，直接从 78 层 GLM-5 基座续训引入循环</td>
+                </tr>
+                <tr>
+                  <td>Mixture-of-Recursions (MoR)</td>
+                  <td>Bae et al. (2025)</td>
+                  <td class="num">研究通用架构</td>
+                  <td class="num">动态逐 Token 循环深度</td>
+                  <td class="num">按 Token 自适应</td>
+                  <td>动态路由器控制每词递归轮次</td>
+                  <td>按 Token 选择性缓存（仅为进入深层循环的难词分配 KV 槽位）</td>
+                  <td>联合训练路由器与共享递归块</td>
+                </tr>
+                <tr>
+                  <td>Dory1.0-4B</td>
+                  <td>NVIDIA (Fishman et al., 2026)</td>
+                  <td class="num">4B</td>
+                  <td class="num">Looped Normalized-GPT（1/2/4×）</td>
+                  <td class="num">随循环倍数扩展</td>
+                  <td>Normalized-GPT 范数约束</td>
+                  <td>Last-Loop-Only（丢弃前序轮次，1/2/4 轮下 KV 显存恒定 1×）</td>
+                  <td>归一化循环预训练</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights" data-toc="关键洞察">关键洞察</h2>
+      <ul>
+        <li><strong>深度循环本质上是“免 Token 化开销的步内思维链”，专精于压榨显存受限场景的推理上限</strong>：CoT 把多步思考摊平到序列长度上，每多想一步都要付出词表投影采样与 KV 序列增长的代价；Looped Transformer 把多步思考折叠进同一个 Token 步的纵向深度里。只要任务瓶颈在于对已有上下文的多步逻辑操控而非冷门事实背诵，循环就能在不扩充一字节权重显存的前提下持续抬高模型上限。</li>
+        <li><strong>“跨循环 MoE 专家去重”揭示了权重共享与稀疏激活的乘数效应</strong>：如果把一个普通 MoE 层直接拿来循环，相同权重配近似输入只会让路由器每轮唤醒同一批专家，退化为“同一小撮活跃参数的反复空转”。<code>Inkling 2 Mini</code> 用独立的零初始化 Rank-64 MoE 门主动偏移各轮路由输入，相当于让<strong>驻留在显存里的其余非活跃专家在后续循环轮次中轮番上阵</strong>——把原本单步闲置的稀疏参数转化成了纵向有效深度，这是 Dense 模型循环所不具备的结构红利。</li>
+        <li><strong>从“从零预训练”到“后程续训嫁接循环”大幅降低了产业迁移门槛</strong>：<code>GLM-5.4</code> 直接在现成 78 层 <code>GLM-5</code> Checkpoint 上把中间 28 层改造成 2 轮循环，恰恰顺应了“循环不负责记忆知识、只负责操控知识”的第一性原理。这意味着业界无需报废已耗资巨大的预训练基座，完全可以在中后期续训（Mid-training / Post-training）阶段低成本嫁接循环深度。</li>
+        <li><strong>长上下文循环推理的可行性取决于“全局粗共享 + 局部精刷新”的非对称缓存分解</strong>：无论是 <code>Inkling 2 Mini</code> 在每轮只保留 2 层全局配 10 层 1,024 局部窗，还是 <code>GLM-5.4</code> 在 Loop 2 直接复用 Loop 1 的 MLA 全局缓存与 DSA 稀疏索引、仅重写近期局部滑窗，底层规律高度一致——远距离历史上下文的语义锚点在各轮循环间几乎不变，真正随深度精炼剧烈演化、必须每轮更新 $(K, V)$ 的只是邻近局部窗口。</li>
+      </ul>
+
+      <h2 id="limitations" data-toc="局限与疑点">局限与疑点</h2>
+      <ul>
+        <li><span class="interp">解读</span><strong>首字延迟（TTFT）与算力成本并无减免，等算力下仍逊于全独立参数模型</strong>：原文已坦承循环不省 FLOPs，但在实际线上推理服务中，这意味着 Prefill 阶段（尤其是 1M Token 超长输入）的计算耗时将随 Core 循环次数 $T$ 成倍上升。对于算力受限（Compute-bound）的大批量预填充或高并发云端集群，相同 FLOPs 下直接部署层数更多或专家更宽的非循环模型依然拥有更高的参数容量天花板；循环架构的核心主场是<strong>单机/边缘端显存受限</strong>或<strong>长序列解码带宽受限（Memory-bandwidth-bound）</strong>的部署形态。</li>
+        <li><span class="interp">解读</span><strong>缺乏与“等算力 CoT 扩展”的严格帕累托边界对比</strong>：作为一篇架构视觉综述，原文清晰阐明了 CoT、Coconut 与 Looped Transformer 的机制差异，但并未给出同一模型在增加循环轮数（如 $T: 1 \to 3$，每步算力 $\times 2$）与直接多生成等量 CoT 推理 Token 之间的定量准确率-延迟帕累托曲线，且 <code>GLM-5.4</code> 权重尚未开源，外部社区暂时无法独立复核其 106 等效层相对 78 层基座在各细分基准上的净增益幅度。</li>
+        <li><span class="interp">解读</span><strong>逐 Token 动态早退（MoR）在现代 GPU 批处理下的负载碎片化隐患</strong>：图 4 展示的简单词早退、难词深循环在单序列示意图上十分优雅，但在真实高吞吐推理引擎（Continuous Batching + Tensor Cores）中，同一 Batch 内不同位置在不同轮次动态退出会导致 GEMM 矩阵维度随轮次收缩且内存不连续，还会在自注意力层引发“已早退 Token 的深层 KV 由谁填充/复用”的一致性开销；相比固定循环轮数（<code>Inkling 2 Mini</code> 固定 $3\times$、<code>GLM-5.4</code> 固定 $2\times$），动态早退的理论 FLOPs 节省很难 1:1 转化为真实墙钟加速。</li>
+        <li><span class="interp">解读</span><strong>Loop 2 直接复用 Loop 1 的 DSA 稀疏索引在多跳“柳暗花明”检索上存在潜在盲区</strong>：<code>GLM-5.4</code> 为省去百万上下文二次重索引，让 Loop 2 完全沿用 Loop 1 选出的 DSA 稀疏注意力位置。然而在真正需要两跳检索的长文档任务中（例如 Loop 1 先从段落 A 推出线索实体 X，Loop 2 才需要回头去 50 万 Token 外的段落 B 查阅实体 X 的属性），如果段落 B 在 Loop 1 时因尚未解出线索 X 而未被 DSA 选入稀疏索引，Loop 2 复用旧索引时将永远看不到段落 B。跨循环稀疏重索引的触发条件仍有待更细粒度的混合设计。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表与核心文献索引（原文 References [1–14]）</summary>
+        <div>
+          <p><strong>Prelude / Core / Coda</strong>：循环 Transformer 的三段式层拓扑。Prelude 为前部单次编码层，Core 为中部重复执行 $T$ 次的权重共享层栈，Coda 为后部单次读出层。</p>
+          <p><strong>Block Attention Residuals（Block AttnRes）</strong>：Kimi Team 等人（<code>arXiv:2603.15031</code>）提出的分块注意力残差机制，用学习的查询向量对历史解码器块输出作逐 Token Softmax 加权聚合；<code>Inkling 2 Mini</code> 将上一轮保存的块输出横向传入下一轮各循环层。</p>
+          <p><strong>Rank-64 Low-Rank Gates（零初始化低秩门控）</strong>：<code>Inkling 2 Mini</code> 在每个循环层为 <code>Q</code>、<code>K</code>、<code>V</code> 与 <code>MoE</code> 分别配置的 4 个秩 64 瓶颈门控，按 $(1-f)\odot x + g\odot m$ 混合当前隐状态 $x$ 与上轮记忆 $m$，训练起点 $f=g=0$ 以杜绝激活休克。</p>
+          <p><strong>MLA + DSA</strong>：多头潜在注意力（Multi-head Latent Attention）与 DeepSeek 稀疏注意力（DeepSeek Sparse Attention）。<code>GLM-5.4</code> 在 Loop 2 直接复用 Loop 1 的压缩全局缓存与 DSA 稀疏索引，仅重写局部滑窗。</p>
+          <p><strong>核心文献选录</strong>：[1] Thinking Machines Lab, <em>Inkling 2 Mini</em> (2026); [2] Z.ai, <em>GLM-5.4: Toward Generalized Coding with Our First Loop Transformer</em> (2026); [3] Ekbote et al., <em>How to Loop Your Transformer</em> (<code>arXiv:2610.40325</code>); [4] Hao et al., <em>Coconut</em> (<code>arXiv:2412.06769</code>); [9] Zhu et al., <em>Ouro: Scaling Latent Reasoning via Looped Language Models</em> (<code>arXiv:2510.25741</code>); [10] Bae et al., <em>Mixture-of-Recursions (MoR)</em> (<code>arXiv:2507.10524</code>); [11] Geiping et al., <em>Recurrent Depth Approach</em> (<code>arXiv:2502.05171</code>); [12] Kimi Team, <em>Attention Residuals</em> (<code>arXiv:2603.15031</code>); [13] Bai et al., <em>Deep Equilibrium Models</em> (<code>arXiv:1909.01377</code>); [14] Fishman et al., <em>Dory1.0-4B: A Looped Normalized-GPT</em> (<code>arXiv:2611.03998</code>).</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  // =========================================================================
+  // Interactive 1: Loop Dynamics & Cross-Loop MoE Routing Simulator
+  // =========================================================================
+  const trajSvg = document.getElementById('dyn-traj-svg');
+  const moeSvg = document.getElementById('dyn-moe-svg');
+  const dynBadge = document.getElementById('dyn-badge');
+  const dynRead = document.getElementById('dyn-read');
+  const dynLoopsEl = document.getElementById('dyn-loops');
+  const dynLoopsOut = document.getElementById('dyn-loops-out');
+  const dynGateEl = document.getElementById('dyn-gate');
+  const dynGateOut = document.getElementById('dyn-gate-out');
+  const dynGateWrap = document.getElementById('dyn-gate-wrap');
+  const dynMoeGateEl = document.getElementById('dyn-moegate');
+  const dynMoeGateWrap = document.getElementById('dyn-moegate-wrap');
+
+  let dynMode = 'inkling';
+
+  const modeMeta = {
+    naive: { label: '朴素直连循环 · 无锚点/门控 (OOD 发散)' },
+    anchor: { label: 'Prelude 锚点重注入 · Geiping et al. (2025)' },
+    inkling: { label: 'Inkling 2 Mini · Block AttnRes + 4× Rank-64 门控' },
+    glm: { label: 'GLM-5.4 · 逐 Token 动态更新门 (难/易 Token 分化)' }
+  };
+
+  function renderDynamics() {
+    const T = parseInt(dynLoopsEl.value, 10);
+    const gamma = parseInt(dynGateEl.value, 10) / 100;
+    const hasMoeGate = dynMoeGateEl.checked;
+    dynLoopsOut.textContent = String(T);
+    dynGateOut.textContent = gamma.toFixed(2);
+    dynBadge.textContent = modeMeta[dynMode].label;
+
+    dynGateWrap.style.opacity = dynMode === 'inkling' ? '1' : '0.45';
+    dynGateEl.disabled = dynMode !== 'inkling';
+    dynMoeGateWrap.style.opacity = dynMode === 'inkling' ? '1' : '0.45';
+    dynMoeGateEl.disabled = dynMode !== 'inkling';
+
+    // --- Panel A: 2D latent fixed-point phase trajectory ---
+    // Center of fixed point h* at (230, 134), Prelude h_0 at (92, 198), OOD boundary circle radius 108 around center (190, 145)
+    const cx = 225, cy = 132;
+    const x0 = 92, y0 = 196;
+    const pts = [[x0, y0]];
+    const easyPts = [[x0, y0]];
+
+    for (let t = 1; t <= T; t++) {
+      const prev = pts[pts.length - 1];
+      if (dynMode === 'naive') {
+        // Outward compounding blowup spiral
+        const ang = -0.55 + t * 0.62;
+        const rad = 34 * Math.pow(1.42, t);
+        pts.push([
+          Math.max(22, Math.min(358, 150 + rad * Math.cos(ang))),
+          Math.max(28, Math.min(242, 156 + rad * Math.sin(ang)))
+        ]);
+      } else if (dynMode === 'anchor') {
+        // Bounded oscillation anchored toward Prelude, reaches partial convergence with residual offset
+        const frac = 1 - Math.pow(0.56, t);
+        const osc = (t % 2 === 0 ? 1 : -1) * (18 / (t + 0.4));
+        pts.push([
+          x0 + (cx - 26 - x0) * frac,
+          y0 + (cy + 14 - y0) * frac + osc
+        ]);
+      } else if (dynMode === 'inkling') {
+        // gamma=0 => stays at Loop-1 single pass point (gate closed, zero cross-loop shock!)
+        const l1x = x0 + (cx - x0) * 0.42;
+        const l1y = y0 + (cy - y0) * 0.42 - 16;
+        if (t === 1) {
+          pts.push([l1x, l1y]);
+        } else {
+          const effRate = 0.15 + 0.58 * gamma;
+          const dx = cx - prev[0];
+          const dy = cy - prev[1];
+          const swirl = (1 - 0.5 * gamma) * 0.22 * (t % 2 === 0 ? 1 : -1);
+          pts.push([
+            prev[0] + dx * effRate * gamma - dy * swirl * gamma,
+            prev[1] + dy * effRate * gamma + dx * swirl * gamma
+          ]);
+        }
+      } else if (dynMode === 'glm') {
+        // Hard token: conservative step on Loop 1, large targeted updates on Loop 2+
+        const stepHard = t === 1 ? 0.24 : 0.62;
+        pts.push([
+          prev[0] + (cx - prev[0]) * stepHard,
+          prev[1] + (cy - prev[1]) * stepHard + (t === 1 ? -14 : 0)
+        ]);
+        // Easy token: small conservative gate and early saturation near easy target (152, 168)
+        const ep = easyPts[easyPts.length - 1];
+        const stepEasy = t === 1 ? 0.72 : 0.15;
+        easyPts.push([
+          ep[0] + (146 - ep[0]) * stepEasy,
+          ep[1] + (162 - ep[1]) * stepEasy
+        ]);
+      }
+    }
+
+    const lastPt = pts[pts.length - 1];
+    const distToTarget = Math.hypot(lastPt[0] - cx, lastPt[1] - cy);
+    const lastStep = Math.hypot(lastPt[0] - pts[pts.length - 2][0], lastPt[1] - pts[pts.length - 2][1]);
+    const pathCol = dynMode === 'naive' ? 'var(--bad)' : (dynMode === 'glm' ? 'var(--c2)' : 'var(--c1)');
+
+    let svgA = `
+      <text x="14" y="20" class="t" font-size="12.5">A. 潜空间隐状态轨迹 h^(0) → h^(T)</text>
+      <circle cx="188" cy="144" r="102" fill="var(--bg)" stroke="var(--line-2)" stroke-dasharray="4 3"/>
+      <text x="292" y="54" text-anchor="end" class="m" fill="var(--muted)" font-size="10.5">分布内安全域 (In-Dist)</text>
+      <circle cx="${cx}" cy="${cy}" r="14" fill="var(--c1s)" stroke="var(--c1)" stroke-dasharray="2 2"/>
+      <circle cx="${cx}" cy="${cy}" r="4.5" fill="var(--c1)"/>
+      <text x="${cx + 10}" y="${cy - 8}" class="m" fill="var(--c1)" font-weight="600">h* (均衡不动点)</text>
+    `;
+
+    // Easy token trajectory in GLM mode
+    if (dynMode === 'glm') {
+      const ePath = easyPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      svgA += `<path d="${ePath}" fill="none" stroke="var(--c3)" stroke-width="1.8" stroke-dasharray="3 2"/>`;
+      easyPts.forEach((p, i) => {
+        if (i > 0) {
+          svgA += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="var(--c3)"/>`;
+        }
+      });
+      const epLast = easyPts[easyPts.length - 1];
+      svgA += `<text x="${epLast[0] + 7}" y="${epLast[1] + 13}" class="m" fill="var(--c3)" font-size="10.5">易 Token ("the")</text>`;
+    }
+
+    const mainPath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+    svgA += `<path d="${mainPath}" fill="none" stroke="${pathCol}" stroke-width="2.3"/>`;
+
+    pts.forEach((p, i) => {
+      const r = i === 0 || i === pts.length - 1 ? 5.2 : 4.2;
+      const fill = i === 0 ? 'var(--c3)' : pathCol;
+      svgA += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" fill="${fill}" stroke="var(--bg)" stroke-width="1.2"/>`;
+      const lbl = i === 0 ? 'h0 (Prelude)' : `L${i}`;
+      const dy = i === 0 ? 15 : (i % 2 === 1 ? -9 : 14);
+      svgA += `<text x="${p[0].toFixed(1)}" y="${(p[1] + dy).toFixed(1)}" text-anchor="middle" class="m" font-size="10.5" fill="${i === 0 ? 'var(--muted)' : 'var(--ink)'}">${lbl}</text>`;
+    });
+
+    if (dynMode === 'naive') {
+      svgA += `<text x="18" y="254" class="m" fill="var(--bad)" font-size="11">告警：无锚定累加致范数指数级膨胀并漂移出界 (OOD)</text>`;
+    } else if (dynMode === 'inkling' && gamma === 0) {
+      svgA += `<text x="18" y="254" class="m" fill="var(--c5)" font-size="11">零初始化起点 (f=g=0)：跨轮门全关，L2..LT 严格等价 L1，零休克</text>`;
+    } else {
+      svgA += `<text x="18" y="254" class="m" fill="var(--muted)" font-size="11">末轮步长 ||Δh|| = ${(lastStep / 40).toFixed(2)} · 距不动点残差 = ${(distToTarget / 40).toFixed(2)}</text>`;
+    }
+    trajSvg.innerHTML = svgA;
+
+    // --- Panel B: Cross-Loop MoE Top-2 Active Expert Heatmap (8 representative experts x T loops) ---
+    const numExp = 8;
+    const activeByLoop = [];
+    const uniqueSet = new Set();
+
+    for (let t = 1; t <= T; t++) {
+      let pair;
+      if (dynMode === 'naive') {
+        // Unstable drift jumps erratically or saturates extreme logits
+        pair = t === 1 ? [1, 4] : [Math.min(7, t + 1), 7];
+      } else if (dynMode === 'anchor') {
+        // Same Prelude anchor -> router sees very similar vector every loop -> mostly identical experts
+        pair = t === 1 ? [1, 4] : [1, 4];
+      } else if (dynMode === 'inkling') {
+        if (!hasMoeGate || gamma < 0.15) {
+          // Without dedicated MoE gate (or gate closed), router picks exact same experts every loop!
+          pair = [1, 4];
+        } else {
+          // Dedicated rank-64 MoE gate shifts router input across loops -> complementary experts!
+          const shift = Math.round(gamma * (t - 1) * 2);
+          pair = [(1 + shift) % numExp, (4 + shift + (t > 2 ? 1 : 0)) % numExp];
+          if (pair[0] === pair[1]) pair[1] = (pair[1] + 1) % numExp;
+        }
+      } else {
+        // GLM-5.4: Loop 1 conservative -> Loop 2 updated state shifts hard token routing moderately
+        pair = t === 1 ? [1, 4] : [(1 + t) % numExp, (4 + t - 1) % numExp];
+      }
+      pair.forEach((e) => uniqueSet.add(e));
+      activeByLoop.push(pair);
+    }
+
+    const gx0 = 64, gy0 = 48;
+    const cellW = 36, cellH = Math.min(28, Math.floor(164 / T));
+    let svgB = `<text x="14" y="20" class="t" font-size="12.5">B. 跨轮 MoE 专家激活矩阵 (8 代表槽位 · Top-2)</text>`;
+    for (let e = 0; e < numExp; e++) {
+      svgB += `<text x="${gx0 + e * cellW + cellW / 2}" y="${gy0 - 8}" text-anchor="middle" class="m" fill="var(--muted)" font-size="10.5">E${e + 1}</text>`;
+    }
+
+    for (let t = 0; t < T; t++) {
+      const yy = gy0 + t * (cellH + 4);
+      svgB += `<text x="${gx0 - 10}" y="${yy + cellH / 2 + 4}" text-anchor="end" class="m" fill="var(--ink-2)" font-size="11">Loop ${t + 1}</text>`;
+      for (let e = 0; e < numExp; e++) {
+        const isOn = activeByLoop[t].includes(e);
+        const repeatedCollapse = isOn && t > 0 && activeByLoop[0].includes(e) && activeByLoop[t][0] === activeByLoop[0][0] && activeByLoop[t][1] === activeByLoop[0][1];
+        const fill = !isOn
+          ? 'var(--bg)'
+          : (repeatedCollapse ? 'var(--c5s)' : 'var(--c1)');
+        const stroke = !isOn
+          ? 'var(--line)'
+          : (repeatedCollapse ? 'var(--c5)' : 'var(--c1)');
+        const txtFill = repeatedCollapse ? 'var(--c5)' : 'var(--on-accent)';
+        svgB += `<rect x="${gx0 + e * cellW + 2}" y="${yy}" width="${cellW - 4}" height="${cellH}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`;
+        if (isOn) {
+          svgB += `<text x="${gx0 + e * cellW + cellW / 2}" y="${yy + cellH / 2 + 4}" text-anchor="middle" class="m" font-size="10.5" fill="${txtFill}" font-weight="600">${repeatedCollapse ? '重复' : '激活'}</text>`;
+        }
+      }
+    }
+
+    const utilPct = Math.round((uniqueSet.size / Math.min(numExp, T * 2)) * 100);
+    const collapseWarn = uniqueSet.size === 2 && T >= 2;
+    svgB += `<text x="14" y="254" class="m" font-size="11" fill="${collapseWarn ? 'var(--c5)' : 'var(--c1)'}">${
+      collapseWarn
+        ? `专家坍缩：${T} 轮循环累计仅唤醒 2 个不同专家（路由器重复命中 E2/E5）`
+        : `专家多样性：${T} 轮循环累计唤醒 ${uniqueSet.size} 个互补专家（去重有效率 ${utilPct}%）`
+    }</text>`;
+    moeSvg.innerHTML = svgB;
+
+    dynRead.innerHTML =
+      `<span>当前策略：<b>${modeMeta[dynMode].label.split(' · ')[0]}</b></span>` +
+      `<span>跨轮专家累计去重数：<b>${uniqueSet.size} / ${Math.min(numExp, T * 2)} 槽位</b></span>` +
+      `<span>激活状态：<b>${
+        dynMode === 'naive'
+          ? '范数发散 (OOD)'
+          : (dynMode === 'inkling' && gamma === 0 ? '门控全关 (1x + 0m = x)' : '受控收敛 → h*')
+      }</b></span>`;
+  }
+
+  V4U.seg(document.getElementById('dyn-mode-seg'), (v) => {
+    dynMode = v;
+    renderDynamics();
+  });
+  [dynLoopsEl, dynGateEl, dynMoeGateEl].forEach((el) => {
+    el.addEventListener('input', renderDynamics);
+    el.addEventListener('change', renderDynamics);
+  });
+
+  // =========================================================================
+  // Interactive 2 (Flagship Simulator): Effective Depth, VRAM & KV Cache
+  // =========================================================================
+  const stackSvg = document.getElementById('sim-stack-svg');
+  const barsSvg = document.getElementById('sim-bars-svg');
+  const simRead = document.getElementById('sim-read');
+  const simTag = document.getElementById('sim-preset-tag');
+
+  const preEl = document.getElementById('sim-pre');
+  const coreEl = document.getElementById('sim-core');
+  const codaEl = document.getElementById('sim-coda');
+  const loopsEl = document.getElementById('sim-loops');
+  const ctxEl = document.getElementById('sim-ctx');
+
+  const preOut = document.getElementById('sim-pre-out');
+  const coreOut = document.getElementById('sim-core-out');
+  const codaOut = document.getElementById('sim-coda-out');
+  const loopsOut = document.getElementById('sim-loops-out');
+
+  let kvMode = 'inkling';
+  let applyingPreset = false;
+
+  const presets = {
+    inkling: { pre: 6, core: 12, coda: 6, loops: 3, kv: 'inkling', ctx: '1000000', name: '预设：Inkling 2 Mini (24→48 层 · 1M 上下文)' },
+    glm: { pre: 25, core: 28, coda: 25, loops: 2, kv: 'glm', ctx: '1000000', name: '预设：GLM-5.4 (78→106 层 · 1M 上下文)' },
+    dory: { pre: 6, core: 12, coda: 6, loops: 4, kv: 'last', ctx: '131072', name: '预设：24→60 层测试时弹性扩深 (Last-Loop KV)' },
+    toy: { pre: 2, core: 4, coda: 2, loops: 3, kv: 'naive', ctx: '32768', name: '预设：原文 8→16 层教学示例' }
+  };
+
+  let setKvSeg = null;
+  let setPresetSeg = null;
+
+  function computeKvMetrics(Lpre, Lcore, Lcoda, T, S, mode) {
+    const Lout = Lpre + Lcoda;
+    const Leff = Lout + T * Lcore;
+    const naiveCore = T * Lcore; // in full S-token layer-equivalents
+    const naiveTotal = Leff;
+
+    let coreEq = naiveCore;
+    let outEq = Lout;
+
+    if (mode === 'inkling') {
+      // 5:1 local (1,024 tokens) to global (S tokens) hybrid attention
+      const Wink = Math.min(S, 1024);
+      const coreGlobal = Math.max(1, Math.round(Lcore / 6));
+      const coreLocal = Math.max(0, Lcore - coreGlobal);
+      const perLoopCoreEq = coreGlobal + coreLocal * (Wink / S);
+      coreEq = T * perLoopCoreEq;
+
+      const outGlobal = Lout > 0 ? Math.max(1, Math.round(Lout / 6)) : 0;
+      const outLocal = Math.max(0, Lout - outGlobal);
+      outEq = outGlobal + outLocal * (Wink / S);
+    } else if (mode === 'glm') {
+      // Loop 1 caches global KV once; Loops 2..T reuse Loop 1 global KV + DSA indices and add only a local window (4,096 tokens)
+      const Wglm = Math.min(S, 4096);
+      coreEq = Lcore + Math.max(0, T - 1) * Lcore * (Wglm / S);
+      outEq = Lout;
+    } else if (mode === 'last') {
+      // Retains only the final loop's KV cache (Dory1.0-4B)
+      coreEq = Lcore;
+      outEq = Lout;
+    }
+
+    return {
+      naiveCore,
+      naiveTotal,
+      coreEq,
+      totalEq: outEq + coreEq
+    };
+  }
+
+  function renderSim() {
+    const Lpre = parseInt(preEl.value, 10);
+    const Lcore = parseInt(coreEl.value, 10);
+    const Lcoda = parseInt(codaEl.value, 10);
+    const T = parseInt(loopsEl.value, 10);
+    const S = parseInt(ctxEl.value, 10);
+
+    preOut.textContent = String(Lpre);
+    coreOut.textContent = String(Lcore);
+    codaOut.textContent = String(Lcoda);
+    loopsOut.textContent = T + '×';
+
+    const Lstored = Lpre + Lcore + Lcoda;
+    const Leff = Lpre + T * Lcore + Lcoda;
+    const depthGain = Lstored > 0 ? (Leff / Lstored) : 1;
+    const weightSavePct = Leff > 0 ? ((1 - Lstored / Leff) * 100) : 0;
+    const kv = computeKvMetrics(Lpre, Lcore, Lcoda, T, S, kvMode);
+    const coreKvSavePct = kv.naiveCore > 0 ? ((1 - kv.coreEq / kv.naiveCore) * 100) : 0;
+    const totalKvSavePct = kv.naiveTotal > 0 ? ((1 - kv.totalEq / kv.naiveTotal) * 100) : 0;
+
+    // --- Left SVG: Stored Weight Stack vs Unrolled Effective Depth Stack ---
+    const maxH = 196;
+    const scaleY = maxH / Math.max(Leff, 1);
+    const yBottom = 248;
+
+    const hPre = Lpre * scaleY;
+    const hCore = Lcore * scaleY;
+    const hCoda = Lcoda * scaleY;
+
+    // Stored column (x=54, width=96)
+    const sx = 52, sw = 98;
+    const syCoda = yBottom - hCoda;
+    const syCore = syCoda - hCore;
+    const syPre = syCore - hPre;
+
+    // Unrolled column (x=218, width=108)
+    const ux = 216, uw = 108;
+    let curY = yBottom;
+
+    let svgL = `
+      <text x="14" y="20" class="t" font-size="12.5">A. 驻留权重层 vs. 展开计算深度</text>
+      <line x1="28" y1="${yBottom}" x2="352" y2="${yBottom}" stroke="var(--line-2)" stroke-width="1"/>
+      <text x="${sx + sw / 2}" y="268" text-anchor="middle" class="t" font-size="12">存储权重 (${Lstored} 层)</text>
+      <text x="${sx + sw / 2}" y="283" text-anchor="middle" class="m" fill="var(--muted)" font-size="10.5">1.00× VRAM 足迹</text>
+      <text x="${ux + uw / 2}" y="268" text-anchor="middle" class="t" font-size="12">展开执行 (${Leff} 层)</text>
+      <text x="${ux + uw / 2}" y="283" text-anchor="middle" class="m" fill="var(--c1)" font-size="10.5">${depthGain.toFixed(2)}× 等效深度</text>
+    `;
+
+    // Stored stack blocks (top-to-bottom visually: Prelude -> Core -> Coda, placed above baseline)
+    let stTop = yBottom - (hPre + hCore + hCoda);
+    if (Lpre > 0) {
+      svgL += `<rect x="${sx}" y="${stTop.toFixed(1)}" width="${sw}" height="${Math.max(2, hPre).toFixed(1)}" rx="3" fill="var(--c3s)" stroke="var(--c3)"/>`;
+      if (hPre >= 13) svgL += `<text x="${sx + sw / 2}" y="${(stTop + hPre / 2 + 4).toFixed(1)}" text-anchor="middle" class="m" font-size="10.5">Pre ${Lpre}</text>`;
+      stTop += hPre;
+    }
+    svgL += `<rect x="${sx}" y="${stTop.toFixed(1)}" width="${sw}" height="${Math.max(4, hCore).toFixed(1)}" rx="3" fill="var(--c1s)" stroke="var(--c1)" stroke-width="1.5"/>`;
+    if (hCore >= 13) svgL += `<text x="${sx + sw / 2}" y="${(stTop + hCore / 2 + 4).toFixed(1)}" text-anchor="middle" class="m" fill="var(--c1)" font-weight="600">Core ${Lcore}</text>`;
+    const coreMidStored = stTop + hCore / 2;
+    stTop += hCore;
+    if (Lcoda > 0) {
+      svgL += `<rect x="${sx}" y="${stTop.toFixed(1)}" width="${sw}" height="${Math.max(2, hCoda).toFixed(1)}" rx="3" fill="var(--c4s)" stroke="var(--c4)"/>`;
+      if (hCoda >= 13) svgL += `<text x="${sx + sw / 2}" y="${(stTop + hCoda / 2 + 4).toFixed(1)}" text-anchor="middle" class="m" font-size="10.5">Coda ${Lcoda}</text>`;
+    }
+
+    // Unrolled stack blocks (top-to-bottom: Prelude -> Core Loop 1..T -> Coda)
+    let unTop = yBottom - (hPre + T * hCore + hCoda);
+    if (Lpre > 0) {
+      svgL += `<rect x="${ux}" y="${unTop.toFixed(1)}" width="${uw}" height="${Math.max(2, hPre).toFixed(1)}" rx="3" fill="var(--c3s)" stroke="var(--c3)"/>`;
+      if (hPre >= 13) svgL += `<text x="${ux + uw / 2}" y="${(unTop + hPre / 2 + 4).toFixed(1)}" text-anchor="middle" class="m" font-size="10.5">Prelude (${Lpre})</text>`;
+      unTop += hPre;
+    }
+    for (let t = 1; t <= T; t++) {
+      svgL += `<rect x="${ux}" y="${(unTop + 0.8).toFixed(1)}" width="${uw}" height="${Math.max(3, hCore - 1.6).toFixed(1)}" rx="3" fill="var(--c1s)" stroke="var(--c1)" stroke-width="1.3"/>`;
+      const loopMid = unTop + hCore / 2;
+      svgL += `<path d="M ${sx + sw} ${coreMidStored.toFixed(1)} C ${(sx + sw + ux) / 2} ${coreMidStored.toFixed(1)}, ${(sx + sw + ux) / 2} ${loopMid.toFixed(1)}, ${ux} ${loopMid.toFixed(1)}" fill="none" stroke="var(--c1)" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.7"/>`;
+      if (hCore >= 13) {
+        svgL += `<text x="${ux + uw / 2}" y="${(loopMid + 4).toFixed(1)}" text-anchor="middle" class="m" fill="var(--c1)" font-size="10.5" font-weight="600">Loop ${t} (${Lcore})</text>`;
+      }
+      unTop += hCore;
+    }
+    if (Lcoda > 0) {
+      svgL += `<rect x="${ux}" y="${unTop.toFixed(1)}" width="${uw}" height="${Math.max(2, hCoda).toFixed(1)}" rx="3" fill="var(--c4s)" stroke="var(--c4)"/>`;
+      if (hCoda >= 13) svgL += `<text x="${ux + uw / 2}" y="${(unTop + hCoda / 2 + 4).toFixed(1)}" text-anchor="middle" class="m" font-size="10.5">Coda (${Lcoda})</text>`;
+    }
+
+    stackSvg.innerHTML = svgL;
+
+    // --- Right SVG: Proportional Metric Comparison Bars ---
+    // Compare against Equal-Depth Standard Non-Looped Transformer (baseline = Leff = 100%)
+    const bx = 24, maxBarW = 222;
+    const wWeightRatio = Leff > 0 ? (Lstored / Leff) : 1;
+    const wCoreNaive = 1;
+    const wCoreOpt = kv.naiveCore > 0 ? (kv.coreEq / kv.naiveCore) : 1;
+    const wTotOpt = kv.naiveTotal > 0 ? (kv.totalEq / kv.naiveTotal) : 1;
+
+    const ctxLabel = S >= 1000000 ? '1M' : (Math.round(S / 1024) + 'K');
+    const kvTitleMap = {
+      naive: 'Naive Full (每轮独立全量缓存)',
+      inkling: 'Inkling 5:1 混合 (局部 1,024 + 全局)',
+      glm: 'GLM-5.4 (复用 Loop-1 全局 + 局部窗)',
+      last: 'Last-Loop Only (Dory 仅留末轮)'
+    };
+
+    const svgR = `
+      <text x="14" y="20" class="t" font-size="12.5">B. 相对同深度 (${Leff} 层) 标准模型与朴素 KV 对比</text>
+
+      <!-- Group 1: Weight VRAM -->
+      <text x="${bx}" y="52" font-size="12" fill="var(--ink)" font-weight="500">1. 参数权重显存 (相对 ${Leff} 层非循环模型)</text>
+      <rect x="${bx}" y="60" width="${maxBarW}" height="12" rx="3" fill="var(--line)"/>
+      <text x="${bx + maxBarW + 8}" y="70" class="m" fill="var(--muted)" font-size="11">${Leff} 层 (100%)</text>
+      <rect x="${bx}" y="76" width="${(maxBarW * wWeightRatio).toFixed(1)}" height="14" rx="3" fill="var(--c3)"/>
+      <text x="${(bx + maxBarW * wWeightRatio + 8).toFixed(1)}" y="87" class="m" fill="var(--ink)" font-weight="600" font-size="11">${Lstored} 层 (-${weightSavePct.toFixed(1)}%)</text>
+
+      <!-- Group 2: Core Loop KV Cache -->
+      <text x="${bx}" y="122" font-size="12" fill="var(--ink)" font-weight="500">2. Core 循环区 KV 缓存 (${ctxLabel} 上下文 · 等效全局层)</text>
+      <rect x="${bx}" y="130" width="${maxBarW}" height="12" rx="3" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="0.8"/>
+      <text x="${bx + maxBarW + 8}" y="140" class="m" fill="var(--bad)" font-size="11">${kv.naiveCore.toFixed(1)} 层 (朴素)</text>
+      <rect x="${bx}" y="146" width="${Math.max(4, maxBarW * wCoreOpt).toFixed(1)}" height="14" rx="3" fill="var(--c1)"/>
+      <text x="${(bx + Math.max(4, maxBarW * wCoreOpt) + 8).toFixed(1)}" y="157" class="m" fill="var(--c1)" font-weight="600" font-size="11">${kv.coreEq.toFixed(2)} 层 (-${Math.max(0, coreKvSavePct).toFixed(1)}%)</text>
+
+      <!-- Group 3: Full Model KV Cache -->
+      <text x="${bx}" y="192" font-size="12" fill="var(--ink)" font-weight="500">3. 全模型总 KV 缓存 (含 Prelude + Coda)</text>
+      <rect x="${bx}" y="200" width="${maxBarW}" height="12" rx="3" fill="var(--line)"/>
+      <text x="${bx + maxBarW + 8}" y="210" class="m" fill="var(--muted)" font-size="11">${kv.naiveTotal.toFixed(1)} 层 (朴素)</text>
+      <rect x="${bx}" y="216" width="${Math.max(4, maxBarW * wTotOpt).toFixed(1)}" height="14" rx="3" fill="var(--c2)"/>
+      <text x="${(bx + Math.max(4, maxBarW * wTotOpt) + 8).toFixed(1)}" y="227" class="m" fill="var(--c2)" font-weight="600" font-size="11">${kv.totalEq.toFixed(2)} 层 (-${Math.max(0, totalKvSavePct).toFixed(1)}%)</text>
+
+      <rect x="${bx}" y="248" width="332" height="30" rx="5" fill="var(--bg)" stroke="var(--line)"/>
+      <text x="${bx + 10}" y="267" class="m" fill="var(--ink-2)" font-size="11">KV 策略：${kvTitleMap[kvMode]}</text>
+    `;
+    barsSvg.innerHTML = svgR;
+
+    simRead.innerHTML =
+      `<span>存储层 → 等效深度：<b>${Lstored} 层 → ${Leff} 层 (${depthGain.toFixed(2)}×)</b></span>` +
+      `<span>同深度权重压缩：<b>节省 ${weightSavePct.toFixed(1)}% VRAM</b></span>` +
+      `<span>Core 等效全局 KV：<b>${kv.coreEq.toFixed(2)} 层 (对比朴素 ${kv.naiveCore} 层)</b></span>` +
+      `<span>计算步数倍率：<b>${(Leff / Math.max(1, Lstored)).toFixed(2)}× 单遍 FLOPs</b></span>`;
+  }
+
+  setKvSeg = V4U.seg(document.getElementById('sim-kv-seg'), (v) => {
+    kvMode = v;
+    if (!applyingPreset) simTag.textContent = '自定义配置';
+    renderSim();
+  });
+
+  setPresetSeg = V4U.seg(document.getElementById('sim-preset-seg'), (v) => {
+    const p = presets[v];
+    if (!p) return;
+    applyingPreset = true;
+    preEl.value = p.pre;
+    coreEl.value = p.core;
+    codaEl.value = p.coda;
+    loopsEl.value = p.loops;
+    ctxEl.value = p.ctx;
+    if (setKvSeg) setKvSeg(p.kv);
+    else kvMode = p.kv;
+    simTag.textContent = p.name;
+    applyingPreset = false;
+    renderSim();
+  });
+
+  [preEl, coreEl, codaEl, loopsEl, ctxEl].forEach((el) => {
+    const handler = () => {
+      if (!applyingPreset) simTag.textContent = '自定义配置';
+      renderSim();
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  V4U.onTheme(() => {
+    renderDynamics();
+    renderSim();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../frontier-sft/"><span>较新</span>Frontier SFT Recipe</a><a class="nx" href="../engram-lora-size/"><span>较早</span>Predicting LoRA Size</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

@@ -1,0 +1,1218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=05b3b65f">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>全双工是下一个 ReAct：2027 年的六个演进方向 · Vis4Und</title>
+<meta name="description" content="Yiwen Shao (Nuance Labs) 技术博客《Full-Duplex Is the Next ReAct: Six Directions for 2027》中文深度精读：从级联与端到端语音到 80 ms System 1 + 异步 System 2 双系统收敛，系统拆解全双工评测基准、垂直场景、双向可控编排、AV2A/AV2AV 视觉、桌面控制连接层与三时钟具身机器人六大方向。">
+<style>
+.blog-lead-figure svg.lead-arch{
+  width:100%;
+  height:auto;
+  display:block;
+  border-radius:6px;
+  border:1px solid var(--line);
+  background:var(--surface);
+}
+.fd-grid2{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0 22px;
+}
+@media (max-width:640px){.fd-grid2{grid-template-columns:1fr}}
+.fd-card{
+  padding:14px 16px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 15px/1.65 var(--f-serif);
+}
+.fd-card b.fd-card-h{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  font:600 13.5px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:6px;
+}
+.fd-card b.fd-card-h span{
+  font:400 11.5px/1.2 var(--f-mono);
+  color:var(--accent);
+}
+.fd-quote{
+  margin:20px 0 24px;
+  padding:13px 16px;
+  border:1px solid var(--line);
+  border-left:3px solid var(--c3);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 15px/1.65 var(--f-serif);
+  color:var(--ink-2);
+}
+.fd-quote footer{
+  margin-top:6px;
+  font:400 12.5px/1.5 var(--f-mono);
+  color:var(--muted);
+}
+.fd-dir-pills{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  width:100%;
+}
+@media (max-width:640px){.fd-dir-pills{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fd-dir-btn{
+  text-align:left;
+  padding:8px 10px;
+  border:1px solid var(--line-2);
+  border-radius:5px;
+  background:var(--bg);
+  color:var(--ink-2);
+  font:400 12.5px/1.35 var(--f-sans);
+  cursor:pointer;
+  transition:border-color .14s,background .14s,color .14s;
+}
+.fd-dir-btn:hover{border-color:var(--ink-2);color:var(--ink)}
+.fd-dir-btn[aria-pressed="true"]{
+  border-color:var(--accent);
+  background:var(--accent-soft);
+  color:var(--ink);
+}
+.fd-dir-btn small{
+  display:block;
+  font:400 11px/1.3 var(--f-mono);
+  color:var(--muted);
+  margin-bottom:2px;
+}
+.fd-dir-btn[aria-pressed="true"] small{color:var(--accent)}
+.fd-detail-pane{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  padding:12px 16px 14px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font:400 14px/1.6 var(--f-serif);
+}
+@media (max-width:680px){.fd-detail-pane{grid-template-columns:1fr}}
+.fd-detail-col b{
+  display:block;
+  font:600 11.5px/1.4 var(--f-sans);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:4px;
+}
+.viz-stage.scroll svg.fd-wide-svg{
+  min-width:600px;
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/llm/">LLM</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://yiwenshaostephen.github.io/yiwenshao.github.io/blog/full-duplex-2027/" target="_blank" rel="noopener">Blog · Yiwen Shao</a>
+      <span>·</span>
+      <span>Yiwen Shao · Nuance Labs</span>
+    </p>
+    <h1>全双工是下一个 ReAct：2027 年的六个演进方向</h1>
+    <p class="blog-subtitle">当文本大模型接管慢速推理与工具调用，实时多模态系统正收敛为“80 ms 帧时钟全双工前端（System 1）+ 异步后台智能体（System 2）”的双系统架构，竞争焦点随之转向评测基准、垂直场景、双向编排、全双工视觉、桌面连接层与具身三时钟控制。</p>
+    <p class="blog-byline">Full-Duplex Is the Next ReAct: Six Directions for 2027 · Yiwen Shao（Founding Scientist @ Nuance Labs, Nuplex；前腾讯混元语音 &amp; AI Lab，JHU PhD）· 2026-12-24 · <a href="https://yiwenshaostephen.github.io/yiwenshao.github.io/blog/full-duplex-2027/" target="_blank" rel="noopener">原文链接 ↗</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <svg class="lead-arch" viewBox="0 0 840 356" role="img" aria-label="全双工双系统收敛架构（原文 Figure 1 重绘）与 2027 六大演进方向映射">
+        <defs>
+          <marker id="arr-c1" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--c1)"/>
+          </marker>
+          <marker id="arr-c2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--c2)"/>
+          </marker>
+          <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+
+        <!-- Header strip -->
+        <text x="26" y="28" font-family="var(--f-sans)" font-size="13" font-weight="600" fill="var(--ink)">System 1 负责实时对话，System 2 负责深度思考（原文 Figure 1 核心架构与六大方向锚点）</text>
+        <text x="814" y="28" text-anchor="end" font-family="var(--f-mono)" font-size="11" fill="var(--muted)">80 ms Frame Clock × Async Harness</text>
+        <line x1="24" y1="40" x2="816" y2="40" stroke="var(--line)" stroke-width="1"/>
+
+        <!-- User & Environment Box -->
+        <rect x="24" y="64" width="166" height="172" rx="6" fill="var(--bg)" stroke="var(--line-2)" stroke-width="1.2"/>
+        <text x="40" y="88" font-family="var(--f-sans)" font-size="13.5" font-weight="600" fill="var(--ink)">用户与物理/桌面环境</text>
+        <text x="40" y="108" font-family="var(--f-mono)" font-size="11" fill="var(--muted)">Concurrent Streams</text>
+        <rect x="38" y="122" width="138" height="28" rx="4" fill="var(--c1s)" stroke="var(--c1)" stroke-opacity="0.45"/>
+        <text x="107" y="140" text-anchor="middle" font-family="var(--f-sans)" font-size="12" fill="var(--c1)">实时语音收听 + 发声</text>
+        <rect x="38" y="158" width="138" height="28" rx="4" fill="var(--c5s)" stroke="var(--c5)" stroke-opacity="0.45"/>
+        <text x="107" y="176" text-anchor="middle" font-family="var(--f-sans)" font-size="12" fill="var(--c5)">④ 视频流输入 / 人脸输出</text>
+        <rect x="38" y="194" width="138" height="28" rx="4" fill="var(--c3s)" stroke="var(--c3)" stroke-opacity="0.45"/>
+        <text x="107" y="212" text-anchor="middle" font-family="var(--f-sans)" font-size="12" fill="var(--c3)">② 多说话人 / 音乐伴奏</text>
+
+        <!-- Bidirectional Audio/Video stream arrows -->
+        <line x1="194" y1="128" x2="250" y2="128" stroke="var(--c1)" stroke-width="2" marker-end="url(#arr-c1)"/>
+        <text x="222" y="120" text-anchor="middle" font-family="var(--f-mono)" font-size="10.5" fill="var(--c1)">listen</text>
+        <line x1="250" y1="168" x2="194" y2="168" stroke="var(--c1)" stroke-width="2" marker-end="url(#arr-c1)"/>
+        <text x="222" y="184" text-anchor="middle" font-family="var(--f-mono)" font-size="10.5" fill="var(--c1)">speak</text>
+
+        <!-- System 1 Box -->
+        <rect x="256" y="64" width="204" height="172" rx="6" fill="var(--c1s)" stroke="var(--c1)" stroke-width="1.5"/>
+        <text x="272" y="88" font-family="var(--f-sans)" font-size="14" font-weight="600" fill="var(--c1)">System 1 · 全双工前端</text>
+        <text x="272" y="107" font-family="var(--f-mono)" font-size="11" fill="var(--ink-2)">80 ms 帧时钟 (12.5 Hz)</text>
+        <text x="272" y="130" font-family="var(--f-sans)" font-size="12" fill="var(--ink-2)">• 融合听/说通道，零外置 VAD</text>
+        <text x="272" y="150" font-family="var(--f-sans)" font-size="12" fill="var(--ink-2)">• 即时附和、停顿与打断响应</text>
+        <text x="272" y="170" font-family="var(--f-sans)" font-size="12" fill="var(--ink-2)">• 视觉无提示主动开口 (AV2A)</text>
+        <rect x="272" y="186" width="172" height="34" rx="4" fill="var(--bg)" stroke="var(--c1)" stroke-opacity="0.4"/>
+        <text x="358" y="201" text-anchor="middle" font-family="var(--f-mono)" font-size="10.5" fill="var(--ink)">80ms ticks: ▮ ▮ ▮ ▮ ▮ ▮ ▮ ▮</text>
+        <text x="358" y="214" text-anchor="middle" font-family="var(--f-sans)" font-size="10.5" fill="var(--muted)">边听边说，永不阻塞主对话</text>
+
+        <!-- Async Harness Center Bus -->
+        <rect x="478" y="56" width="112" height="188" rx="6" fill="var(--bg)" stroke="var(--line-2)" stroke-dasharray="4 3" stroke-width="1.3"/>
+        <text x="534" y="78" text-anchor="middle" font-family="var(--f-sans)" font-size="12.5" font-weight="600" fill="var(--ink)">Async Harness</text>
+        <text x="534" y="94" text-anchor="middle" font-family="var(--f-mono)" font-size="10.2" fill="var(--muted)">异步事件连接层</text>
+
+        <!-- Arrows across Async Harness -->
+        <line x1="462" y1="122" x2="604" y2="122" stroke="var(--c1)" stroke-width="1.9" marker-end="url(#arr-c1)"/>
+        <text x="534" y="115" text-anchor="middle" font-family="var(--f-mono)" font-size="10.2" fill="var(--c1)">delegate · update</text>
+
+        <line x1="604" y1="162" x2="462" y2="162" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arr-muted)"/>
+        <text x="534" y="155" text-anchor="middle" font-family="var(--f-mono)" font-size="10.2" fill="var(--muted)">progress · result</text>
+
+        <line x1="604" y1="204" x2="462" y2="204" stroke="var(--c2)" stroke-width="2.3" marker-end="url(#arr-c2)"/>
+        <text x="534" y="196" text-anchor="middle" font-family="var(--f-mono)" font-size="10.5" font-weight="600" fill="var(--c2)">③ steer (双向控制)</text>
+        <text x="534" y="232" text-anchor="middle" font-family="var(--f-sans)" font-size="10.5" fill="var(--c4)">⑤ 在途取消 / 修补协议</text>
+
+        <!-- System 2 Box -->
+        <rect x="610" y="64" width="206" height="172" rx="6" fill="var(--c2s)" stroke="var(--c2)" stroke-width="1.5"/>
+        <text x="626" y="88" font-family="var(--f-sans)" font-size="14" font-weight="600" fill="var(--c2)">System 2 · 异步后台智能体</text>
+        <text x="626" y="107" font-family="var(--f-mono)" font-size="11" fill="var(--ink-2)">慢速推理 / 工具 / 物理动作</text>
+        <text x="626" y="130" font-family="var(--f-sans)" font-size="12" fill="var(--ink-2)">• 复杂推理与检索 (如 GPT-5.5)</text>
+        <text x="626" y="150" font-family="var(--f-sans)" font-size="12" fill="var(--ink-2)">• ⑤ 桌面 GUI 操作 (Skydive)</text>
+        <text x="626" y="170" font-family="var(--f-sans)" font-size="12" fill="var(--ink-2)">• ⑥ 具身策略耦合 (7–9Hz / 200Hz)</text>
+        <rect x="626" y="186" width="174" height="34" rx="4" fill="var(--bg)" stroke="var(--c2)" stroke-opacity="0.4"/>
+        <text x="713" y="201" text-anchor="middle" font-family="var(--f-mono)" font-size="10.5" fill="var(--ink)">hold floor · yield · tone</text>
+        <text x="713" y="214" text-anchor="middle" font-family="var(--f-sans)" font-size="10.5" fill="var(--muted)">反向调控前端话轮与表达策略</text>
+
+        <!-- Bottom 6-Direction Roadmap Bar (Easy -> Hard, Small -> Large Scope) -->
+        <rect x="24" y="262" width="792" height="74" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/>
+        <text x="38" y="282" font-family="var(--f-sans)" font-size="11.5" font-weight="600" fill="var(--ink)">2027 六大方向（由易到难 · 范围由小到大）：</text>
+        <text x="802" y="282" text-anchor="end" font-family="var(--f-mono)" font-size="10.5" fill="var(--muted)">① 闭环评测标尺贯穿全栈 →</text>
+
+        <!-- 6 compact step blocks -->
+        <rect x="38" y="294" width="120" height="30" rx="4" fill="var(--surface-2)" stroke="var(--line-2)"/>
+        <text x="98" y="313" text-anchor="middle" font-family="var(--f-sans)" font-size="11.5" fill="var(--ink)">① 交互评测基准</text>
+
+        <rect x="166" y="294" width="120" height="30" rx="4" fill="var(--c3s)" stroke="var(--c3)" stroke-opacity="0.5"/>
+        <text x="226" y="313" text-anchor="middle" font-family="var(--f-sans)" font-size="11.5" fill="var(--c3)">② +X 垂直市场</text>
+
+        <rect x="294" y="294" width="120" height="30" rx="4" fill="var(--c2s)" stroke="var(--c2)" stroke-opacity="0.5"/>
+        <text x="354" y="313" text-anchor="middle" font-family="var(--f-sans)" font-size="11.5" fill="var(--c2)">③ 双向可控编排</text>
+
+        <rect x="422" y="294" width="124" height="30" rx="4" fill="var(--c5s)" stroke="var(--c5)" stroke-opacity="0.5"/>
+        <text x="484" y="313" text-anchor="middle" font-family="var(--f-sans)" font-size="11.5" fill="var(--c5)">④ +视觉 AV2A/AV2AV</text>
+
+        <rect x="554" y="294" width="122" height="30" rx="4" fill="var(--c4s)" stroke="var(--c4)" stroke-opacity="0.5"/>
+        <text x="615" y="313" text-anchor="middle" font-family="var(--f-sans)" font-size="11.5" fill="var(--c4)">⑤ +桌面操作协议</text>
+
+        <rect x="684" y="294" width="118" height="30" rx="4" fill="var(--c6s)" stroke="var(--c6)" stroke-opacity="0.6"/>
+        <text x="743" y="313" text-anchor="middle" font-family="var(--f-sans)" font-size="11.5" font-weight="600" fill="var(--c6)">⑥ +具身三时钟</text>
+      </svg>
+      <figcaption>图 1（依据原文 Figure 1 架构重绘）：现代全双工系统的双系统收敛与 2027 六大研究方向映射。全双工前端（System 1）运行在 80 ms 帧时钟上维持无轮次阻塞的实时对话，后台推理智能体（System 2）异步执行复杂推理与工具操作，两者通过异步连接层（Async Harness）交换类型化事件。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>双系统范式收敛与供给爆发</strong>：2026 年末发布的 OpenAI <code>Skydive</code> 与 <code>GPT-Live-1.2</code>、Google <code>Gemini Live Duplex 1</code>、Thinking Machines <code>Inkling Interaction</code> 以及 Nuance Labs <code>Nuplex</code> 收敛至同一架构——<strong>System 1 在 80 ms 帧时钟上边听边说，System 2 在后台异步推理与调用工具</strong>（如 <code>GPT-Live</code> 委派 <code>GPT-5.5</code>）。2024–2026 年间，面向公众开放的原生全双工模型或 API 数量按年从 <strong>2 个增至 8 个再跃升至 34 个</strong>（三年累计发布 69 款原生全双工模型）。</li>
+          <li><strong>话轮榜单已饱和，开源基座催生垂直市场（方向 1–2）</strong>：Artificial Analysis 语音交互榜单（基于 <code>Full-Duplex-Bench</code> v1/v1.5 子集）中，<strong>33 个模型有 22 个得分 $\ge 91\%$</strong>，前三名分差不足 <strong>0.5 个百分点</strong>（98.9%–98.4%），且轮次制模型与原生全双工模型得分高度重叠，亟需纳入多轮任务（v2）、工具调用（v3）、多说话人与闭环环境反馈。同时，<code>Haru-4B</code> 等新开源基座打破了 <code>Moshi</code> 单一基座局面，正加速同传（<code>Seed LiveInterpret 2.0</code>）、实时伴奏与合唱（<code>Magenta RealTime 3</code>）、多人会议主持（<code>Telos-Live-1</code>）等垂直应用。</li>
+          <li><strong>从单向委派走向双向编排与全双工视觉（方向 3–4）</strong>：当前控制手段（<code>PersonaPlex</code>、<code>F-Actor</code>、<code>SteerDuplex</code>）多限于会话初提示词，且编排仅由 System 1 单向委派给 System 2；2027 年领先系统将普及<strong>双向编排（Two-Way Orchestration）</strong>，由后台模型反向发送 <code>steer</code> 指令动态控制前端占住话轮、让出话轮或切换语气。视觉方向分化为高校可切入的 <strong>AV2A</strong>（基于 <code>MiniCPM-o 4.5</code> 等，核心在零误报无提示主动开口）与重塑面对面交互的 <strong>AV2AV</strong>（如 <code>Nuplex</code> 的 Emma 照镜子视频获 2,400 万次观看，核心在打断期间因果视频生成器的音画同步）。</li>
+          <li><strong>桌面操作决胜于 Harness 协议，机器人决胜于三时钟安全闭环（方向 5–6）</strong>：<code>Skydive</code> 与开源 <code>Skydive-Neo</code> 证明全双工 Computer Use 的真正壁垒不在模型而在<strong>异步连接层（Harness）</strong>——不盖过用户人声的进度播报，以及中途纠偏时在途动作的取消、修补或完结语义。终局难度最高也最刚需的是<strong>全双工机器人</strong>：需在 Figure <code>Helix</code> 的双时钟（7–9 Hz VLM + 200 Hz 视觉运动策略）之上耦合全双工语音时钟，直面不可逆物理动作与安全急停需求。</li>
+        </ul>
+      </div>
+
+      <h2 id="rise" data-toc="全双工的崛起">全双工的崛起：从三级演进到双系统收敛</h2>
+      <p>2026 年 12 月 14 日 OpenAI 发布桌面语音智能体 <code>Skydive</code> 后迅速席卷社区。它与既有智能体的核心分野在于<strong>全双工（Full-Duplex）</strong>：系统能够同时收听用户输入与输出响应，再配合异步连接层（Async Harness），解锁了当前响应速度上限最高的人机交互形态。<code>Skydive</code> 并非孤例——同一周内，Google 发布 <code>Gemini Live Duplex 1</code>，Thinking Machines 开放 <code>Inkling Interaction</code>，OpenAI 推出支持全双工视频的 <code>GPT-Live-1.2</code>；而在此前一个月（2026 年 11 月），作者所在的 Nuance Labs 发布了驱动病毒式传播角色 Emma 与 Nora 的全双工系统 <code>Nuplex</code>。</p>
+      <p>这些前沿系统正不约而同地收敛到同一套架构设计：<strong>System 1 负责快速交互响应，System 2 负责慢速深度推理</strong>（图 1）。Thinking Machines 的交互模型范式将高速前端交互模型与异步后台模型配对；OpenAI 的 <code>GPT-Live</code> 则在前端维持不间断交谈的同时，将复杂任务委派给后台的 <code>GPT-5.5</code>，两者在 <strong>80 ms 帧时钟（12.5 Hz）</strong>与后台异步循环之间通过连接层交换类型化事件（Typed Events）。</p>
+      <p>回顾口语对话系统的演进脉络，行业经历了清晰的三步跨越：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>演进阶段</th>
+              <th>典型架构与代表系统</th>
+              <th>话轮判定机制</th>
+              <th>核心优势与历史局限</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. 级联管线<br><span class="mono">Cascade</span></td>
+              <td><code>ASR → LLM → TTS</code> 串行拼接</td>
+              <td>外置声学 <code>VAD</code> 切分话轮</td>
+              <td>直接复用最强文本 LLM 智力；端到端延迟叠加，副语言信息丢失，抢话与附和僵硬。</td>
+            </tr>
+            <tr>
+              <td>2. 端到端语音<br><span class="mono">E2E S2S ("Realtime")</span></td>
+              <td>Thinker-Talker 架构（如 <code>Qwen2.5-Omni</code>）</td>
+              <td>外部语义 VAD 或独立轮次检测器（Turn Detector）</td>
+              <td>原生保留音色与韵律，智力损耗小；本质仍是受外置判轮器调度的回合制（Turn-Based）。</td>
+            </tr>
+            <tr>
+              <td>3. 原生全双工<br><span class="mono">Native Full-Duplex ("Live")</span></td>
+              <td><code>Moshi</code> (2024) → <code>GPT-Live-1.2</code> / <code>Gemini Live Duplex 1</code> / <code>Nuplex</code> (2026)</td>
+              <td><strong>无需判轮模型</strong>：收听与发声双通道融合为单一输入流</td>
+              <td>早期单模型方案极难控制且“智力税”过高；2026 年通过挂载异步 System 2 彻底解决智力短板。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>为什么级联管线与 Thinker-Talker 端到端模型（常被称为 <em>realtime</em> 模型）在很长时间里始终占据主流，而 2024 年由 Kyutai <code>Moshi</code> 率先突围的原生全双工模型（常被称为 <em>live</em> 模型）早期却鲜有产品落地？作者给出的判断非常直接：<strong>对话模型最重要的生命线始终是背后 LLM 的智力</strong>。早期原生全双工试图用单个模型同时承担双通道实时收发与语义推理，不仅行为难以控制，还损失了过多推理智力。</p>
+      <p>转折点来自文本大模型在深度推理与智能体工具调用（Agentic Tasks）上的跨越式增强。既然中央文本 LLM 已经能够可靠地调用工具并闭环处理复杂任务，就不再需要逼迫任何单一模型包揽全部模态与全部推理负载。多模态余下的命题被干净地拆解为两半：一是逐步被基座模型内化吸收的<strong>感知（Perception）</strong>，二是需要专门模型承载的<strong>交互（Interaction）</strong>——而原生全双工正是最佳的交互模型。从 2024 到 2026 年，面向公众开放的原生全双工模型或 API 数量实现了 <strong>2 → 8 → 34</strong> 的指数跃升（图 2）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_01.jpg" alt="原文 Figure 2：2024 至 2026 年按季度发布的全部实时语音模型图谱，公开原生全双工模型数量从 2 增长至 8 再增长至 34">
+        <figcaption>图 2（原文 Figure 2）：2024–2026 年按季度统计的全部实时语音对话模型（统计截至 2026 年 12 月 24 日，总计 140 个版本发布）。横轴上方为单模型同时收听与发声的<strong>原生全双工模型</strong>（2024 年 6 款/2 款公开，2025 年 11 款/8 款公开，2026 年跃升至 52 款/<strong>34 款公开</strong>）；横轴下方为轮次制或未确认架构模型；灰色名称代表仅发表论文/演示视频或处于邀请内测状态。圆点颜色区分纯音频 <code>A2A</code>（蓝）、音视频输入+语音输出 <code>AV2A</code>（橙）与音视频输入+语音人脸输出 <code>AV2AV</code>（绿）。</figcaption>
+      </figure>
+
+      <p>基于自 2024 年起在腾讯混元语音（HY Speech）与 Nuance Labs（<code>Nuplex</code>）的一线研发经验，作者提出核心论断：<strong>全双工将成为多模态交互领域的新一代 ReAct 范式</strong>。下文在拆解六个 2027 年演进方向（按切入难度由易到难、系统范围由小到大排列）之前，我们先通过交互式时序模拟器直观对比轮次制、单向委派全双工与双向可控编排在 80 ms 帧时钟下的运行机制。</p>
+
+      <!-- Interactive Visualization 1: System 1 (80 ms clock) x System 2 (Async Reasoning) Simulator -->
+      <figure class="blog-figure viz" id="viz-duplex-sim">
+        <div class="viz-h">
+          <b>交互模拟 · System 1 (80 ms 帧时钟) × System 2 (异步推理) 编排与中途打断时序</b>
+          <span id="sim-badge">Two-Way Steerability · Barge-in ON</span>
+        </div>
+        <div class="viz-ctrl" style="border-top:0;border-bottom:1px solid var(--line)">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+            <span style="font:500 12.5px/1 var(--f-sans);color:var(--muted)">架构范式</span>
+            <div class="seg" id="sim-mode-seg" role="group" aria-label="编排架构选择">
+              <button type="button" data-v="turn">轮次制 (VAD)</button>
+              <button type="button" data-v="oneway">单向委派全双工</button>
+              <button type="button" data-v="twoway" aria-pressed="true">双向编排 (2027)</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+            <span style="font:500 12.5px/1 var(--f-sans);color:var(--muted)">用户打断</span>
+            <div class="seg" id="sim-barge-seg" role="group" aria-label="中途插话开关">
+              <button type="button" data-v="normal">无插话</button>
+              <button type="button" data-v="barge" aria-pressed="true">1.12s 插话纠偏</button>
+            </div>
+          </div>
+          <label id="sim-policy-wrap" style="display:flex;align-items:center;gap:6px">
+            <span style="color:var(--muted);font-size:12.5px">在途动作策略</span>
+            <select id="sim-policy-sel" aria-label="在途动作处理策略">
+              <option value="patch" selected>Patch 增量修补</option>
+              <option value="cancel">Cancel 取消重派</option>
+              <option value="finish">Finish 跑完原子步</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="viz-stage scroll">
+          <svg id="sim-svg" class="fd-wide-svg" viewBox="0 0 760 312" role="img" aria-label="80 ms 帧时钟全双工与异步后台推理交互时序图"></svg>
+        </div>
+
+        <div class="viz-ctrl">
+          <button type="button" class="btn ghost" id="sim-play-btn" style="min-width:86px">播放时钟</button>
+          <label style="flex:1;min-width:180px">
+            <span>帧时钟游标</span>
+            <input type="range" id="sim-tick-slider" min="0" max="30" step="1" value="19" style="flex:1;width:auto">
+            <output id="sim-tick-out">1520 ms (#19)</output>
+          </label>
+        </div>
+        <div class="viz-read" id="sim-read"></div>
+        <figcaption id="sim-cap">拖动 80 ms 帧时钟游标或切换编排模式，观察类型化事件（<code>delegate</code>、<code>progress/result</code>、<code>steer</code> 与纠偏更新）如何在不阻塞主对话的前提下流经 Async Harness。</figcaption>
+      </figure>
+
+      <h2 id="dir1-benchmarks" data-toc="1. 全双工评测基准">方向一 · 全双工评测基准：交互远不止话轮转换</h2>
+      <p>全双工领域至今缺乏公认的统一度量衡；各家实验室往往自行挑选评测集组合，甚至附带自建榜单。目前最接近行业通用标准的是 <strong>Artificial Analysis 语音对语音排行榜（Speech-to-Speech Leaderboard）</strong>，它截取 <code>Full-Duplex-Bench</code> v1 与 v1.5 的子集，对四项会话动力学指标求加权平均：<strong>停顿处理（Pause Handling）、话轮转换（Turn-Taking）、打断处理（Interruption Handling）与附和反馈（Backchannels）</strong>。</p>
+      <p>然而，这套标尺已经彻底饱和（图 3）：</p>
+      <ul>
+        <li>在参评的 <strong>33 个模型中，多达 22 个得分达到 91% 及以上</strong>（从第 1 名 <code>StepAudio 3 Realtime</code> 的 <strong>98.9%</strong> 一直延伸到第 22 名 NVIDIA <code>PersonaPlex 7B v1</code> 的 <strong>91.0%</strong>）；</li>
+        <li><strong>前三名分差不足 0.5 个百分点</strong>：<code>StepAudio 3 Realtime</code>（98.9%）、<code>LingX-Live-1</code>（98.8%）与阿里云 <code>Qwen Audio 3.0 Realtime Plus</code>（98.4%）几乎贴在同一水平线上；</li>
+        <li>更致命的是<strong>区分度失效</strong>：对照图 2 的架构分类可以发现，大量基于外置判轮的轮次制（Turn-Based）模型（如 <code>Qwen Audio 3.0 Realtime Plus</code> 98.4%、<code>Grok Voice 3.0</code> 97.0%、Google <code>Gemini Live 1 (High)</code> 96.2%、OpenAI <code>GPT-Realtime-2</code> 96.1%）与原生全双工模型（如 <code>GPT-Live-1 (Sol, low)</code> 97.3%、<code>Gemini Live Duplex 1</code> 95.2%、<code>GPT-Live-1.2</code> 93.8%）落在完全相同的得分区间，甚至略微反超。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_02.png" alt="原文 Figure 3：Artificial Analysis 语音对语音榜单在 Full-Duplex-Bench v1/v1.5 子集上的会话动力学得分分布（2026 年 12 月 24 日截图）">
+        <figcaption>图 3（原文 Figure 3）：Artificial Analysis 语音对语音榜单上的会话动力学得分（<code>Full-Duplex-Bench</code> v1 与 v1.5 子集加权平均，截图于 2026 年 12 月 24 日，33 个参评模型中最低的 2 个未在截图中显示）。前 22 名全部挤在 91.0%–98.9% 的狭窄高原带内。</figcaption>
+      </figure>
+
+      <!-- Proportional SVG diagnostic chart cross-referencing Figure 2 architecture types with Figure 3 exact scores -->
+      <figure class="blog-figure viz" id="viz-aa-saturation">
+        <div class="viz-h">
+          <b>定量诊断 · Artificial Analysis 榜单饱和高原与“原生全双工 vs. 轮次制”混叠分布</b>
+          <span>交叉对照原文 Figure 2 架构分类与 Figure 3 实测分值</span>
+        </div>
+        <div class="viz-stage">
+          <svg id="aa-svg" viewBox="0 0 720 340" role="img" aria-label="Artificial Analysis 语音榜单代表性原生全双工与轮次制模型得分对比图"></svg>
+        </div>
+        <ul class="chips">
+          <li><i style="background:var(--c1)"></i>原生全双工（Native Full-Duplex，图 2 轴上方）</li>
+          <li><i style="background:var(--c2)"></i>轮次制 / 外置判轮（Turn-Based，图 2 轴下方）</li>
+          <li><i style="background:var(--line-2)"></i>91.0% 饱和阈值线（22/33 模型位于右侧高原）</li>
+        </ul>
+        <figcaption>仅考核“停顿、判轮、打断、附和”四项表层韵律动力学时，精调语义 VAD 的轮次制模型同样能刷出 96%–98.4% 高分，无法反映异步任务委派与闭环状态交互的真实差距。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>查看原文 Figure 3 榜单精确分值与架构对照表（前 22 名 $\ge 91\%$ 高原及尾部基线）</summary>
+        <div>
+          <div class="tbl" style="margin:8px 0 4px">
+            <table>
+              <thead>
+                <tr>
+                  <th>排名</th>
+                  <th>模型名称（机构）</th>
+                  <th>图 2 架构归类</th>
+                  <th>会话动力学得分</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="num">#1</td><td><code>StepAudio 3 Realtime</code> (StepFun)</td><td>原生全双工 (A2A)</td><td class="num"><strong>98.9%</strong></td></tr>
+                <tr><td class="num">#2</td><td><code>LingX-Live-1</code></td><td>实时语音模型</td><td class="num"><strong>98.8%</strong></td></tr>
+                <tr><td class="num">#3</td><td><code>Qwen Audio 3.0 Realtime Plus</code> (Alibaba Cloud)</td><td>轮次制 Realtime</td><td class="num"><strong>98.4%</strong></td></tr>
+                <tr><td class="num">#4</td><td><code>GPT-Live-1 (Sol, low)</code> (OpenAI)</td><td>原生全双工 (A2A)</td><td class="num">97.3%</td></tr>
+                <tr><td class="num">#5</td><td><code>Grok Voice 3.0</code> (xAI)</td><td>轮次制 Realtime</td><td class="num">97.0%</td></tr>
+                <tr><td class="num">#6</td><td><code>Qwen Audio 3.0 Realtime Flash</code> (Alibaba Cloud)</td><td>轮次制 Realtime</td><td class="num">96.9%</td></tr>
+                <tr><td class="num">#7</td><td><code>Gemini Live 1 (High)</code> (Google)</td><td>轮次制 Realtime</td><td class="num">96.2%</td></tr>
+                <tr><td class="num">#8</td><td><code>Gemini 3.8 Live</code> (Google)</td><td>轮次制 Realtime</td><td class="num">96.1%</td></tr>
+                <tr><td class="num">#9</td><td><code>GPT-Realtime-2 (Minimal)</code> (OpenAI)</td><td>轮次制 Realtime</td><td class="num">96.1%</td></tr>
+                <tr><td class="num">#10</td><td><code>Eleven Realtime v1 Mini</code> (ElevenLabs)</td><td>轮次制 Realtime</td><td class="num">95.8%</td></tr>
+                <tr><td class="num">#11–14</td><td><code>GPT-Realtime-2.1 High</code> (95.7%) · <code>GPT Realtime Mini</code> (95.7%) · <code>Gemini 4 Live</code> (95.6%) · <code>GPT-Realtime-2 High</code> (95.3%)</td><td>全部为轮次制 Realtime</td><td class="num">95.3%–95.7%</td></tr>
+                <tr><td class="num">#15</td><td><code>Gemini Live Duplex 1 (Medium)</code> (Google)</td><td>原生全双工 (AV2A)</td><td class="num">95.2%</td></tr>
+                <tr><td class="num">#16–18</td><td><code>GPT-Live-1 (Astra, medium)</code> (94.9%) · <code>Muse Realtime Voice</code> (94.3%) · <code>Eleven Realtime v1 Max</code> (94.1%)</td><td>混合（全双工 / 轮次制）</td><td class="num">94.1%–94.9%</td></tr>
+                <tr><td class="num">#19</td><td><code>GPT-Live-1.2 (Astra, high)</code> (OpenAI)</td><td>原生全双工 (AV2A)</td><td class="num">93.8%</td></tr>
+                <tr><td class="num">#20–21</td><td><code>Gemini 3.8 Live Extended Thinking</code> (91.9%) · <code>GPT-Realtime-2.1 Mini High</code> (91.7%)</td><td>轮次制 Realtime</td><td class="num">91.7%–91.9%</td></tr>
+                <tr><td class="num">#22</td><td><code>PersonaPlex 7B v1</code> (NVIDIA)</td><td>原生全双工（可控角色/音色）</td><td class="num"><strong>91.0%</strong></td></tr>
+                <tr><td class="num">#23–27</td><td><code>Raon SpeechChat</code> (86.2%) · <code>Deepslate Opal</code> (85.7%) · <code>Gemini 3.1 Flash Live High</code> (74.3%) · <code>Qwen3 Omni 30B A3B</code> (72.7%) · <code>Gemini 3.1 Flash Live</code> (72.3%)</td><td>早期 / 轻量模型梯队</td><td class="num">72.3%–86.2%</td></tr>
+                <tr><td class="num">#28–31</td><td><code>FLM-Audio</code> (62.0%) · <code>Moshi</code> (61.0%) · <code>Freeze-Omni</code> (58.7%) · <code>Nemotron Voicechat / Gemini 2.5 Flash Preview</code> (52.9%)</td><td>2024–2025 初代开源全双工 / Omni</td><td class="num">52.9%–62.0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <p>真实的人机交互远不止停顿、判轮、打断与附和，它还包含<strong>多轮复杂任务（Multi-Turn Tasks）、流式口语不流利下的工具调用（Tool Use）、多说话人（Several Speakers）、视觉线索（Visual Cues），以及“模型的输出动作会改变下一时刻自身感知内容”的闭环环境（Closed Loops）</strong>。尽管 <code>Full-Duplex-Bench</code> 团队自身已在 <code>v2</code>（arXiv:2510.07838）推进至自动化考官多轮任务评测、在 <code>v3</code>（arXiv:2604.04847）推进至真实口语不流利下的工具使用评测，但目前尚无任何新一代基准成为全行业统一标尺。构建评测基准<strong>无需任何预训练算力预算</strong>，是新入局者最容易切入的方向；作者预计 2027 年内覆盖上述完整维度的评测基准将取代现有 Artificial Analysis 子集成为新标尺。</p>
+
+      <h2 id="dir2-verticals" data-toc="2. 全双工 + X 垂直场景">方向二 · 全双工 + X：垂直场景开辟增量市场</h2>
+      <p>这里的 <code>X</code> 代表具体垂直场景，例如 <code>+ 音乐</code>（实时合唱与伴奏）或 <code>+ 多方会谈</code>（多人与多智能体协同会议）。回顾 Omni、语音与音频大模型的发展史可以发现，这类细分能力最终或许会被通用基座模型吸收，但垂直方向的研究要么能直接<strong>打开全新的商业应用市场</strong>，要么至少能为通用基座积累高价值的<strong>后训练（Post-Training）数据</strong>。</p>
+      <p>若干垂直赛道已经迈出第一步，同时留下了清晰的技术空白：</p>
+
+      <div class="fd-grid2">
+        <div class="fd-card">
+          <b class="fd-card-h">同声传译 (Simultaneous Interpretation)<span>天然全双工</span></b>
+          同传要求系统在持续听取源语言流的同时以目标语言低延迟发声。代表工作如字节跳动的 <code>Seed LiveInterpret 2.0</code>（arXiv:2507.17527），已实现保留说话人音色的端到端实时语音同传。
+        </div>
+        <div class="fd-card">
+          <b class="fd-card-h">实时音乐交互 (Full-Duplex + Music)<span>合唱仍开放</span></b>
+          Google DeepMind 的 <code>Magenta RealTime 3</code>（2026-12）支持流式输入用户现场音频并同步演奏伴奏；但<strong>与用户严格合拍且准调地实时合唱（singing in time and in key）</strong>仍是悬而未决的开放问题。
+        </div>
+        <div class="fd-card">
+          <b class="fd-card-h">多说话人会议 (Multiparty Meetings)<span>多 Agent 空白</span></b>
+          既有工作大多只研究单个助手在多人对话中何时该插话、保持沉默或停下。初创公司 Telos 展示了 <code>Telos-Live-1</code>（2026-11）主持团队会议、向对应成员定向提问并后台实时查资料，但<strong>同一场会议中多个全双工智能体协同交互</strong>的研究几乎空白。
+        </div>
+        <div class="fd-card">
+          <b class="fd-card-h">开源基座催化 (Open Base Models)<span>Moshi → Haru-4B</span></b>
+          过去很长一段时间里，<code>Moshi</code> 是唯一广泛使用的开源原生全双工基座，限制了学术界探索垂直场景。随着 higurashi-ai 的 <code>Haru-4B</code>（2026-11）等新一代开源全双工基座发布，作者预计 2027 年将涌现一批基于开源基座后训练的垂直全双工模型浪潮。
+        </div>
+      </div>
+
+      <h2 id="dir3-steerability" data-toc="3. 双向可控编排">方向三 · 全双工 + 可控性：编排应当是双向的</h2>
+      <p>目前关于控制全双工模型行为的研究仍较为零散，且绝大多数局限于<strong>在会话开始前设定静态提示（Session-Start Prompt）</strong>：</p>
+      <ul>
+        <li>NVIDIA 的 <code>PersonaPlex</code>（Roy et al., arXiv:2602.06053）：利用文本提示词加参考语音样本控制全双工模型的角色设定与音色；</li>
+        <li><code>F-Actor</code>（Züfle et al., arXiv:2601.11329）：显式控制附和频率、打断倾向以及会话中由谁率先开口；</li>
+        <li>Scale AI 的 <code>SteerDuplex</code>（Tyagi et al., arXiv:2609.12623）：引入强化学习（RL），使双工语音模型在对话中遵循关于语气、人设与表达风格的指令。</li>
+      </ul>
+      <p>更深层的架构短板在于<strong>编排方向的不对称</strong>。今天的全双工双系统编排仍然是单向的：只有前端 System 1 向后台 System 2 发送委派与上下文更新（<code>delegate · update</code>），而 System 2 只能被动返回进度或最终结果（<code>progress · result</code>）。作者指出，真正成熟的双系统编排应当是<strong>双向的（Two-Way Orchestration）</strong>——后台推理模型必须能够根据任务推理态势，实时反向操控全双工前端的交互策略（图 4），例如命令前端<strong>占住话轮（<code>hold the floor</code>）</strong>为关键安全提示争取表达窗口、主动<strong>让出话轮（<code>yield</code>）</strong>倾听用户补充、<strong>切换语气（<code>change tone</code>）</strong>，或是自然地<strong>引入新查明的信息（<code>bring in new info</code>）</strong>。作者预计在 2027 年，双向编排将成为前沿全双工系统的默认配置。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig_03.svg" alt="原文 Figure 4：当前单向编排（System 1 委派任务、System 2 仅返回结果）与双向编排（System 2 同时通过 steer 反向控制 System 1）对比图">
+        <figcaption>图 4（原文 Figure 4）：单向编排与双向编排架构对比。实线箭头传递<strong>控制指令（Control）</strong>，虚线箭头传递<strong>任务结果（Results）</strong>。在双向编排中，后台模型（System 2）可通过 <code>steer</code> 通道实时调整全双工前端（System 1）的话轮保持、让渡、语气与信息注入策略。</figcaption>
+      </figure>
+
+      <h2 id="dir4-vision" data-toc="4. 全双工 + 视觉">方向四 · 全双工 + 视觉：视频输入，以及视频输出</h2>
+      <p>全双工与视觉模态的融合清晰地分化为两条技术轨道，两者的算力门槛、技术瓶颈与交互质变点截然不同：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>维度</th>
+              <th>轨道一：<code>AV2A</code>（音视频输入 → 语音输出）</th>
+              <th>轨道二：<code>AV2AV</code>（音视频输入 → 语音 + 视频输出）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>代表系统</td>
+              <td>Google <code>Gemini Live Duplex 1</code>、Thinking Machines <code>Inkling Interaction</code>、OpenAI <code>GPT-Live-1.2</code>；开源基座 <code>MiniCPM-o 4.5</code></td>
+              <td>Nuance Labs <code>Nuplex</code>（Emma / Nora）、<code>Vivix-A1</code>、<code>MOSS-Live 1.0/1.1</code>、<code>Ant Duo v1</code></td>
+            </tr>
+            <tr>
+              <td>核心交互变革</td>
+              <td>开口触发条件从“听见用户人声”扩展为“看见用户动作或展示物”，需<strong>无人声提示主动开口</strong>且<strong>零误报（no false alarms）</strong>。</td>
+              <td>以人为中心的面对面交互质变：消除半双工“冻结人脸”违和感，实时提供眼神、点头与微表情视觉确认（Visual Acknowledgement）。</td>
+            </tr>
+            <tr>
+              <td>底层技术挑战</td>
+              <td>视频 Token 必须按实时交互所需帧率持续流式编码并与双工音频流对齐。</td>
+              <td>利用<strong>因果视频生成器（Causal Generator）</strong>在高频打断与话轮切换期间，保持语音、面部口型与肢体动作严格同步。</td>
+            </tr>
+            <tr>
+              <td>研发门槛与 2027 预期</td>
+              <td><strong>高校实验室可切入</strong>（2026 年已有多篇论文基于开源 <code>MiniCPM-o 4.5</code> 构建）；2027 年将成为全双工新发布的<strong>标配能力</strong>。</td>
+              <td><strong>门槛高</strong>，仍需具备大规模视频生成训练能力的团队；将率先重塑语言外教辅导等高沉浸场景。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>作者特别强调了 <code>AV2AV</code> 对交互体验带来的<strong>定性质变</strong>：在纯语音交互中，普通用户有时很难一眼分辨优秀半双工与原生全双工的体感差异；但一旦进入面对面视频通话，看着一张在收听时僵硬冻结的脸，与看着一张在说话与倾听全程都能实时用表情回应你、甚至能理解镜面反射中自我形象的脸，体验天差地别。</p>
+
+      <blockquote class="fd-quote">
+        “I Showed an AI Her Own Face in a Mirror”（我把一面镜子举到 AI 面前，让她在镜中看到自己的脸）——用户将镜子对准摄像头展示 <code>Nuplex</code> 角色 Emma 的实时生成面容，Emma 即时通过视觉感知与自然表情、语音作出连贯回应。
+        <footer>— 原文 Figure 5 引用案例：X 用户 @teddywang86 发布于 2026-11-18，截至 2026-12-24 累计获得 2,400 万次观看（24M views）</footer>
+      </blockquote>
+
+      <h2 id="dir5-computer-use" data-toc="5. 全双工 + 桌面操作">方向五 · 全双工 + 桌面操作（Computer Use）：难点在连接层而非模型</h2>
+      <p>这一方向的标杆是 OpenAI 的 <code>Skydive</code>：它在持续倾听用户指令的同时直接操作桌面环境，用户可以随时在任务执行中途改变方向，且用户实时语音拥有覆盖智能体当前行为的最高优先级。尽管 OpenAI 并未公开 <code>Skydive</code> 的内部架构细节，但将全双工前端与后台执行模型通过异步协议解耦（图 1）已是清晰路径。开源社区正在快速跟进——例如 2026 年 12 月发布的 <code>Skydive-Neo</code>（Yu et al., arXiv:2612.36607）在预训练 VLM 上集成了屏幕感知与 GUI 动作生成，不过其评测规模目前仍较小。</p>
+      <p>作者一针见血地指出：<strong>在全双工桌面操作中，真正困难的是连接层（Harness），而不是模型本身</strong>。研究者必须正面回答三个系统级开放问题：</p>
+      <ol>
+        <li><strong>非侵入式进度播报</strong>：System 1 应当如何在后台任务推进时向用户汇报关键进度，同时绝不盖过或打断用户正在说的话（without talking over the user）？</li>
+        <li><strong>在途动作（In-Flight Action）的中断一致性语义</strong>：当用户的口头纠偏在某一 GUI 动作已经发出但尚未完结时抵达，该在途动作究竟应当被<strong>立即取消（cancelled）、增量修补（patched），还是允许跑完当前原子步（finished）</strong>？（可在上文<a href="#viz-duplex-sim">交互模拟器</a>中切换三种策略对比其行为差异。）</li>
+        <li><strong>面向过程交互的评测空白</strong>：现有的桌面操作基准（如 <code>OSWorld</code>）只度量静态指令下的终局任务成功率（Task Success），完全不度量任务中途人机交互、动态改向与进度协同的质量。</li>
+      </ol>
+      <p>正因难点集中在连接层协议，该方向的<strong>切入成本极低</strong>：用一个开源全双工模型充当 System 1，用一个现成的 Computer-Use 智能体充当 System 2，全部核心创新就在于两者之间的通信与状态同步协议。作者预测 2027 年其他前沿实验室都将上线各自的全双工桌面智能体，而核心胜负手就在于 Harness 的工程与协议设计。</p>
+
+      <h2 id="dir6-robotics" data-toc="6. 全双工 + 机器人">方向六 · 全双工 + 机器人：最难，也最关乎安全与终局</h2>
+      <p>现代具身智能控制架构本身已经采用了 System 1 / System 2 分层：例如 Figure 发布的通用人形机器人模型 <code>Helix</code>（2025-02）以 <strong>7–9 Hz 的视觉语言模型（VLM）</strong>作为慢速语义规划层，驱动底层 <strong>200 Hz 的高频视觉运动策略（Visuomotor Policy）</strong>。然而，当前绝大多数机器人系统顶层缺失了<strong>全双工对话交互层</strong>——它们普遍停留在半双工模式，人类发出的新口头指令必须排队等待当前整段物理动作执行完毕后才能被响应。</p>
+      <p>在 <code>Skydive</code> 发布当天（2026 年 12 月 14 日），Tutor Intelligence 的 Josh Gruenstein 通过一个临时转接接口将 <code>Skydive</code> 接入真实机械臂，仅凭语音指令就零样本完成了一项基础抓取操作：</p>
+
+      <blockquote class="fd-quote">
+        “Skydive is a robot foundation model! If you can take in video and generate computer use actions at 5hz, you can probably control a robot.”（如果你能实时接收视频并以 5 Hz 频率生成桌面操作动作，你就大概能控制一台机器人。）
+        <footer>— 原文 Figure 6 引用案例：Josh Gruenstein (@joshgruenstein, Tutor Intelligence) 发布于 2026-12-14，1x 原速未剪辑零样本语音控臂演示</footer>
+      </blockquote>
+
+      <p>不过，借道 5 Hz 桌面 GUI 动作接口控制机器人只是权宜之计；更合理的设计是直接耦合机器人原生动作空间的全双工具身系统。自 2025 年底以来，原生全双工具身交互研究开始加速：先驱工作 <code>VITA-E</code>（Liu et al., arXiv:2510.21817）实现了视觉、听觉、语音输出与肢体动作的四路并发，支持在任意时刻被人类打断；2026 年的一批新论文进一步探索了动作执行中途实时修正机器人目标、在人形机器人上联合生成语音与全身运动（Whole-Body Motion），以及构建闭环人机交互（Closed-Loop HRI）基准。</p>
+      <p>在全部六个方向中，全双工机器人之所以<strong>难度最高、却也最重要</strong>，源于四重硬约束的叠加：</p>
+      <ul>
+        <li><strong>三时钟异构同步（Three Clocks Instead of Two）</strong>：软件全双工智能体只需协调语音时钟（12.5 Hz / 80 ms）与后台推理时钟；机器人系统必须同时协同<strong>语音交互、慢速规划推理（7–9 Hz）与高频电机控制（200 Hz）三个异构时钟</strong>；</li>
+        <li><strong>物理动作不可撤销（Irreversible Actions）</strong>：现实世界中已经倾倒的液体、已经松开的夹爪或带有动量的机械臂轨迹，无法像数据库回滚或取消 HTTP 请求那样无代价撤销；</li>
+        <li><strong>真实世界数据刚性</strong>：打断、急停与中途改向的多模态闭环训练数据必须来自真实物理世界交互；</li>
+        <li><strong>物理安全底线</strong>：在人类身边作业的机器人如果无法被随时随地开口打断，这不仅影响交互体验，本身就是一个<strong>致命的安全问题（Safety Problem）</strong>。</li>
+      </ul>
+
+      <!-- Interactive Visualization 2: 6 Directions Landscape & Multi-Clock Frequency Spectrum Explorer -->
+      <figure class="blog-figure viz" id="viz-directions-clock">
+        <div class="viz-h">
+          <b>全局对照 · 2027 六大方向技术门槛、代表系统与异构实时时钟频谱</b>
+          <span id="dir-active-tag">方向六 · 全双工 + 机器人 (三时钟耦合)</span>
+        </div>
+        <div class="viz-ctrl" style="border-top:0;border-bottom:1px solid var(--line)">
+          <div class="fd-dir-pills" id="dir-btn-group" role="group" aria-label="选择 2027 六大研究方向">
+            <button type="button" class="fd-dir-btn" data-dir="0"><small>方向 1 · 零预训练门槛</small>全双工评测基准</button>
+            <button type="button" class="fd-dir-btn" data-dir="1"><small>方向 2 · 开源 4B 后训练</small>全双工 + X 垂直场景</button>
+            <button type="button" class="fd-dir-btn" data-dir="2"><small>方向 3 · 控制与 RL</small>双向可控编排</button>
+            <button type="button" class="fd-dir-btn" data-dir="3"><small>方向 4 · 流式多模态</small>+ 视觉 AV2A / AV2AV</button>
+            <button type="button" class="fd-dir-btn" data-dir="4"><small>方向 5 · 连接层协议</small>+ 桌面操作 (Harness)</button>
+            <button type="button" class="fd-dir-btn" data-dir="5" aria-pressed="true"><small>方向 6 · 终局安全刚需</small>+ 机器人 (三时钟)</button>
+          </div>
+        </div>
+
+        <div class="viz-stage">
+          <svg id="clock-svg" viewBox="0 0 720 264" role="img" aria-label="各方向涉及的实时控制时钟频率跨度（0.2 Hz 至 200 Hz 对数坐标）与复杂度定位"></svg>
+        </div>
+
+        <div class="fd-detail-pane" id="dir-detail-pane"></div>
+        <figcaption>点击上方六个方向卡片，查看该方向耦合的实时时钟层级（从秒级工具推理、<code>5 Hz</code> 桌面动作、<code>7–9 Hz</code> 具身 VLM、<code>12.5 Hz</code> 80 ms 语音帧、流式视频帧到 <code>200 Hz</code> 电机控制）、入场算力门槛与 2027 核心预测。</figcaption>
+      </figure>
+
+      <h2 id="insights" data-toc="关键洞察">关键洞察</h2>
+      <p><strong>1. 为什么说“全双工是下一个 ReAct”？本质是最小执行原语收敛后的生态外移。</strong> ReAct（Yao et al., ICLR 2023）之所以成为几乎所有现代文本智能体的底层骨架，并不是因为它训练了一个参数量更大的单点模型，而是因为它确立了“推理（Thought）→ 行动（Action）→ 观察（Observation）”的标准解耦循环；一旦核心循环收敛，此后三年的绝大多数研究价值都沉淀到了循环外围的工具设计、执行连接层（Harness）与闭环评测上。全双工正在经历完全相同的范式跃迁：当头部系统一致收敛到“80 ms System 1 全双工前端 + 异步连接层 + System 2 推理后台”，且 <code>Haru-4B</code>、<code>MiniCPM-o 4.5</code> 等开源基座就位后，全双工已不再只是少数大厂的音频预训练竞赛，而正式转化为一套可供全社区在其周边构建协议、评测与垂直产品的标准多模态交互循环。</p>
+      <p><strong>2. 双系统异步解耦从架构上消除了困扰原生全双工两年的“智力税（Intelligence Tax）”。</strong> 2024 年 <code>Moshi</code> 首次打通无判轮双通道语音建模时，业界曾面临两难困境：融合双声道实时音频 Token 会显著稀释语言主干的逻辑推理能力，而保留强文本 LLM 的级联或外部 VAD 方案又牺牲了原生实时性。System 1 / System 2 的异步分工彻底绕开了这一单模型容量博弈——前端交互模型只需足够聪明到听懂意图、得体附和并收发类型化委派事件（4B–7B 规模即可胜任），而任意耗时的代码编写、网页检索或桌面规划全部卸载给后台满血推理模型（如 <code>GPT-5.5</code>）。正是这一架构解耦，直接催化了公开原生全双工模型数量在 2024–2026 年走出 <code>2 → 8 → 34</code> 的陡峭曲线。</p>
+      <p><strong>3. 多模态人机交互正从“回合制事务系统”转向“有状态并发控制系统”。</strong> 无论是传统聊天机器人还是半双工 VLA 机器人，底层都依赖一个隐式假设：当模型开始执行动作时，用户意图处于冻结状态，直到当前回合结束才重新采样用户输入。一旦跨入方向五（全双工桌面操作）与方向六（全双工机器人），感知输入流、语音输出流与外部环境状态变更在同一时间轴上完全并发——这使连接层（Async Harness）不再是简单的消息队列，而成为需要显式定义抢占优先级、状态回滚/修补语义与多时钟同步机制的实时操作系统内核。</p>
+
+      <h2 id="limitations" data-toc="局限与疑点">局限与疑点</h2>
+      <p><span class="interp">解读</span><strong>80 ms System 1 与慢速 System 2 之间的“先行表态幻觉风险（Commitment Hazard）”尚未解决。</strong> 双系统架构允许 System 1 在 System 2 完成推理前持续与用户交谈，但这引入了严峻的一致性隐患：为了维持自然对话节奏，轻量级 System 1 极易在后台工具校验出真实结果之前，顺着用户话意做出过度乐观的口头承诺或错误事实附和。即便引入方向三提出的双向编排（<code>steer</code>），后台推理的数百毫秒至数秒延迟也是客观物理下界——如果缺乏一套显式约束 System 1“认知权限边界（Epistemic Boundary）”的协议，前端先说错话、后台数秒后再发 <code>steer</code> 指令强行改口，反而会损害交互信任感。</p>
+      <p><span class="interp">解读</span><strong>双向编排在高频插话边界上存在控制竞争（Race Condition）与振荡隐患。</strong> 在图 4 的双向编排架构中，System 2 发出的 <code>hold the floor</code>（占住话轮）或 <code>change tone</code> 指令是基于 $t - \Delta t$ 时刻观测到的对话快照决策的。如果用户在 $\Delta t$ 推理窗口内恰好开口打断或改变了话题，姗姗来迟的 <code>hold the floor</code> 控制信号就会与 System 1 本地 80 ms 帧时钟检测到的“应当让出话轮”产生直接冲突。要避免前端在抢话与急停之间剧烈抖动，双向编排协议必须引入带单调状态版本号或租约（State Epoch / Lease）的过期指令丢弃机制，而非简单的单向控制覆盖。</p>
+      <p><span class="interp">解读</span><strong>真实具身场景下的声学干扰与动力学安全包络（Safety Envelope）被部分简化。</strong> 原文将全双工机器人的核心挑战凝练为三时钟耦合、动作不可逆与真实数据稀缺，这抓住了主要矛盾；但在真实物理部署中还存在两道硬门槛：一是人形或移动机器人在电机高速运转、夹爪碰撞及多人嘈杂环境下的远场自身回声消除（AEC）与声源分离，稍有漏回声就会引发全双工模型“自己打断自己”；二是即便语音层在 80 ms 内精准捕获了人类的“停下！”指令，处于高速运动惯性段或抓持易碎物临界态的 200 Hz 底层控制器也绝不能直接归零力矩，而必须由中间层即时综合出一条动力学可行且不伤人的安全制动轨迹。</p>
+      <p><span class="interp">解读</span><strong><code>AV2AV</code> 实时生成人脸的算力收益比存在明显的场景边界。</strong> 原文认为面对面视频生成（<code>AV2AV</code>）将全面带来人机交互质变，这在虚拟外教、心理咨询、数字分身与情感陪伴等以“人际注视”为核心的场景中极具说服力。然而在方向五（桌面编程、表格处理、浏览器操作）与方向六（家庭/工业实体机器人协作）等生产力场景中，用户的视线始终锁定在工作区屏幕或物理操作对象上，额外运行一个流式因果视频人脸生成器不仅不会提升任务吞吐，还会成倍推高端到端推理成本与上行/下行带宽占用；在这些场景中，轻量精准的 <code>AV2A</code> 很可能长期优于 <code>AV2AV</code>。</p>
+
+      <details class="fold">
+        <summary>术语表与代表系统速查</summary>
+        <div>
+          <p><strong>Native Full-Duplex（原生全双工 / "Live" 模型）</strong>：将用户音频输入通道与模型语音输出通道融合进同一时间步序列建模的架构，无需外置声学或语义 VAD 切分话轮，可在任意帧同时听与说（如 <code>Moshi</code>、<code>Gemini Live Duplex 1</code>、<code>GPT-Live-1.2</code>、<code>Nuplex</code>、<code>Haru-4B</code>）。</p>
+          <p><strong>Thinker-Talker（思考者-发声者 / "Realtime" 端到端模型）</strong>：由多模态主干生成隐状态与文本语义、再由流式语音解码器合成音频波形的端到端架构（如 <code>Qwen2.5-Omni</code>），音质与智力兼备，但话轮转换通常仍依赖外部语义 VAD 或判轮模块。</p>
+          <p><strong>Async Harness（异步连接层）</strong>：连接 80 ms 帧时钟全双工前端（System 1）与异步后台推理智能体（System 2）的事件总线与状态协调层，负责传输类型化委派、进度回传、反向控制（<code>steer</code>）及在途动作中断协议。</p>
+          <p><strong>Two-Way Orchestration（双向编排）</strong>：不仅允许前端向后台委派任务，还允许后台推理模型主动下发控制指令（如 <code>hold the floor</code> 占住话轮、<code>yield</code> 让出话轮、<code>change tone</code> 切换语气、<code>bring in new info</code> 引入新信息）动态重塑前端实时交互行为。</p>
+          <p><strong>AV2A / AV2AV</strong>：全双工视觉的两条路线。<code>AV2A</code> 为音视频流输入、纯语音输出（需解决无语音提示下的零误报主动开口）；<code>AV2AV</code> 为音视频流输入、同步语音与实时人脸/肢体视频输出（需因果视频生成器在打断中维持音画同步）。</p>
+          <p><strong>Three-Clock Embodied Control（具身三时钟控制）</strong>：全双工机器人同时运行的三个异构频率闭环——全双工语音对话时钟（约 12.5 Hz / 80 ms）、视觉语言语义规划时钟（如 Figure <code>Helix</code> 的 7–9 Hz VLM）与底层高频电机控制时钟（如 200 Hz 视觉运动策略）。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text = null) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== null) n.textContent = text;
+    return n;
+  };
+
+  /* =========================================================================
+     Interactive 1: System 1 (80 ms clock) x System 2 (Async Reasoning) Simulator
+     ========================================================================= */
+  const simSvg = document.getElementById('sim-svg');
+  const simSlider = document.getElementById('sim-tick-slider');
+  const simOut = document.getElementById('sim-tick-out');
+  const simRead = document.getElementById('sim-read');
+  const simCap = document.getElementById('sim-cap');
+  const simBadge = document.getElementById('sim-badge');
+  const simPlayBtn = document.getElementById('sim-play-btn');
+  const simPolicySel = document.getElementById('sim-policy-sel');
+  const simPolicyWrap = document.getElementById('sim-policy-wrap');
+
+  let simMode = 'twoway';   // 'turn' | 'oneway' | 'twoway'
+  let simBarge = 'barge';   // 'normal' | 'barge'
+  let simPolicy = 'patch';  // 'patch' | 'cancel' | 'finish'
+  let curTick = 19;         // 0..30 (each tick = 80 ms -> 0..2400 ms)
+  let timerId = null;
+
+  function buildScenario(mode, barge, policy) {
+    const hasBarge = barge === 'barge';
+    const userSegs = [{ s: 0, e: 8, label: '用户：“帮我把周五飞波士顿的机票改到上午”', c: '--c3' }];
+    if (hasBarge) {
+      userSegs.push({ s: 14, e: 19, label: '插话纠偏：“等等，改成周四下午！”', c: '--c6' });
+    }
+
+    let s1Segs = [];
+    let s2Segs = [];
+    let events = [];
+    let latencyMs = 160;
+    let overrideMs = hasBarge ? 80 : 0;
+    let note = '';
+
+    if (mode === 'turn') {
+      latencyMs = 1040;
+      overrideMs = hasBarge ? 720 : 0;
+      s1Segs.push({ s: 8, e: 12, label: 'VAD 静默判轮等待 (320 ms)', c: '--muted', ghost: true });
+      if (!hasBarge) {
+        s2Segs.push({ s: 12, e: 22, label: '阻塞式推理 + 航班工具查询', c: '--c2' });
+        s1Segs.push({ s: 22, e: 30, label: 'TTS 播报：“已查到周五上午两班…”', c: '--c1' });
+        events.push({ t: 12, dir: 'down', type: 'control', label: 'ASR 文本阻塞提交', c: '--c3' });
+        events.push({ t: 22, dir: 'up', type: 'result', label: '完整回复返回后才开口', c: '--muted' });
+        note = '轮次制管线需等待外置 VAD 确认用户说完（320 ms）并等后台工具返回后才在 1,760 ms 首次发声，交互存在明显空窗。';
+      } else {
+        s2Segs.push({ s: 12, e: 16, label: '旧任务推理 (被插话打断作废)', c: '--bad', ghost: true });
+        s1Segs.push({ s: 19, e: 22, label: '二次 VAD 判轮', c: '--muted', ghost: true });
+        s2Segs.push({ s: 22, e: 28, label: '重新发起周四航班查询', c: '--c2' });
+        s1Segs.push({ s: 28, e: 30, label: 'TTS 播报结果', c: '--c1' });
+        events.push({ t: 12, dir: 'down', type: 'control', label: '提交周五查询', c: '--c3' });
+        events.push({ t: 16, dir: 'down', type: 'cancel', label: 'VAD 检测到抢话，硬中断重来', c: '--bad' });
+        events.push({ t: 22, dir: 'down', type: 'control', label: '重提周四下午查询', c: '--c3' });
+        events.push({ t: 28, dir: 'up', type: 'result', label: '返回周四结果', c: '--muted' });
+        note = '半双工/轮次制下用户中途改口会触发“硬打断 → 二次 VAD 等待 → 全量重跑”，纠偏生效耗时高达 720 ms。';
+      }
+    } else if (mode === 'oneway') {
+      latencyMs = 160;
+      overrideMs = hasBarge ? 160 : 0;
+      if (!hasBarge) {
+        s1Segs.push({ s: 2, e: 5, label: '附和：“好”', c: '--c1', sub: true });
+        s1Segs.push({ s: 8, e: 14, label: '边听边答：“没问题，正在查周五上午航班…”', c: '--c1' });
+        s2Segs.push({ s: 7, e: 20, label: '异步检索日历 + 航司改签 API', c: '--c2' });
+        s1Segs.push({ s: 16, e: 20, label: '闲聊填充（不知后台发现日程冲突！）', c: '--warn' });
+        s1Segs.push({ s: 21, e: 29, label: '收到结果后改口：“噢等等，周五上午您有评审会”', c: '--c1' });
+        events.push({ t: 7, dir: 'down', type: 'control', label: 'delegate(改签周五上午)', c: '--c1' });
+        events.push({ t: 14, dir: 'up', type: 'result', label: 'progress(30%)', c: '--muted' });
+        events.push({ t: 20, dir: 'up', type: 'result', label: 'result(日历冲突 + 备选航班)', c: '--muted' });
+        note = '单向委派下 System 1 在 160 ms 即自然回应，但因 System 2 无法反向操控前端语气与话轮，前端在 #16–#20 帧仍盲目乐观承诺，直到结果返回才被迫改口。';
+      } else {
+        s1Segs.push({ s: 2, e: 5, label: '附和', c: '--c1', sub: true });
+        s1Segs.push({ s: 8, e: 14, label: '“好，我查下周五上午…”', c: '--c1' });
+        s1Segs.push({ s: 14, e: 19, label: '即时让出话轮（持续静默收听纠偏）', c: '--c1', sub: true });
+        events.push({ t: 7, dir: 'down', type: 'control', label: 'delegate(周五上午)', c: '--c1' });
+
+        if (policy === 'cancel') {
+          s2Segs.push({ s: 7, e: 15, label: '在途查询 (Cancelled)', c: '--bad', ghost: true });
+          s2Segs.push({ s: 16, e: 26, label: '重启全新任务：查询周四下午航班', c: '--c2' });
+          s1Segs.push({ s: 19, e: 25, label: '“明白，已取消刚才查询，改查周四下午”', c: '--c1' });
+          s1Segs.push({ s: 26, e: 30, label: '播报周四下午改签方案', c: '--c1' });
+          events.push({ t: 15, dir: 'down', type: 'cancel', label: 'cancel(in-flight) + re-delegate', c: '--bad' });
+          events.push({ t: 26, dir: 'up', type: 'result', label: 'result(周四航班)', c: '--muted' });
+        } else if (policy === 'patch') {
+          s2Segs.push({ s: 7, e: 16, label: '保留已获取订单上下文', c: '--c2' });
+          s2Segs.push({ s: 16, e: 23, label: 'Patch 增量替换日期参数 (周五→周四下午)', c: '--c4' });
+          s1Segs.push({ s: 19, e: 23, label: '“收到，直接切到周四下午”', c: '--c1' });
+          s1Segs.push({ s: 23, e: 30, label: '播报周四下午 14:20 直飞方案', c: '--c1' });
+          events.push({ t: 16, dir: 'down', type: 'patch', label: 'update_patch(date=Thu_PM)', c: '--c4' });
+          events.push({ t: 23, dir: 'up', type: 'result', label: 'result(周四 14:20 直飞)', c: '--muted' });
+        } else {
+          s2Segs.push({ s: 7, e: 20, label: 'Finish 跑完当前票规读取原子步', c: '--c2' });
+          s2Segs.push({ s: 20, e: 27, label: '复用退改签规则查周四下午', c: '--c4' });
+          s1Segs.push({ s: 19, e: 24, label: '“好，等读取完当前票规就切到周四下午”', c: '--c1' });
+          s1Segs.push({ s: 27, e: 30, label: '播报免手续费改签周四结果', c: '--c1' });
+          events.push({ t: 16, dir: 'down', type: 'control', label: 'queue_override(after_atomic_step)', c: '--c5' });
+          events.push({ t: 27, dir: 'up', type: 'result', label: 'result(免手续费改签方案)', c: '--muted' });
+        }
+        note = '单向全双工已能利用 Async Harness 处理中途插话（对比 Cancel / Patch / Finish 三种在途语义），但后台仍无法主动引导前端话轮策略。';
+      }
+    } else {
+      // Two-Way Steerability (2027)
+      latencyMs = 160;
+      overrideMs = hasBarge ? 80 : 0;
+      if (!hasBarge) {
+        s1Segs.push({ s: 2, e: 5, label: '轻声附和', c: '--c1', sub: true });
+        s1Segs.push({ s: 8, e: 13, label: '“好，正在核对周五上午的航班与日程…”', c: '--c1' });
+        s2Segs.push({ s: 7, e: 19, label: '并行查航司 API + 日历（#12 帧检出冲突！）', c: '--c2' });
+        s1Segs.push({ s: 13, e: 19, label: '[受 steer 调控] 占住话轮 + 谨慎语气铺垫冲突提醒', c: '--c2' });
+        s1Segs.push({ s: 19, e: 29, label: '无缝衔接：“周五上午有评审会，建议改周四下午 14:20？”', c: '--c1' });
+        events.push({ t: 7, dir: 'down', type: 'control', label: 'delegate(改签周五上午)', c: '--c1' });
+        events.push({ t: 12, dir: 'up', type: 'steer', label: 'steer(hold_floor + cautious_tone)', c: '--c2' });
+        events.push({ t: 19, dir: 'up', type: 'result', label: 'result + steer(inject_info)', c: '--c2' });
+        note = '双向编排（原文 Figure 4）：System 2 在 #12 帧（960 ms）刚发现日历冲突，立即下发 steer(hold_floor, change_tone) 阻止前端盲目附和，零改口违和感。';
+      } else {
+        s1Segs.push({ s: 2, e: 5, label: '附和', c: '--c1', sub: true });
+        s1Segs.push({ s: 8, e: 14, label: '“好，我查下周五…”', c: '--c1' });
+        s1Segs.push({ s: 14, e: 19, label: '[steer: yield] 零延迟收声倾听 + 视觉点头确认', c: '--c1', sub: true });
+        events.push({ t: 7, dir: 'down', type: 'control', label: 'delegate(周五上午)', c: '--c1' });
+
+        if (policy === 'patch') {
+          s2Segs.push({ s: 7, e: 15, label: '已拉取客票上下文', c: '--c2' });
+          s2Segs.push({ s: 15, e: 22, label: '流式 Patch 参数 (date→Thu_PM) + 锁座校验', c: '--c4' });
+          s1Segs.push({ s: 19, e: 22, label: '[steer: concise] “周四下午对吧，余票已锁定”', c: '--c2' });
+          s1Segs.push({ s: 22, e: 30, label: '“14:20 直飞还有靠窗位，现在确认出票吗？”', c: '--c1' });
+          events.push({ t: 15, dir: 'down', type: 'patch', label: 'stream_patch(Thu_PM)', c: '--c4' });
+          events.push({ t: 18, dir: 'up', type: 'steer', label: 'steer(yield→confirm_seat)', c: '--c2' });
+          events.push({ t: 22, dir: 'up', type: 'result', label: 'result(14:20 靠窗锁座)', c: '--muted' });
+        } else if (policy === 'cancel') {
+          s2Segs.push({ s: 7, e: 15, label: '在途事务安全回滚 (Cancelled)', c: '--bad', ghost: true });
+          s2Segs.push({ s: 15, e: 24, label: '全新检索周四下午航班', c: '--c2' });
+          s1Segs.push({ s: 19, e: 24, label: '[steer: hold_floor] 播报旧查询已安全撤销', c: '--c2' });
+          s1Segs.push({ s: 24, e: 30, label: '“查到了，周四下午有两班直飞”', c: '--c1' });
+          events.push({ t: 15, dir: 'down', type: 'cancel', label: 'cancel + re-delegate(Thu_PM)', c: '--bad' });
+          events.push({ t: 19, dir: 'up', type: 'steer', label: 'steer(hold_floor + reassure)', c: '--c2' });
+          events.push({ t: 24, dir: 'up', type: 'result', label: 'result(两班直飞)', c: '--muted' });
+        } else {
+          s2Segs.push({ s: 7, e: 19, label: '跑完不可中断票规校验原子步', c: '--c2' });
+          s2Segs.push({ s: 19, e: 25, label: '衔接周四下午查询', c: '--c4' });
+          s1Segs.push({ s: 19, e: 25, label: '[steer: explain_wait] 不抢话轻声说明票规免改签费', c: '--c2' });
+          s1Segs.push({ s: 25, e: 30, label: '“周四下午 14:20 可免费改签，要确认吗？”', c: '--c1' });
+          events.push({ t: 15, dir: 'down', type: 'control', label: 'defer_patch(after_atomic_check)', c: '--c5' });
+          events.push({ t: 19, dir: 'up', type: 'steer', label: 'steer(inject_fee_waiver_info)', c: '--c2' });
+          events.push({ t: 25, dir: 'up', type: 'result', label: 'result(免费改签确认)', c: '--muted' });
+        }
+        note = '双向编排 + 异步 Harness：用户 1,120 ms 插话瞬间，System 1 在下一个 80 ms 帧（#15）即让出话轮并流式更新后台，System 2 再通过 steer 精确引导前端播报节奏。';
+      }
+    }
+
+    return { userSegs, s1Segs, s2Segs, events, latencyMs, overrideMs, note };
+  }
+
+  function renderSim() {
+    while (simSvg.firstChild) simSvg.removeChild(simSvg.firstChild);
+    const W = 760, H = 312;
+    const L = 136, R = 736, TW = R - L; // 30 ticks * 20 px = 600 px
+    const tickX = (k) => L + (k / 30) * TW;
+
+    simPolicyWrap.style.opacity = (simBarge === 'barge' && simMode !== 'turn') ? '1' : '0.45';
+    simPolicySel.disabled = !(simBarge === 'barge' && simMode !== 'turn');
+
+    const modeNames = {
+      turn: 'Turn-Based (VAD)',
+      oneway: 'One-Way Full-Duplex',
+      twoway: 'Two-Way Steerability'
+    };
+    simBadge.textContent = `${modeNames[simMode]} · ${simBarge === 'barge' ? '1.12s 插话纠偏' : '常规任务流'}`;
+
+    const sc = buildScenario(simMode, simBarge, simPolicy);
+
+    // Defs for markers
+    const defs = el('defs');
+    const mkMarker = (id, col) => {
+      const m = el('marker', { id, viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '6', markerHeight: '6', orient: 'auto' });
+      m.appendChild(el('path', { d: 'M0,1 L9,5 L0,9 z', fill: `var(${col})` }));
+      return m;
+    };
+    defs.appendChild(mkMarker('m-c1', '--c1'));
+    defs.appendChild(mkMarker('m-c2', '--c2'));
+    defs.appendChild(mkMarker('m-c3', '--c3'));
+    defs.appendChild(mkMarker('m-c4', '--c4'));
+    defs.appendChild(mkMarker('m-c5', '--c5'));
+    defs.appendChild(mkMarker('m-bad', '--bad'));
+    defs.appendChild(mkMarker('m-muted', '--muted'));
+    simSvg.appendChild(defs);
+
+    // 80 ms frame grid ticks
+    for (let k = 0; k <= 30; k++) {
+      const x = tickX(k);
+      const major = k % 5 === 0;
+      simSvg.appendChild(el('line', {
+        x1: x, y1: 30, x2: x, y2: 282,
+        stroke: major ? 'var(--line-2)' : 'var(--line)',
+        'stroke-width': major ? '1' : '0.6',
+        'stroke-opacity': major ? '0.85' : '0.55'
+      }));
+      if (major) {
+        simSvg.appendChild(el('text', {
+          x, y: 20, 'text-anchor': 'middle', class: 'm',
+          style: 'font-size:10.5px;fill:var(--muted)'
+        }, `${k * 80}ms`));
+      }
+    }
+    simSvg.appendChild(el('text', {
+      x: 14, y: 20, class: 'm', style: 'font-size:10.5px;fill:var(--muted)'
+    }, '80ms 帧时钟'));
+
+    // 4 horizontal lanes
+    const lanes = [
+      { y: 38, h: 46, title: '用户输入流', sub: 'Audio / Video In' },
+      { y: 96, h: 52, title: 'System 1 前端', sub: simMode === 'turn' ? 'VAD + TTS' : '80 ms 帧时钟 (12.5 Hz)' },
+      { y: 158, h: 56, title: 'Async Harness', sub: '类型化事件总线' },
+      { y: 224, h: 50, title: 'System 2 后台', sub: '推理 / 工具 / GUI' }
+    ];
+
+    lanes.forEach((ln, idx) => {
+      simSvg.appendChild(el('rect', {
+        x: L, y: ln.y, width: TW, height: ln.h, rx: '4',
+        fill: idx === 2 ? 'transparent' : 'var(--bg)',
+        stroke: 'var(--line)',
+        'stroke-dasharray': idx === 2 ? '4 3' : 'none'
+      }));
+      simSvg.appendChild(el('text', {
+        x: 14, y: ln.y + 20, style: 'font-size:12.5px;font-weight:600;fill:var(--ink)'
+      }, ln.title));
+      simSvg.appendChild(el('text', {
+        x: 14, y: ln.y + 36, class: 'm', style: 'font-size:10px;fill:var(--muted)'
+      }, ln.sub));
+    });
+
+    // Draw segments helper
+    const drawSegs = (segs, laneY, laneH) => {
+      segs.forEach((sg) => {
+        const x = tickX(sg.s) + 1;
+        const w = Math.max(6, tickX(sg.e) - tickX(sg.s) - 2);
+        const y = sg.sub ? laneY + 9 : laneY + 6;
+        const h = sg.sub ? laneH - 18 : laneH - 12;
+        const active = curTick >= sg.s && curTick <= sg.e;
+        const passed = curTick >= sg.s;
+        simSvg.appendChild(el('rect', {
+          x, y, width: w, height: h, rx: '4',
+          fill: `var(${sg.c})`,
+          'fill-opacity': sg.ghost ? '0.12' : (active ? '0.26' : (passed ? '0.17' : '0.08')),
+          stroke: `var(${sg.c})`,
+          'stroke-width': active ? '1.8' : '1.1',
+          'stroke-dasharray': sg.ghost ? '4 3' : 'none'
+        }));
+        // Clip text cleanly inside segment
+        const maxChars = Math.floor((w - 10) / 6.5);
+        if (maxChars >= 3) {
+          const txt = sg.label.length > maxChars ? sg.label.slice(0, Math.max(2, maxChars - 1)) + '…' : sg.label;
+          simSvg.appendChild(el('text', {
+            x: x + 6, y: y + h / 2 + 4,
+            style: `font-size:11px;font-weight:${active ? '600' : '500'};fill:var(--ink)`
+          }, txt));
+        }
+      });
+    };
+
+    drawSegs(sc.userSegs, lanes[0].y, lanes[0].h);
+    drawSegs(sc.s1Segs, lanes[1].y, lanes[1].h);
+    drawSegs(sc.s2Segs, lanes[3].y, lanes[3].h);
+
+    // Draw 80 ms pulse dots along System 1 bottom edge in full-duplex modes
+    if (simMode !== 'turn') {
+      for (let k = 0; k <= 30; k++) {
+        simSvg.appendChild(el('circle', {
+          cx: tickX(k), cy: lanes[1].y + lanes[1].h - 3.5,
+          r: k === curTick ? '2.8' : '1.5',
+          fill: k <= curTick ? 'var(--c1)' : 'var(--line-2)'
+        }));
+      }
+    }
+
+    // Draw Async Harness events
+    sc.events.forEach((ev, idx) => {
+      const x = tickX(ev.t);
+      const isDown = ev.dir === 'down';
+      const y1 = isDown ? lanes[1].y + lanes[1].h + 2 : lanes[3].y - 2;
+      const y2 = isDown ? lanes[3].y - 4 : lanes[1].y + lanes[1].h + 4;
+      const isSteer = ev.type === 'steer';
+      const isResult = ev.type === 'result';
+      const active = Math.abs(curTick - ev.t) <= 1;
+      const markerKey = ev.c.replace('--', 'm-');
+
+      simSvg.appendChild(el('line', {
+        x1: x, y1, x2: x, y2,
+        stroke: `var(${ev.c})`,
+        'stroke-width': isSteer ? '2.5' : (active ? '2.1' : '1.5'),
+        'stroke-dasharray': isResult ? '4 3' : 'none',
+        'marker-end': `url(#${markerKey})`
+      }));
+
+      // Stagger event label vertically inside Harness lane so labels don't collide
+      const labelY = lanes[2].y + (idx % 2 === 0 ? 22 : 43);
+      const anchor = ev.t > 23 ? 'end' : (ev.t < 5 ? 'start' : 'middle');
+      const labelX = ev.t > 23 ? x - 5 : (ev.t < 5 ? x + 5 : x);
+
+      simSvg.appendChild(el('text', {
+        x: labelX, y: labelY, 'text-anchor': anchor, class: 'm',
+        style: `font-size:10.3px;font-weight:${isSteer || active ? '600' : '400'};fill:var(${ev.c})`
+      }, ev.label));
+    });
+
+    // Current Frame Clock Playhead Cursor
+    const cx = tickX(curTick);
+    simSvg.appendChild(el('line', {
+      x1: cx, y1: 26, x2: cx, y2: 286,
+      stroke: 'var(--accent)', 'stroke-width': '1.8'
+    }));
+    simSvg.appendChild(el('rect', {
+      x: cx - 26, y: 286, width: 52, height: 18, rx: '3',
+      fill: 'var(--accent)'
+    }));
+    simSvg.appendChild(el('text', {
+      x: cx, y: 298.5, 'text-anchor': 'middle', class: 'm',
+      style: 'font-size:10px;font-weight:600;fill:var(--on-accent)'
+    }, `Frame #${curTick}`));
+
+    // Readout & Caption
+    simOut.textContent = `${curTick * 80} ms (#${curTick})`;
+    const nearEv = sc.events.reduce((best, e) => (!best || Math.abs(e.t - curTick) < Math.abs(best.t - curTick) ? e : best), null);
+    const activeEvStr = nearEv && Math.abs(nearEv.t - curTick) <= 2
+      ? `${nearEv.label} (@${nearEv.t * 80}ms)`
+      : '80 ms 帧流稳定收发中';
+
+    simRead.innerHTML =
+      `<span>首字感知响应延迟：<b>${sc.latencyMs} ms (${sc.latencyMs / 80} 帧)</b></span>` +
+      `<span>${simBarge === 'barge' ? `插话纠偏响应：<b>${sc.overrideMs} ms</b>` : '反向控制通道：<b>' + (simMode === 'twoway' ? 'steer 已启用' : '无 steer 通道') + '</b>'}</span>` +
+      `<span>邻近总线事件：<b>${activeEvStr}</b></span>`;
+    simCap.textContent = sc.note;
+  }
+
+  V4U.seg(document.getElementById('sim-mode-seg'), (v) => {
+    simMode = v;
+    renderSim();
+  });
+  V4U.seg(document.getElementById('sim-barge-seg'), (v) => {
+    simBarge = v;
+    renderSim();
+  });
+  simPolicySel.addEventListener('change', () => {
+    simPolicy = simPolicySel.value;
+    renderSim();
+  });
+  simSlider.addEventListener('input', () => {
+    curTick = parseInt(simSlider.value, 10) || 0;
+    renderSim();
+  });
+
+  function stopSimTimer() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+      simPlayBtn.textContent = '播放时钟';
+    }
+  }
+  simPlayBtn.addEventListener('click', () => {
+    if (timerId) {
+      stopSimTimer();
+      return;
+    }
+    if (curTick >= 30) curTick = 0;
+    simPlayBtn.textContent = '暂停';
+    timerId = setInterval(() => {
+      curTick += 1;
+      if (curTick > 30) {
+        curTick = 30;
+        stopSimTimer();
+      }
+      simSlider.value = String(curTick);
+      renderSim();
+    }, 170);
+  });
+
+  /* =========================================================================
+     Chart 2: Artificial Analysis Leaderboard Saturation Diagnostic SVG
+     ========================================================================= */
+  const aaSvg = document.getElementById('aa-svg');
+  const aaRows = [
+    { name: 'StepAudio 3 Realtime (StepFun)', score: 98.9, native: true, tag: '#1 原生全双工' },
+    { name: 'Qwen Audio 3.0 Realtime Plus (Alibaba)', score: 98.4, native: false, tag: '#3 轮次制 (差 0.5pp)' },
+    { name: 'GPT-Live-1 Sol, low (OpenAI)', score: 97.3, native: true, tag: '#4 原生全双工' },
+    { name: 'Grok Voice 3.0 (xAI)', score: 97.0, native: false, tag: '#5 轮次制' },
+    { name: 'Gemini Live 1 High (Google)', score: 96.2, native: false, tag: '#7 轮次制' },
+    { name: 'GPT-Realtime-2 Minimal (OpenAI)', score: 96.1, native: false, tag: '#9 轮次制' },
+    { name: 'Gemini Live Duplex 1 Medium (Google)', score: 95.2, native: true, tag: '#15 原生全双工 AV2A' },
+    { name: 'GPT-Live-1.2 Astra, high (OpenAI)', score: 93.8, native: true, tag: '#19 原生全双工 AV2A' },
+    { name: 'PersonaPlex 7B v1 (NVIDIA)', score: 91.0, native: true, tag: '#22 高原边界 (22/33 ≥91%)' },
+    { name: 'Qwen3 Omni 30B A3B Flash (Alibaba)', score: 72.7, native: false, tag: '#26 Thinker-Talker' },
+    { name: 'Moshi (Kyutai, 2024 初代开源基座)', score: 61.0, native: true, tag: '#29 初代原生全双工' }
+  ];
+
+  function renderAaChart() {
+    while (aaSvg.firstChild) aaSvg.removeChild(aaSvg.firstChild);
+    const L = 236, R = 636, W = R - L;
+    const minS = 50, maxS = 100;
+    const mapX = (s) => L + ((s - minS) / (maxS - minS)) * W;
+
+    // Shaded saturation zone >= 91.0%
+    const x91 = mapX(91.0);
+    aaSvg.appendChild(el('rect', {
+      x: x91, y: 24, width: mapX(100) - x91, height: 286,
+      fill: 'var(--accent-soft)', 'fill-opacity': '0.65'
+    }));
+    aaSvg.appendChild(el('line', {
+      x1: x91, y1: 20, x2: x91, y2: 312,
+      stroke: 'var(--c1)', 'stroke-width': '1.3', 'stroke-dasharray': '4 3'
+    }));
+    aaSvg.appendChild(el('text', {
+      x: x91 + 4, y: 16, class: 'm', style: 'font-size:10.5px;font-weight:600;fill:var(--c1)'
+    }, '91.0% 饱和高原 (22/33 模型)'));
+
+    // Gridlines
+    [50, 60, 70, 80, 90, 100].forEach((tick) => {
+      const gx = mapX(tick);
+      aaSvg.appendChild(el('line', {
+        x1: gx, y1: 24, x2: gx, y2: 310,
+        stroke: 'var(--line)', 'stroke-width': '0.8'
+      }));
+      aaSvg.appendChild(el('text', {
+        x: gx, y: 327, 'text-anchor': 'middle', class: 'm',
+        style: 'font-size:10.5px;fill:var(--muted)'
+      }, `${tick}%`));
+    });
+
+    aaRows.forEach((row, i) => {
+      const y = 34 + i * 25;
+      const bw = Math.max(4, mapX(row.score) - L);
+      const col = row.native ? 'var(--c1)' : 'var(--c2)';
+
+      aaSvg.appendChild(el('text', {
+        x: L - 10, y: y + 12.5, 'text-anchor': 'end',
+        style: 'font-size:11.5px;fill:var(--ink-2)'
+      }, row.name));
+
+      aaSvg.appendChild(el('rect', {
+        x: L, y, width: bw, height: 16, rx: '3',
+        fill: col, 'fill-opacity': row.native ? '0.85' : '0.68'
+      }));
+
+      aaSvg.appendChild(el('text', {
+        x: L + bw + 7, y: y + 12.5, class: 'm',
+        style: `font-size:11px;font-weight:600;fill:${col}`
+      }, `${row.score.toFixed(1)}%`));
+    });
+  }
+
+  /* =========================================================================
+     Interactive 2: 6 Directions Landscape & Multi-Clock Frequency Explorer
+     ========================================================================= */
+  const clockSvg = document.getElementById('clock-svg');
+  const dirPane = document.getElementById('dir-detail-pane');
+  const dirTag = document.getElementById('dir-active-tag');
+  const dirBtns = [...document.querySelectorAll('#dir-btn-group .fd-dir-btn')];
+
+  // Clock bands plotted on log10(Hz) scale from 0.15 Hz to 250 Hz
+  const clocks = [
+    { id: 'reason', name: '后台推理 / 工具调用 (System 2)', hzLabel: '0.2–2 Hz (0.5–5 s)', hzMin: 0.2, hzMax: 2.0, col: '--c2' },
+    { id: 'gui', name: '桌面 GUI 动作流 (Skydive Computer Use)', hzLabel: '~5 Hz (200 ms)', hzMin: 4.0, hzMax: 6.0, col: '--c4' },
+    { id: 'vlm', name: '具身慢速规划 VLM (Figure Helix S2)', hzLabel: '7–9 Hz (110–140 ms)', hzMin: 7.0, hzMax: 9.0, col: '--c5' },
+    { id: 'speech', name: '全双工语音帧时钟 (System 1 对话前端)', hzLabel: '12.5 Hz (80 ms frame clock)', hzMin: 11.2, hzMax: 14.0, col: '--c1' },
+    { id: 'video', name: '流式视觉输入 / 因果视频人脸生成 (AV2A/AV2AV)', hzLabel: '15–30 Hz (33–66 ms)', hzMin: 15.0, hzMax: 30.0, col: '--c3' },
+    { id: 'motor', name: '高频视觉运动控制策略 (Figure Helix S1)', hzLabel: '200 Hz (5 ms 电机闭环)', hzMin: 175.0, hzMax: 225.0, col: '--c6' }
+  ];
+
+  const dirData = [
+    {
+      title: '方向一 · 全双工评测基准 (Benchmarks)',
+      activeClocks: ['reason', 'speech', 'video'],
+      systems: 'Artificial Analysis 榜单、Full-Duplex-Bench v1 / v1.5（已饱和）→ v2（多轮自动化考官）、v3（不流利口语下的工具调用）',
+      barrier: '最低门槛（零预训练预算）：任何高校团队或独立研究者均可直接构建多轮、多说话人、带工具与环境状态反馈的闭环评测集。',
+      openProblem: '跳出 91%+ 饱和的话轮转换四项指标，度量“模型的动作改变下一刻感知”的真实闭环交互，在 2027 年成为新的通用标尺。'
+    },
+    {
+      title: '方向二 · 全双工 + X 垂直场景 (Verticals)',
+      activeClocks: ['reason', 'speech'],
+      systems: 'Seed LiveInterpret 2.0（同传）、Magenta RealTime 3（实时伴奏）、Telos-Live-1（多人会议主持）、开源基座 Moshi → Haru-4B',
+      barrier: '中低门槛（开源 4B 基座后训练）：基于 Haru-4B 等新开源全双工基座做领域微调，无需从零预训练音频主干。',
+      openProblem: '与人类歌手准调且合拍地实时合唱（in time and in key），以及同一会议室内多个全双工智能体之间的协同与话轮礼让。'
+    },
+    {
+      title: '方向三 · 全双工 + 可控性 (Two-Way Steerability)',
+      activeClocks: ['reason', 'speech'],
+      systems: 'PersonaPlex（音色/角色提示）、F-Actor（附和与抢话控制）、SteerDuplex（RL 风格对齐）→ 2027 双向编排架构',
+      barrier: '中等门槛（RL 后训练 + 双系统控制协议）：从会话初静态 Prompt 升级为会话中途动态控制信号训练。',
+      openProblem: '打通 System 2 → System 1 的 steer 反向控制通道（占住话轮、让出话轮、切换语气、注入新信息），成为 2027 前沿系统默认形态。'
+    },
+    {
+      title: '方向四 · 全双工 + 视觉 (AV2A & AV2AV)',
+      activeClocks: ['speech', 'video'],
+      systems: 'AV2A：Gemini Live Duplex 1、Inkling Interaction、GPT-Live-1.2、开源 MiniCPM-o 4.5；AV2AV：Nuplex (Emma/Nora)',
+      barrier: '双轨分化：AV2A 高校实验室基于 MiniCPM-o 4.5 即可切入；AV2AV 需具备流式因果视频生成模型训练能力的团队。',
+      openProblem: 'AV2A 需在无语音提示时凭视觉动作零误报主动开口；AV2AV 需用因果生成器在频繁打断中维持语音、口型、表情与肢体严格同步。'
+    },
+    {
+      title: '方向五 · 全双工 + 桌面操作 (Computer Use)',
+      activeClocks: ['reason', 'gui', 'speech', 'video'],
+      systems: 'OpenAI Skydive（参考标杆）、开源 Skydive-Neo（预训练 VLM + 屏幕感知与 GUI 动作）、OSWorld（缺交互评测）',
+      barrier: '低模型门槛、高系统设计门槛：开源全双工模型作 System 1 + 现成 Computer-Use Agent 作 System 2，核心在连接层协议。',
+      openProblem: '不盖过用户说话的进度播报、中途纠偏时在途 GUI 动作的取消/修补/完结语义，以及超越纯任务成功率的交互评测。'
+    },
+    {
+      title: '方向六 · 全双工 + 机器人 (Robotics · 三时钟)',
+      activeClocks: ['vlm', 'speech', 'video', 'motor'],
+      systems: 'Figure Helix（7–9 Hz VLM + 200 Hz 策略，缺双工语音）、Tutor Intelligence × Skydive 5 Hz 零样本实验、VITA-E（四路并发可打断）',
+      barrier: '最高门槛（终局战场）：横跨语音、规划、电机控制三套时钟，且依赖真实物理世界闭环交互与打断数据。',
+      openProblem: '协调三套异构时钟与不可撤销的物理动作，实现任意时刻可安全打断与改向的具身交互——不可打断的机器人本身就是安全隐患。'
+    }
+  ];
+
+  let curDir = 5;
+
+  function renderClockExplorer() {
+    while (clockSvg.firstChild) clockSvg.removeChild(clockSvg.firstChild);
+    const d = dirData[curDir];
+    dirTag.textContent = d.title;
+
+    const L = 278, R = 696, W = R - L;
+    const logMin = Math.log10(0.15), logMax = Math.log10(260);
+    const mapHz = (hz) => L + ((Math.log10(hz) - logMin) / (logMax - logMin)) * W;
+
+    // Header title inside SVG
+    clockSvg.appendChild(el('text', {
+      x: 16, y: 20, style: 'font-size:12px;font-weight:600;fill:var(--ink)'
+    }, '耦合的实时时钟层级（对数频率轴 Hz · 周期越短实时约束越严苛）'));
+
+    // Frequency axis gridlines
+    const ticks = [
+      { hz: 0.2, lbl: '0.2 Hz (5s)' },
+      { hz: 1, lbl: '1 Hz (1s)' },
+      { hz: 5, lbl: '5 Hz' },
+      { hz: 12.5, lbl: '12.5 Hz (80ms)' },
+      { hz: 30, lbl: '30 Hz' },
+      { hz: 200, lbl: '200 Hz (5ms)' }
+    ];
+    ticks.forEach((tk) => {
+      const x = mapHz(tk.hz);
+      clockSvg.appendChild(el('line', {
+        x1: x, y1: 32, x2: x, y2: 230,
+        stroke: tk.hz === 12.5 ? 'var(--c1)' : 'var(--line)',
+        'stroke-width': tk.hz === 12.5 ? '1.1' : '0.8',
+        'stroke-dasharray': tk.hz === 12.5 ? '3 3' : 'none'
+      }));
+      clockSvg.appendChild(el('text', {
+        x, y: 248, 'text-anchor': 'middle', class: 'm',
+        style: `font-size:10px;fill:${tk.hz === 12.5 ? 'var(--c1)' : 'var(--muted)'};font-weight:${tk.hz === 12.5 ? '600' : '400'}`
+      }, tk.lbl));
+    });
+
+    // Draw each clock row
+    clocks.forEach((ck, i) => {
+      const y = 38 + i * 32;
+      const isOn = d.activeClocks.includes(ck.id);
+      const x1 = mapHz(ck.hzMin);
+      const x2 = Math.max(x1 + 14, mapHz(ck.hzMax));
+
+      clockSvg.appendChild(el('rect', {
+        x: L, y: y + 2, width: W, height: 22, rx: '4',
+        fill: isOn ? 'var(--bg)' : 'transparent',
+        stroke: isOn ? 'var(--line-2)' : 'var(--line)',
+        'stroke-opacity': isOn ? '0.9' : '0.45'
+      }));
+
+      clockSvg.appendChild(el('text', {
+        x: L - 10, y: y + 17, 'text-anchor': 'end',
+        style: `font-size:11.5px;font-weight:${isOn ? '600' : '400'};fill:${isOn ? 'var(--ink)' : 'var(--muted)'}`
+      }, ck.name));
+
+      clockSvg.appendChild(el('rect', {
+        x: x1, y: y + 4, width: x2 - x1, height: 18, rx: '4',
+        fill: `var(${ck.col})`,
+        'fill-opacity': isOn ? '0.86' : '0.18',
+        stroke: `var(${ck.col})`,
+        'stroke-width': isOn ? '1.5' : '0.8'
+      }));
+
+      const labelRight = x2 + 150 < R + 18;
+      clockSvg.appendChild(el('text', {
+        x: labelRight ? x2 + 7 : x1 - 7,
+        y: y + 17,
+        'text-anchor': labelRight ? 'start' : 'end',
+        class: 'm',
+        style: `font-size:10.5px;font-weight:${isOn ? '600' : '400'};fill:${isOn ? `var(${ck.col})` : 'var(--muted)'}`
+      }, ck.hzLabel));
+    });
+
+    dirPane.innerHTML =
+      `<div class="fd-detail-col"><b>代表系统与基座</b>${d.systems}</div>` +
+      `<div class="fd-detail-col"><b>切入门槛与算力需求</b>${d.barrier}</div>` +
+      `<div class="fd-detail-col"><b>核心开放问题与 2027 预期</b>${d.openProblem}</div>`;
+  }
+
+  dirBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      curDir = parseInt(btn.dataset.dir, 10) || 0;
+      dirBtns.forEach((b, idx) => b.setAttribute('aria-pressed', idx === curDir ? 'true' : 'false'));
+      renderClockExplorer();
+    });
+  });
+
+  renderSim();
+  renderAaChart();
+  renderClockExplorer();
+
+  V4U.onTheme(() => {
+    renderSim();
+    renderAaChart();
+    renderClockExplorer();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../llava-onevision-2.5/"><span>较新</span>LLaVA-OneVision-2.5</a><a class="nx" href="../frontier-sft/"><span>较早</span>Frontier SFT Recipe</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

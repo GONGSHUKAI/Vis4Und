@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=05b3b65f">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>前沿 SFT 配方：让监督微调重回后训练核心 · Vis4Und</title>
+<meta name="description" content="Shuyao Xu《Frontier SFT Recipe: Make SFT Great Again》中文深度精读：系统拆解前沿大模型后训练中任务覆盖（真实用户查询、逆向生成、可验证设计任务与跨 Harness 多样化）与轨迹质量（强教师蒸馏、拒绝采样、提示蒸馏防泄漏、管线产物进 Mid-training）的核心权衡，完整复盘鹈鹕骑自行车 SVG 五步自举配方与百亿至万亿 Token 多领域合流工程。">
+<style>
+.fs-inspector{
+  padding:14px 16px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:12px;
+  font:400 14.5px/1.65 var(--f-serif);
+  color:var(--ink-2);
+}
+.fs-card-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:6px 12px;
+  padding-bottom:8px;
+  border-bottom:1px solid var(--line);
+}
+.fs-card-head strong{
+  font:600 15px/1.4 var(--f-sans);
+  color:var(--ink);
+}
+.fs-badge{
+  display:inline-block;
+  font:500 11.5px/1.4 var(--f-mono);
+  padding:2px 8px;
+  border-radius:4px;
+  background:var(--accent-soft);
+  color:var(--accent);
+}
+.fs-steps{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  font:400 13.5px/1.55 var(--f-sans);
+}
+.fs-steps li{
+  padding:7px 10px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--bg);
+}
+.fs-steps li b{
+  color:var(--ink);
+  font-weight:600;
+}
+.fs-prompt-sample{
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--bg);
+  font:400 12.5px/1.6 var(--f-mono);
+  color:var(--ink-2);
+}
+.fs-prompt-sample .lbl{
+  display:block;
+  font:500 11px/1.3 var(--f-sans);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:4px;
+}
+.fs-leak-hl{
+  background:var(--warn-soft);
+  color:var(--ink);
+  padding:1px 4px;
+  border-radius:3px;
+  border-bottom:1px dashed var(--c5);
+}
+.fs-two-col{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0;
+}
+@media (max-width:640px){.fs-two-col{grid-template-columns:1fr}}
+.fs-box{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.8px/1.65 var(--f-serif);
+}
+.fs-box b.h{
+  display:block;
+  font:600 13.5px/1.4 var(--f-sans);
+  color:var(--ink);
+  margin-bottom:5px;
+}
+.fs-node-hit{
+  cursor:pointer;
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/llm/">LLM</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://timxsy.com/blog/frontier-sft/" target="_blank" rel="noopener">Blog · Shuyao Xu</a>
+      <span>·</span>
+      <span>Shuyao Xu</span>
+    </p>
+    <h1>前沿 SFT 配方：让监督微调重回后训练核心</h1>
+    <p class="blog-subtitle">在优质轨迹上做自回归下一词预测仍是后训练最本质的驱动力：围绕「真实性与可验证性平衡的任务覆盖」和「推理时计算换质量且严控同策略度的轨迹合成」，即可用一套精细 SFT 配方训练出顶尖开源智能体模型。</p>
+    <p class="blog-byline">Frontier SFT Recipe: Make SFT Great Again · Shuyao Xu (Published 2026-12-09, Updated 2026-12-28) · <a href="https://timxsy.com/blog/frontier-sft/" target="_blank" rel="noopener">Original Post ↗</a></p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig_01.png" alt="Frontier SFT Recipe 封面插画：What goes into SFT? 一只大鹈鹕张开巨喙，成群骑着自行车的小鹈鹕驶入喉囊">
+      <figcaption>图 1（原文封面插画）：<em>What goes into SFT?</em> 全文以 Simon Willison 著名的非正式基准“生成一幅鹈鹕骑自行车的 SVG”为贯穿实验案例，具象化展示前沿 SFT 如何从海量良莠不齐的采样中筛选、蒸馏并灌注真正优于模型既有策略的高质量轨迹。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>SFT 在长程智能体时代强势回归</strong>：Ricursive 的 <code>Ripple-65B</code> 仅完成 SFT（200B Mid-training → 197B SFT）即成为强力编码智能体，阶跃星辰张祥雨亦指出长程智能体任务的核心收益源自轨迹本身。一套成熟的 SFT 数据工程由<strong>任务覆盖（Task Coverage）</strong>与<strong>轨迹质量（Trajectory Quality）</strong>两条正交主轴决定。</li>
+          <li><strong>三源任务布点平衡「拟真度 vs 可验证性」</strong>：真实用户查询（如 WildChat）冷启动稀疏且难验证；<strong>逆向生成</strong>从优质产物反推提问并注入真实查询作少样本参考，将合成查询中位长度从 <strong>36 词压缩至更贴近真人的 26 词</strong>；<strong>设计任务</strong>（Oracle 精确复现 / Spec 规格清单）牺牲部分真实性换取自动验证能力（视觉编码可从 <strong>30% 用户查询 + 70% 设计任务</strong>起步），配合跨 Persona、System Prompt、Tool Schema 与多 Harness 多样化防止泛化僵化。</li>
+          <li><strong>提示蒸馏的隐式思维链泄漏陷阱</strong>：在 <code>Kimi K3.2 Flash</code> 的 40 次“鹈鹕骑自行车”采样中，短查询仅 <strong>8/40</strong> 通过全部 6 项双 VLM 裁判检验；注入具体提示（训练前抹除）虽将合格率拉升至 <strong>33/40</strong>，却有 <strong>35/40 条轨迹在 <code>&lt;think&gt;</code> 思维链中引用了已被删去的提示</strong>（最终可见回复中为 <strong>0/40</strong>）。若不扫描思维链，模型将习得“凭空捏造未给出的提示”的坏习惯；改将细节保留在用户查询中可获 <strong>28/40</strong> 合格率且 <strong>0 泄漏</strong>。</li>
+          <li><strong>同策略度（On-policyness）决定遗忘边界与合流成败</strong>：没有强教师时，增益越大的手段（拒绝采样 → 轻/重提示蒸馏 → 多步管线拼接）越偏离自有策略，全序列 Token Loss 会引发无关技能遗忘（<code>RL's Razor</code>）。多步修复管线虽能让 <strong>10 幅失败草稿在 $\le 2$ 轮内 100% 达标</strong>，但仅应取其最终产物投入 <strong>Mid-training（$\ge 1\text{T}$ tokens）</strong>；终局多域 SFT（<strong>20B–200B tokens</strong>）采用两阶段混配，并需消除单团队绑定单一 Harness 导致的<strong>“裂脑效应（Split Brain）”</strong>。</li>
+        </ul>
+      </div>
+
+      <h2 id="comeback">SFT 的回归：后训练的基石</h2>
+      <p>在强化学习（RL）主导后训练叙事的当下，作者开篇给出了一个鲜明的判断：<strong>在优质轨迹上执行下一词预测（Next-token Prediction on Good Trajectories），依然是后训练最本质的组成部分。</strong></p>
+      <p>前沿开源智能体模型的最新实践正在印证监督微调（SFT）的回归。Ricursive Intelligence 披露，<code>Ripple-65B</code> 在 SFT 阶段结束时便已具备极强的编码智能体能力；阶跃星辰（StepFun）张祥雨在清华交叉信息院的分享中也指出，在诸多长程智能体（Long-horizon Agent）任务上，能力跃升的根本来源正是轨迹数据本身。即便纯靠 SFT 或许仍与顶尖闭源前沿存在毫厘之差，但只要将 SFT 数据工程做透，已足以训练出最优秀的开源模型梯队。</p>
+      <p>作者将整套前沿 SFT 数据工程收敛为两个核心维度：</p>
+      <ul>
+        <li><strong>任务覆盖（Task Coverage）</strong>：训练任务必须覆盖真实用户在实际使用中会带来的问题分布，并在冷启动稀缺领域补齐缺失任务、建立可验证锚点。</li>
+        <li><strong>轨迹质量（Trajectory Quality）</strong>：模型唯有在训练轨迹<strong>显著优于其当前自主生成的轨迹</strong>时才会持续进化——核心机制是用额外的推理时计算（Inference-time Compute）换取更高质量的示范轨迹，同时严格控制轨迹对模型既有分布的偏离度（On-policyness）。</li>
+      </ul>
+
+      <h2 id="task-coverage">任务覆盖：在真实性与可验证性之间布点</h2>
+      <p>理想状态下，SFT 任务应当是真实用户查询（User Queries）的独立同分布（i.i.d.）采样。真实查询同时编码了两个关键先验：<strong>用户想要什么（What）</strong>以及<strong>用户习惯怎样提问（How）</strong>。然而在工程落地中，直接依赖真实用户日志会撞上两堵墙：</p>
+      <ol>
+        <li><strong>冷启动稀缺与缺乏数据飞轮</strong>：假设团队希望提升模型绘制 SVG 矢量图的能力，但在当前线上流量中几乎没有用户请求画 SVG，数据飞轮尚未转起，存量查询仅覆盖极窄的图标种类。</li>
+        <li><strong>开放诉求极难验证</strong>：面对 <code>"make me a cute icon"</code> 这类日常指令，很难客观判定哪一次采样（Rollout）最优，导致后续拒绝采样无法可靠筛选正样本。</li>
+      </ol>
+      <p>为此，前沿配方通过<strong>真实用户查询</strong>、<strong>逆向生成（Reverse Generation）</strong>与<strong>设计任务（Designed Tasks）</strong>三类数据源协同布点，并对查询之外的上下文环境做系统性去耦合。</p>
+
+      <h3>1. 逆向生成：从优质产物反推拟真提问</h3>
+      <p>逆向生成专门填补“处于真实用户需求分布内、但当前线上日志尚未覆盖”的空白区域。其标准工作流采用<strong>从结果倒推提问（Deliverable $\to$ Query）</strong>的三步法：</p>
+      <ul>
+        <li><strong>收集高价值目标产物</strong>：搜集用户潜在需要但现有查询缺失的高质量交付物（例如涵盖不同主题与构图的优质 SVG 文件）。</li>
+        <li><strong>双路上下文锚定</strong>：向生成模型同时展示<strong>一件目标产物</strong>与<strong>若干条真实用户查询</strong>——目标产物决定新查询“要求做什么”，真实查询示范“真人如何措辞提问”。</li>
+        <li><strong>合成拟真查询并复用参考物</strong>：让 LLM 写出真人为了获得该产物最可能发送的提示词；原始交付物则保留下来，在后续轨迹评测（充当 VLM 裁判参考答案）或撰写提示词（提取易漏细节）时继续发光。</li>
+      </ul>
+      <p>少样本真实查询的锚定效应极为显著：在作者基于 WildChat 真实查询与 <code>Kimi K3.2 Flash</code> 的实测中，仅用文字指令要求 LLM“像真实用户一样提问”时，合成查询的中位长度为 <strong>36 个词</strong>；而同时向 LLM 展示几条真实用户查询后，合成查询的中位长度降至 <strong>26 个词</strong>，明显剥离了死板的“机器腔”冗余铺垫。</p>
+
+      <h3>2. 可验证设计任务与三级特异度</h3>
+      <p>逆向生成的提问依然像真人提问一样简短开放，因而同样难以自动验真。一个任务是否易于验证，核心取决于其<strong>特异度（Specificity）</strong>——即提示词对期望结果规定得有多细。<strong>设计任务</strong>主动提高特异度，本质上是用<strong>真实性（Realism）换取可验证性（Verifiability）</strong>：</p>
+      <ul>
+        <li><strong>高特异度的收益</strong>：检查点明确，可自动化校验；精心撰写的详细任务往往还能充当“魔法提示词（Magic Prompt）”，激发出模型上限水准的轨迹。</li>
+        <li><strong>高特异度的代价</strong>：偏离日常简短提问。正如 <code>BrowseComp</code> 作者所指出的，易于自动核对答案的精确检索题往往牺牲了真实用户查询中的两大难点——组织长篇回答与消解语义歧义。</li>
+      </ul>
+      <p>按照特异度从高到低，原文将任务划分为三个层级：</p>
+      <div class="fs-two-col">
+        <div class="fs-box">
+          <b class="h">① Oracle（给定精确标准物 · 设计任务）</b>
+          任务直接包含目标结果，要求模型精确复现，通过比对输出与标准物即可验证。例如给出目标渲染图要求写出一致的 SVG，或如 <code>ProgramBench</code> 给出编译后二进制程序作为 Oracle，要求模型写出行为完全一致的源代码。
+        </div>
+        <div class="fs-box">
+          <b class="h">② Spec（给定结构化规格 · 设计任务）</b>
+          任务逐条列出产物必须满足的要素，逐项核验。例如明确规定画面中鹈鹕、车座、脚踏板的位置关系，或如 <code>Vibe Code Bench</code> 给出 Web 应用功能规格书，由浏览器智能体自动测试部署后的应用。
+        </div>
+      </div>
+      <p>相比之下，真实用户查询与逆向生成查询大多停留在最低特异度的 <strong>③ Request（开放诉求）</strong>——只点明主题（如“画一只骑自行车的鹈鹕”），合理答案不止一种，最终往往只能靠人类或裁判模型做成对偏好投票（如 <code>Code Arena</code>）。工程实践中，只要高特异度设计任务习得的底层技能可以向简短模糊提问泛化，设计任务就能占据大头：作者给出的视觉编码起步配方为 <strong>30% 用户查询 + 70% 设计任务</strong>，保留 30% 真实/拟真开放查询正是为了兜底这一泛化链路。</p>
+
+      <figure class="blog-figure viz" id="viz-task-space">
+        <div class="viz-h">
+          <b>交互图 1 · 任务覆盖空间与三源构造工作流</b>
+          <span>点击任务源或调节混配滑块，观察分布覆盖、特异度与构造实例</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="ts-source-seg" role="group" aria-label="选择任务来源">
+            <button type="button" data-v="all" aria-pressed="true">全部三源</button>
+            <button type="button" data-v="user" aria-pressed="false">真实用户查询</button>
+            <button type="button" data-v="reverse" aria-pressed="false">逆向生成</button>
+            <button type="button" data-v="designed" aria-pressed="false">设计任务 (Oracle/Spec)</button>
+          </div>
+          <label>开放查询占比
+            <input type="range" id="ts-mix-slider" min="0" max="100" step="5" value="30">
+            <output id="ts-mix-out">30% : 70%</output>
+          </label>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="ts-svg" viewBox="0 0 430 320" aria-label="任务语义覆盖二维分布图"></svg>
+          </div>
+          <div class="fs-inspector" id="ts-inspector"></div>
+        </div>
+        <div class="viz-read" id="ts-read"></div>
+        <figcaption>改编并扩展自原文 Figure 1 &amp; Figure 2。阴影轮廓代表真实用户潜在提问分布：逆向生成填补轮廓内部的冷启动空白（配合少样本真实查询将中位词数从 36 词压至 26 词），设计任务则向轮廓外的高特异度区域延伸以换取确定性验证信号。</figcaption>
+      </figure>
+
+      <h3>3. 超越 Query：上下文与 Harness 的全域多样化</h3>
+      <p>提示词只是模型所见上下文的一小部分，<strong>System Prompt、工具定义（Tool Schema）与执行脚手架（Harness）</strong>同样塑造着策略分布。如果所有 SVG 绘制轨迹都采集自某一个特定 Harness，模型换到另一个 Harness（即便它在其他编码任务上用过该 Harness）画图水平就可能断崖下跌。原文强调必须在<strong>每个垂直领域内部</strong>对四个上下文维度做主动多样化：</p>
+      <ul>
+        <li><strong>查询措辞（Queries）</strong>：固定核心需求不变，用 LLM 以不同用户画像（Persona）的口吻改写提问。</li>
+        <li><strong>系统提示词（System Prompts）</strong>：变换引导详略度，例如同时采集“显式提醒模型检查渲染结果”与“完全不给检查提醒”的轨迹。</li>
+        <li><strong>工具定义（Tool Schemas）</strong>：为同一底层工具赋予不同的函数名、参数结构与描述文档。</li>
+        <li><strong>执行脚手架（Harnesses）</strong>：在同一批任务上跨多种环境采样——纯对话模式（无任何工具反馈）、文件写入+命令行渲染脚本、以及像 <code>Kimi Code</code> 这样渲染 SVG 后直接将图像回传给多模态模型审视的闭环环境。<code>Qwen3-Coder-Next</code> 的技术报告定量证实：在固定数据预算下，扩充工具调用模板与跨 6 种 Harness 的多样性可显著提升 <code>SWE-bench Verified</code> 得分。</li>
+      </ul>
+
+      <h2 id="trajectory-quality">轨迹质量：用推理时计算换取更优轨迹</h2>
+      <p>有了覆盖合理的任务集，下一步是获取<strong>比模型单次直出更优秀</strong>的轨迹，再通过 SFT 训练模型一次性直出这些高质量响应。其通用法则是<strong>以推理时计算换取模型权重进化（Trade Inference-time Compute for a Better Model）</strong>。</p>
+      <p>这里的首要暗礁是<strong>离策略偏移（Off-policyness）</strong>：SFT 将一段 Prompt 与一段 Response 强行拼接计算交叉熵损失；只要该 Response 在给定当前 Prompt 下对学生模型而言显得“陌生”——无论是出自另一个教师模型之手，还是出自本模型之手但训练前删去了生成时依赖的额外引导——数据就变成了 Off-policy。原文以 <code>Kimi K3.2 Flash</code>（运行于 Kimi Code 高推理努力模式）与 <code>Claude Opus 5.6</code> 绘制“鹈鹕骑自行车”为标尺（由<strong>两名 VLM 裁判一致同意</strong>核验车座、脚踏板、车架、车轮、车把与鹈鹕姿态等 <strong>6 个部件</strong>），系统拆解了四种轨迹获取策略。</p>
+
+      <h3>1. 蒸馏更强的教师模型（Distilling a Stronger Teacher）</h3>
+      <p>只要存在能力更强的可用模型（领先开源模型或前代专家模型），蒸馏永远是最高效的追赶起点。例如 Thinking Machines Lab 的 <code>Inkling 2 Small</code> 绝大部分训练轨迹均采样自包括 <code>Kimi K3</code> 在内的早期强模型。由于教师输出本身可信，通常只需做轻量级轨迹过滤——剔除超长、死循环重复或因基础设施故障中断的损坏样本。</p>
+      <p>教师轨迹在起步阶段无疑是 Off-policy 的，但<strong>在足够大的数据规模下，这一劣势会被规模抹平</strong>：海量教师轨迹会将学生分布整体拉向教师分布，原本陌生的表达逐渐变得熟悉。其真正上限在于教师本身——单靠蒸馏无法让学生大幅超越教师。</p>
+
+      <h3>2. 拒绝采样（Rejection Sampling）与三级验证漏斗</h3>
+      <p>当没有更强教师时，可以对本模型重复采样 $N$ 次并只保留最优轨迹，训练出新 Checkpoint 后再迭代采样（例如 <code>GLM-4.5</code> 用 RL 训后模型重新生成智能体轨迹，反哺下一轮 SFT）。由于轨迹完全由模型针对同一训练 Prompt 自主写出，数据<strong>高度同策略（Highly On-policy）</strong>；代价则是单轮增益温和，受限于当前策略分布尾部的最好表现。多轮重复拒绝采样在极限下趋近于在线强化学习。</p>
+      <p>拒绝采样的成败完全取决于两个定量因子：</p>
+      <ul>
+        <li><strong>基础合格率决定算力成本</strong>：在作者对 <code>Kimi K3.2 Flash</code> 进行的 <strong>40 次</strong>“鹈鹕骑自行车”采样中，仅有 <strong>8 幅（20%）</strong>全部通过 6 项部件检验（绝大部分失败样本都是因为鹈鹕躯干遮挡了自行车座 Saddle）。若某项高难任务的基础合格率跌至 <strong>1/50（2%）</strong>，仅收集寥寥数条合格轨迹就需要数百次采样。</li>
+        <li><strong>裁判精度决定质量增益</strong>：拒绝采样的全部增益来自筛选器。针对不同特异度的任务，原文总结了从过程到结果、从确定性规则到主观偏好的四类验证手段（表 1）。</li>
+      </ul>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>检查层级</th>
+              <th>具体方式</th>
+              <th>运作机制</th>
+              <th>适用场景与局限</th>
+              <th>代表模型与基准</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>轨迹过程<br><span class="mono" style="color:var(--muted);font-size:12px">Trajectory</span></td>
+              <td>规则或 LLM 裁判</td>
+              <td>剔除超长、重复复读、未运行测试即结束或作弊绕过测试的轨迹</td>
+              <td>所有任务的第一道粗筛；配合强教师时往往已足够，但无法判断最终结果对错</td>
+              <td><code>Nemotron 3 Ultra</code><br><code>INTELLECT-4</code></td>
+            </tr>
+            <tr>
+              <td>终局结果<br><span class="mono" style="color:var(--muted);font-size:12px">Outcome · 精确</span></td>
+              <td>单元测试与确定性规则</td>
+              <td>运行单元测试、比对 Oracle 标准物，或检查页面能否正常加载/渲染</td>
+              <td>有唯一正解的任务（算法竞赛、软件工程）；对开放任务仅能筛掉损坏产物</td>
+              <td><code>SWE-Bench Pro</code><br><code>Terminal-Bench</code><br><code>ProgramBench</code></td>
+            </tr>
+            <tr>
+              <td>终局结果<br><span class="mono" style="color:var(--muted);font-size:12px">Outcome · 准则</span></td>
+              <td>评分量表（Rubric）</td>
+              <td>按专家撰写的细则逐项打分（Pointwise）或按细则成对比较（Pairwise）</td>
+              <td>专家能写清好坏标准的开放任务（调研报告、Web 应用）；逐题写 Rubric 成本高昂</td>
+              <td><code>HealthBench</code><br><code>AA-Briefcase</code></td>
+            </tr>
+            <tr>
+              <td>终局结果<br><span class="mono" style="color:var(--muted);font-size:12px">Outcome · 审美</span></td>
+              <td>无量表成对比较（Pairwise）</td>
+              <td>并排审视两份产物（渲染图或部署站点），直接挑选更好的一份</td>
+              <td>答案多元且关乎审美品味的任务（网页、插画、幻灯片）；仅给相对排序，胜者仍可能很差</td>
+              <td><code>Code Arena</code><br><code>GDPval</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>最具性价比的工业实践是将上述检查串联成<strong>“先廉价后昂贵”的三级漏斗</strong>：① <strong>按轨迹粗筛</strong>（过滤崩溃、复读与测试作弊，如 <code>INTELLECT-4</code> 专门拦截测试作弊与重复）$\to$ ② <strong>按结果硬筛</strong>（先将 SVG 渲染为像素图或将网页部署上线，用单元测试或 6 项部件 Rubric 淘汰残次品，防止破损产物在后续PK中意外胜出）$\to$ ③ <strong>成对排序精选</strong>（在幸存合格品中用 Pairwise 比较挑出顶尖样本）。</p>
+
+      <h3>3. 提示蒸馏（Hint Distillation）与思维链泄漏陷阱</h3>
+      <p>当目标行为在自然采样中极少出现时，可以在 System Prompt 或特定对话轮次直接塞入一条提示（Hint），待模型生成优质轨迹后<strong>在训练前将提示抹除</strong>。业界亦称其为上下文蒸馏（Context Distillation）或提示词蒸馏（如 <code>MiniMax-M2</code> 在应用开发数据中删去部分开发指引）。优质提示往往提炼自逆向生成的参考原图细节，或是编码任务中模型反复踩坑的盲区。</p>
+      <p>然而，<strong>即便每一个 Token 都出自本模型之手，删掉提示后的轨迹依然会急剧滑向 Off-policy</strong>：越具体的提示越是在替模型做决策，失去提示的残余 Prompt 根本无法解释模型为何突然做出该动作。张祥雨对此有精准概括：提示给得太多模型会变懒，给得太少模型又做不出任务。</p>
+      <p>更隐蔽的是作者实测揭示的<strong>思维链提示泄漏（Hint Leakage in Thinking）</strong>：</p>
+      <ul>
+        <li>在“鹈鹕骑自行车”40 次采样实验中，具体提示将全部 6 项部件合格率从无提示的 <strong>8/40（20.0%）</strong>大幅推高至 <strong>33/40（82.5%）</strong>。</li>
+        <li>但在抹除提示后的训练样本里，<strong>高达 35/40（87.5%）的轨迹在内部 <code>&lt;think&gt;</code> 思维链中显式引用了那条已被删掉的提示</strong>（例如思考“提示要求确保车座不被身体挡住……”），而<strong>在最终对外回复（Response）中引用提示的比例却是 0/40</strong>！</li>
+        <li>若清洗管线只检查最终回复而漏检 <code>&lt;think&gt;</code>，模型虽能在基准测试上涨分，却会学会在推理时“凭空捏造用户从未给过的指示”。当泄漏难以彻底滤除时，折中方案是<strong>把补充信息直接写进用户 Query 并保留进训练集</strong>：作者实测详细查询取得了 <strong>28/40（70.0%）</strong>的合格率且提示泄漏为 <strong>0/40</strong>，唯一代价是提问长相偏离了真实用户的简短习惯。</li>
+      </ul>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>实测对比 · 鹈鹕骑自行车 40 次采样合格率与隐式提示泄漏悖论</b>
+          <span>原文 Section 2 (Figure 5–7) Kimi K3.2 Flash 实测精确数据</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 740 238" aria-label="四种采样与蒸馏设置下的合格率及思维链泄漏率对比图">
+            <!-- Grid lines -->
+            <line x1="210" y1="26" x2="700" y2="26" stroke="var(--line)" stroke-width="1"/>
+            <line x1="210" y1="192" x2="700" y2="192" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="332.5" y1="26" x2="332.5" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="455" y1="26" x2="455" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="577.5" y1="26" x2="577.5" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+            <line x1="700" y1="26" x2="700" y2="192" stroke="var(--line)" stroke-dasharray="3 3"/>
+
+            <!-- Axis ticks -->
+            <text x="210" y="18" class="m" text-anchor="middle" style="fill:var(--muted)">0%</text>
+            <text x="332.5" y="18" class="m" text-anchor="middle" style="fill:var(--muted)">25%</text>
+            <text x="455" y="18" class="m" text-anchor="middle" style="fill:var(--muted)">50%</text>
+            <text x="577.5" y="18" class="m" text-anchor="middle" style="fill:var(--muted)">75%</text>
+            <text x="700" y="18" class="m" text-anchor="middle" style="fill:var(--muted)">100%</text>
+
+            <!-- Row 1: Short query -->
+            <text x="198" y="50" text-anchor="end" class="t">短查询直出 (无 Hint)</text>
+            <text x="198" y="65" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">高度 On-policy · 拒绝采样池</text>
+            <rect x="210" y="38" width="98" height="16" rx="3" fill="var(--c1)"/>
+            <text x="315" y="51" class="m" style="fill:var(--ink)">8 / 40 合格 (20.0%) · 0 泄漏</text>
+
+            <!-- Row 2: Detailed query -->
+            <text x="198" y="92" text-anchor="end" class="t">详细查询 (细节留存 Prompt)</text>
+            <text x="198" y="107" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">On-policy · 牺牲查询拟真度</text>
+            <rect x="210" y="80" width="343" height="16" rx="3" fill="var(--c3)"/>
+            <text x="560" y="93" class="m" style="fill:var(--ink)">28 / 40 合格 (70.0%) · 0 泄漏</text>
+
+            <!-- Row 3: Specific Hint -->
+            <text x="198" y="136" text-anchor="end" class="t">具体提示蒸馏 (训前删 Hint)</text>
+            <text x="198" y="152" text-anchor="end" class="m" style="fill:var(--bad);font-size:11px">回复 0/40 泄漏，思维链重度泄漏</text>
+            <rect x="210" y="121" width="404.25" height="13" rx="3" fill="var(--c5)"/>
+            <text x="621" y="132" class="m" style="fill:var(--ink)">33 / 40 合格 (82.5%)</text>
+            <rect x="210" y="137" width="428.75" height="13" rx="3" fill="var(--bad)" opacity="0.85"/>
+            <text x="645" y="148" class="m" style="fill:var(--bad)">35 / 40 &lt;think&gt; 泄漏</text>
+
+            <!-- Row 4: Pipeline -->
+            <text x="198" y="177" text-anchor="end" class="t">VLM 判错-重绘管线 (≤2 轮)</text>
+            <text x="198" y="191" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">10 幅失败稿：9 幅 1 轮过，1 幅 2 轮过</text>
+            <rect x="210" y="166" width="490" height="16" rx="3" fill="var(--c4)"/>
+            <text x="692" y="179" text-anchor="end" class="m" style="fill:var(--on-accent);font-weight:600">10 / 10 修复达标 (100%)</text>
+
+            <!-- Legend -->
+            <rect x="210" y="208" width="11" height="11" rx="2" fill="var(--c1)"/>
+            <text x="226" y="218" style="font-size:12px;fill:var(--muted)">6 项双 VLM 检验全通过率</text>
+            <rect x="386" y="208" width="11" height="11" rx="2" fill="var(--bad)" opacity="0.85"/>
+            <text x="402" y="218" style="font-size:12px;fill:var(--muted)">思维链 (&lt;think&gt;) 引用已删提示比例</text>
+            <rect x="614" y="208" width="11" height="11" rx="2" fill="var(--c4)"/>
+            <text x="630" y="218" style="font-size:12px;fill:var(--muted)">多步管线终局产物</text>
+          </svg>
+        </div>
+        <figcaption>基于原文 Figure 5、Figure 6 与 Figure 7 实测数据绘制。具体提示蒸馏虽然把单轮合格率推高至 33/40，但 35/40 的样本在内部推理轨迹中暴露了提示来源；多步 VLM 审阅管线虽能 100% 修复失败初稿，但拼接出的伪轨迹严重偏离自有策略。</figcaption>
+      </figure>
+
+      <h3>4. 多步管线合成数据（Pipeline-Synthesized Data）：只取产物进 Mid-training</h3>
+      <p>工程团队还可以围绕模型搭建多步外部管线——例如让外部 VLM 裁判反复挑刺、唤醒新一轮采样针对性修复，直到所有检查全部过关。作者对 <strong>10 幅未能通过检验的鹈鹕骑车草稿</strong>运行了“VLM 裁判诊断缺失部件 $\to$ <code>Kimi K3.2 Flash</code> 重新采样修复”的闭环管线：<strong>9 幅在 1 轮修复后即告通过，最后 1 幅也在第 2 轮修复后过关（总修复率 10/10）</strong>。</p>
+      <p>面对管线产出的优异结果，我们面临两种截然不同的消费方式：</p>
+      <ol>
+        <li><strong>改写拼接成单条伪轨迹用于 SFT（作者明确建议规避）</strong>：用模型将多次调用与外部裁判反馈缝合成看似一气呵成的单次自主轨迹。由于“何时停下检查、修补哪个部件、何时终止”全由外部管线拍板，模型在没有外部调度器的情况下强行模仿这些无因之果，Off-policy 程度极深，极易损伤策略稳定性。</li>
+        <li><strong>仅提取最终交付物投入 Mid-training（推荐路径）</strong>：丢弃中间人工调度过程，只把最终完美的 SVG 代码放入介于预训练与 SFT 之间的<strong>中期训练（Mid-training）</strong>。模型由此在知识与表征层学会“顶级交付物长什么样”，而无需被迫模仿虚假的控制流。</li>
+      </ol>
+
+      <h2 id="strategy-tradeoffs">策略权衡：增益与同策略度的边界</h2>
+      <p>在现代三段式训练流水线（Pre-training $\to$ Mid-training $\to$ Post-training）中，进入 SFT 前的基座模型早已形成了稳定的内部策略分布。SFT 本质上是在既有策略上做增量塑形，原文指出<strong>保持训练轨迹接近同策略（On-policy）有三大底层机理</strong>：</p>
+      <ul>
+        <li><strong>改动更少的无关参数，显著减轻灾难性遗忘</strong>：目标新行为往往只体现在整条回复的寥寥数个关键决策 Token 上，但标准 SFT 交叉熵损失会无差别覆盖回复中的<strong>每一个 Token</strong>。若整段回复的措辞与思维习惯都属于陌生的 Off-policy 分布，梯度更新就会剧烈扰动大量与目标行为无关的决策，连带冲毁其他既有技能——这与 <code>RL's Razor</code> 证明“微调遗忘幅度正比于策略偏离基座模型的距离”高度契合。</li>
+        <li><strong>因果锚定清晰，分布外泛化更稳</strong>：如果某个关键动作在模型可见上下文中找不到因果依据（如被删掉的强提示），模型就学不会“何时该触发该动作”，只能死记硬背训练样本，遇到相似的新查询便不再触发。</li>
+        <li><strong>避免习得离策略捷径与坏习惯</strong>：Off-policy 数据常暗藏原模型绝不会自然写出的反常模式（例如因提示直接点破了 Bug 根因而跳过排查直接改代码），一旦内化便会污染全局推理习惯。</li>
+      </ul>
+
+      <figure class="blog-figure viz" id="viz-strategy-matrix">
+        <div class="viz-h">
+          <b>交互图 2 · 轨迹策略「增益 vs 同策略度」矩阵与五步自举配方模拟</b>
+          <span>点击坐标节点对比策略细节，或切换上方步骤模拟 SVG 从冷启动到自举收敛的演进</span>
+        </div>
+        <div class="viz-ctrl">
+          <div class="seg" id="sm-round-seg" role="group" aria-label="配方阶段或自由探索">
+            <button type="button" data-v="free" aria-pressed="true">自由点击对比</button>
+            <button type="button" data-v="r1" aria-pressed="false">Step 2 · 教师追赶</button>
+            <button type="button" data-v="r2" aria-pressed="false">Step 3 · 拒绝采样</button>
+            <button type="button" data-v="r3" aria-pressed="false">Step 4 · 轻提示破局</button>
+            <button type="button" data-v="r4" aria-pressed="false">Step 5 · 去提示自举</button>
+          </div>
+        </div>
+        <div class="viz-grid">
+          <div class="viz-stage">
+            <svg id="sm-svg" viewBox="0 0 440 330" aria-label="质量增益与同策略度二维权衡矩阵"></svg>
+          </div>
+          <div class="fs-inspector" id="sm-inspector"></div>
+        </div>
+        <div class="viz-read" id="sm-read"></div>
+        <figcaption>复刻并交互化扩展自原文 Figure 8 &amp; Figure 9。无更强教师时，单轮质量增益越高，数据往往越偏离自有策略（虚线帕累托边界）；强教师蒸馏是唯一例外——随蒸馏规模扩大，学生分布向教师靠拢（绿色箭头），陌生轨迹逐步转化为熟悉分布。</figcaption>
+      </figure>
+
+      <p>围绕这一二维边界，作者给出了极具实操价值的<strong>四条选型法则（Rule of Thumb）</strong>：</p>
+      <ol>
+        <li><strong>手头有更强的教师模型</strong>（顶尖开源模型或前代专项 Checkpoint）$\to$ 优先从<strong>强教师蒸馏</strong>起步。</li>
+        <li><strong>模型偶尔已经能展现出目标行为</strong> $\to$ 采用<strong>拒绝采样</strong>，把工程精力花在打磨高精度裁判（Judge）上。</li>
+        <li><strong>目标行为极少自然出现</strong> $\to$ 采用<strong>提示蒸馏</strong>，但提示务必尽可能轻量，并严查 <code>&lt;think&gt;</code> 思维链泄漏。</li>
+        <li><strong>唯有靠复杂外部管线才能产出合格交付物</strong> $\to$ 放弃拼接过程轨迹，<strong>仅将最终产物投入 Mid-training</strong>。</li>
+      </ol>
+
+      <h2 id="case-study-merge">实战配方：从 SVG 单域自举到多域终局合流</h2>
+
+      <h3>1. 单领域闭环：SVG 绘制五步自举配方</h3>
+      <p>SVG 矢量图是验证前沿 SFT 配方的绝佳沙盒：产物是模型可直接输出的短文本代码，而确定性渲染成像素图后即可直观检验成败（如 Simon Willison 的“鹈鹕骑自行车”基准）。将任务覆盖与轨迹策略拼合后，一套完整的单域自举配方由五个递进步骤组成：</p>
+      <ol>
+        <li><strong>三源收集任务（Collect Tasks）</strong>：汇集存量真实图标/插画用户查询 $\to$ 从其他主题的高质量 SVG 逆向生成拟真查询 $\to$ 加入给定目标图像要求精确重绘的 Oracle 设计任务。</li>
+        <li><strong>跨 Harness 教师追赶（Catch up with a Teacher）</strong>：在纯聊天环境与多种编码 Harness 中对最强开源教师采样，轻量过滤掉无法渲染的损坏文件与未完成轨迹。</li>
+        <li><strong>切换自有模型做拒绝采样（Rejection Sampling）</strong>：改用自家训后 Checkpoint 采样并全部渲染；对图像复现任务直接做像素/视觉比对，对开放查询用 VLM 裁判做成对比较（逆向生成任务直接挂接原始 SVG 作为参考标准）。</li>
+        <li><strong>针对顽固盲区注入轻提示（Hint Distillation for Rare Behaviors）</strong>：例如模型渲染后明明看到鹈鹕身体挡住了车座却依然直接交卷——在写完文件的下一轮精准注入一条轻量提醒，训练前抹除该提醒并严格过滤思维链泄漏。</li>
+        <li><strong>退掉提示回归纯自举循环（Repeat &amp; Graduate）</strong>：一旦新 Checkpoint 开始无提示自主检查并修正遮挡，立即撤除提示，回到纯粹的拒绝采样循环（步骤 3 与步骤 4 交替迭代直至无需提示；若外部多步修复管线仍优于单次采样，仅将其最终 SVG 沉淀入 Mid-training）。</li>
+      </ol>
+
+      <h3>2. 多领域终局合流：Token 预算、两阶段混配与“裂脑”防御</h3>
+      <p>终局 SFT 的目标不是拼盘式的多个专才，而是<strong>让所有垂直领域的技能在同一个模型权重内无缝协同</strong>。在数据预算上，起点决定了量级边界：</p>
+      <ul>
+        <li>若从纯自然文本预训练基座起步，通常需要先投入<strong>至少 1 万亿（$\ge 1\text{T}$）Token</strong> 的轨迹与代码数据完成 Mid-training；</li>
+        <li>若已经在足够强的 Mid-trained 基座上启动 SFT，<strong>20B 至 200B Token</strong> 的精选 SFT 轨迹便已充足（例如 <code>Inkling 2 Small</code> 先在约 <strong>320B Token</strong> 推理与智能体轨迹上做 Mid-training，随后仅用最顶尖的 <strong>34B Token</strong> 完成 SFT）。</li>
+      </ul>
+
+      <figure class="blog-figure viz">
+        <div class="viz-h">
+          <b>前沿智能体模型 Mid-training 与 SFT 披露数据规模对照</b>
+          <span>原文 Table 2 六款代表性模型（2025.08 – 2026.12，按平方根比例尺绘制以兼顾 7.2B 至 1.1T 跨度）</span>
+        </div>
+        <div class="viz-stage">
+          <svg viewBox="0 0 740 278" aria-label="近期智能体模型披露的 Mid-training 与 SFT Token 预算对比图">
+            <!-- Legend -->
+            <rect x="175" y="10" width="12" height="12" rx="2" fill="var(--c3)"/>
+            <text x="193" y="20" style="font-size:12px;fill:var(--muted)">Mid-training 轨迹/代码预算</text>
+            <rect x="375" y="10" width="12" height="12" rx="2" fill="var(--c1)"/>
+            <text x="393" y="20" style="font-size:12px;fill:var(--muted)">SFT 精选轨迹预算</text>
+
+            <!-- Baseline -->
+            <line x1="175" y1="34" x2="175" y2="252" stroke="var(--line-2)" stroke-width="1"/>
+
+            <!-- 1. INTELLECT-4 (Dec 2026): SFT 136B -> sqrt(136)/sqrt(1100)*490 = 172 -->
+            <text x="165" y="54" text-anchor="end" class="t">INTELLECT-4</text>
+            <text x="165" y="68" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">2026-12 · Prime Intellect</text>
+            <rect x="175" y="44" width="172" height="18" rx="3" fill="var(--c1)"/>
+            <text x="355" y="57" class="m" style="fill:var(--ink)">136B SFT (74B SWE/搜索轨迹多轮训练)</text>
+
+            <!-- 2. Inkling 2 Small (Nov 2026): 320B Mid -> 34B SFT (w_mid=264, w_sft=86) -->
+            <text x="165" y="90" text-anchor="end" class="t">Inkling 2 Small</text>
+            <text x="165" y="104" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">2026-11 · Thinking Machines</text>
+            <rect x="175" y="80" width="264" height="10" rx="2" fill="var(--c3)"/>
+            <rect x="175" y="92" width="86" height="10" rx="2" fill="var(--c1)"/>
+            <text x="447" y="95" class="m" style="fill:var(--ink)">320B Mid → 34B 最优轨迹 SFT</text>
+
+            <!-- 3. Ripple-65B (Nov 2026): 200B Mid -> 197B SFT (w_mid=209, w_sft=207) -->
+            <text x="165" y="128" text-anchor="end" class="t">Ripple-65B</text>
+            <text x="165" y="142" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">2026-11 · Ricursive</text>
+            <rect x="175" y="118" width="209" height="10" rx="2" fill="var(--c3)"/>
+            <rect x="175" y="130" width="207" height="10" rx="2" fill="var(--c1)"/>
+            <text x="392" y="133" class="m" style="fill:var(--ink)">200B Mid → 197B SFT (183B 常规 + 13.5B 长上下文)</text>
+
+            <!-- 4. Qwen3-Coder-Next (Mar 2026): >600B Mid (w=362) -->
+            <text x="165" y="166" text-anchor="end" class="t">Qwen3-Coder-Next</text>
+            <text x="165" y="180" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">2026-03 · Qwen Team</text>
+            <rect x="175" y="156" width="362" height="18" rx="3" fill="var(--c3)"/>
+            <text x="545" y="169" class="m" style="fill:var(--ink)">&gt; 600B Mid (仓库代码 + 6 种 Harness 轨迹)</text>
+
+            <!-- 5. Step 3.5 Flash (Feb 2026): 7.2B SFT stage 1 (w=40) -->
+            <text x="165" y="203" text-anchor="end" class="t">Step 3.5 Flash</text>
+            <text x="165" y="217" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">2026-02 · StepFun (11B 激活)</text>
+            <rect x="175" y="193" width="40" height="18" rx="3" fill="var(--c1)"/>
+            <text x="223" y="206" class="m" style="fill:var(--ink)">7.2B SFT Stage 1 (871K 代码/工具/搜索轨迹)</text>
+
+            <!-- 6. GLM-4.5 (Aug 2025): 1.1T Mid (w=490) -->
+            <text x="165" y="240" text-anchor="end" class="t">GLM-4.5</text>
+            <text x="165" y="254" text-anchor="end" class="m" style="fill:var(--muted);font-size:11px">2025-08 · GLM Team</text>
+            <rect x="175" y="230" width="490" height="18" rx="3" fill="var(--c3)"/>
+            <text x="657" y="243" text-anchor="end" class="m" style="fill:var(--on-accent);font-weight:600">1.1T Mid (500B 代码 + 500B 推理 + 100B 长程/Agent)</text>
+          </svg>
+        </div>
+        <figcaption>数据源自原文 Table 2 各模型技术报告。所有 Mid-training 均建立在已包含代码与推理语料的预训练基座之上；<code>Inkling 2 Small</code> 与 <code>Ripple-65B</code> 清晰体现了“百亿至数千亿 Mid-training 铺底 + 几十亿至两百亿精选 SFT 收口”的分层预算范式。</figcaption>
+      </figure>
+
+      <details class="fold">
+        <summary>展开原文 Table 2 完整数据明细：近期智能体模型 Mid-training 与 SFT 预算</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th>发布时间</th>
+                  <th>披露阶段</th>
+                  <th>Token 规模</th>
+                  <th>数据构成明细</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>INTELLECT-4</code></td>
+                  <td class="num">2026-12</td>
+                  <td>SFT</td>
+                  <td class="num">136B</td>
+                  <td>在主要由软件工程与搜索轨迹构成的 74B-token 数据集上训练超过 1 个 Epoch</td>
+                </tr>
+                <tr>
+                  <td><code>Inkling 2 Small</code></td>
+                  <td class="num">2026-11</td>
+                  <td>Mid-training → 最优轨迹 SFT</td>
+                  <td class="num">320B → 34B</td>
+                  <td>先在大多采样自早期模型（含 Kimi K3）的推理与智能体轨迹上做 320B Mid-training，再仅取最高质量 34B 智能体轨迹微调</td>
+                </tr>
+                <tr>
+                  <td><code>Ripple-65B</code></td>
+                  <td class="num">2026-11</td>
+                  <td>Mid-training → SFT</td>
+                  <td class="num">200B → 197B</td>
+                  <td>200B Mid-training，随后接 183B 常规 SFT 与 13.5B 长上下文 SFT</td>
+                </tr>
+                <tr>
+                  <td><code>Qwen3-Coder-Next</code></td>
+                  <td class="num">2026-03</td>
+                  <td>Mid-training</td>
+                  <td class="num">&gt; 600B</td>
+                  <td>约 600B 仓库级代码，外加来自 6 种不同执行 Harness 的智能体轨迹</td>
+                </tr>
+                <tr>
+                  <td><code>Step 3.5 Flash</code></td>
+                  <td class="num">2026-02</td>
+                  <td>SFT Stage 1</td>
+                  <td class="num">7.2B</td>
+                  <td>871K 条样本，涵盖代码智能体、工具调用与搜索智能体轨迹</td>
+                </tr>
+                <tr>
+                  <td><code>GLM-4.5</code></td>
+                  <td class="num">2025-08</td>
+                  <td>Mid-training</td>
+                  <td class="num">1.1T</td>
+                  <td>500B 仓库级代码 + 500B 合成推理数据 + 100B 长上下文与智能体数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <p>在工程编排上，多域合流通常采用<strong>两阶段 SFT 混配（Two-stage SFT Mix）</strong>：<strong>第一阶段（Stage 1）</strong>承载绝大部分多领域联合训练数据；<strong>第二阶段（Stage 2）</strong>针对第一阶段评测后仍未达标的薄弱领域定向补增数据，同时混入少量其余所有领域的回放数据以防止灾难性遗忘（作者幽默地指出，最终配比既来自消融实验，也来自各业务团队之间的博弈争论）。</p>
+      <p>即便配比得当，多域合流仍极易暴发两类系统性故障：</p>
+      <div class="fs-two-col">
+        <div class="fs-box">
+          <b class="h">故障一：裂脑效应（Split Brain）</b>
+          若团队 A 仅在 Harness A 中采集领域 A 的轨迹，团队 B 仅在 Harness B 中采集领域 B 的轨迹，<code>2 × 2</code> 组合矩阵的对角线外便完全空白。结果在 Harness A 中遇到需要领域 B 技能的复合任务时，领域 B 的能力根本无法激活（<code>MiniMax-M2</code> 团队同样报告更换测试 Harness 会导致模型表现骤降）。<strong>解法</strong>：在各领域内部强制跨多套 Harness 采样，并降低数据 Off-policy 程度。
+        </div>
+        <div class="fs-box">
+          <b class="h">故障二：跨领域行为习惯冲突（Data Conflicts）</b>
+          增加领域 A 的数据反而拉低领域 B 的得分。典型诱因是某团队的提示蒸馏直接泄露了 Bug 根因，抹去提示后的训练轨迹呈现出“不经排查直接跳向修复”的武断习惯；合流训练后，这种坏习惯会传染给必须先做审慎调研才能动手的其他领域。<strong>解法</strong>：统一审计各领域提示蒸馏强度与推理过程完整性。
+        </div>
+      </div>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>SFT、Mid-training 与 RL 正在“轨迹分布对齐”层面上实现大一统</strong>：原文打破了“SFT 只是格式对齐”的陈旧认知。多轮迭代拒绝采样在机制上逼近在线 RL；无法保持同策略性的重度外部管线产物被下沉至 Mid-training 只学结果表征；而 SFT 居于枢纽位置，负责将高于当前策略均值的同策略完整推理轨迹高密度写入权重。</li>
+        <li><strong>推理模型时代的数据清洗必须穿透 <code>&lt;think&gt;</code> 隐式思维链</strong>：过去上下文蒸馏只需检查表面输出有没有说漏嘴，但在长思维链模型（如 <code>Kimi K3.2 Flash</code>）上，<strong>0/40 的回复泄漏率背后藏着 35/40 的思维链泄漏率</strong>。对内部推理链做因果自洽性审计，已成为防止模型习得幻觉式归因的必经工序。</li>
+        <li><strong>Harness 多样性已升级与任务多样性同等重要的一阶缩放轴</strong>：智能体时代模型学习的不再是孤立问答，而是“环境感知—工具调用—反馈解析”的状态机策略。单团队绑定单一脚手架必然诱发裂脑效应，<code>Qwen3-Coder-Next</code> 跨 6 套 Harness 采样与本文的四维上下文解耦共同确立了多环境解耦采集的工业标准。</li>
+        <li><strong>开放生成领域的冷启动破局公式是「产物逆向 + 特异度阶梯」</strong>：先靠真实查询少样本约束的逆向生成补齐拟真短提问（36 词 $\to$ 26 词），再以 70% 高特异度 Oracle/Spec 任务撑起自动验真骨架，同时保留原产物作为裁判与轻提示的锚点，形成一套自洽的数据飞轮启动器。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <ul>
+        <li><span class="interp">解读</span><strong>实证样本量偏小，缺乏下游大规模基准的消融闭环</strong>：文中关于合格率与提示泄漏的定量数据（8/40、28/40、33/40、35/40 以及 10 幅失败草稿修复）均建立在“鹈鹕骑自行车”单题 $n=40$ 的小规模说明性实验之上；诸如视觉编码“30% 用户查询 + 70% 设计任务”的最优配比区间，尚未给出在 SWE-bench 或 WebDev Arena 等多任务基准上的系统消融曲线。</li>
+        <li><span class="interp">解读</span><strong>高特异度设计任务向极短模糊查询的泛化边界仍凭直觉</strong>：作者本人在文末亦坦承，训练精确 Oracle/Spec 任务究竟能在多大程度上提升简短歧义提问的表现仍属经验直觉。在真实软件工程或需求澄清场景中，过度依赖 70% 规格完备的设计任务，反而可能削弱智能体面对残缺需求时主动追问用户或自主做合理架构权衡的能力。</li>
+        <li><span class="interp">解读</span><strong>强教师蒸馏“规模抹平 Off-policy”的假设受限于学生容量差</strong>：原文认为只要教师轨迹规模足够大，学生就会贴近教师分布从而消除 Off-policy 弊端。但当小激活参数学生（如百亿级 MoE）强行拟合超大教师（如万亿级推理模型）的超长回溯思维链时，学生往往因容量不足无法学会底层的分叉搜索逻辑，反而退化为机械模仿表面冗长复盘句式，引发有效推理熵坍缩。</li>
+        <li><span class="interp">解读</span><strong>极低合格率区间（$&lt;2\%$）下 SFT 配方与在线 RL / 步骤级重加权的算力拐点未定</strong>：当长程任务基础通过率低于 1/50 时，纯拒绝采样成本爆炸，而重提示蒸馏又触发高达 87.5% 的思维链泄漏。作者在结语提及的自研工作 <code>CDUP</code>（从智能体自有轨迹提炼经验并对极少到达的关键步骤加权训练）指向了步骤级精细引导，但这种离线步骤加权与直接引入带过程奖励的在线 RL 相比，算力效率与抗遗忘拐点落在何处仍有待严格对标。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表与核心概念速查</summary>
+        <div>
+          <p><strong>Reverse Generation（逆向生成）</strong>：从搜集到的高质量目标交付物（如优质 SVG、代码仓库）出发，结合少量真实用户查询作为风格示范，由 LLM 反向合成拟真用户提问的数据扩增技术。</p>
+          <p><strong>Designed Tasks（可验证设计任务）</strong>：主动提高需求特异度以便自动校验结果的合成任务，分为直接提供标准结果要求复现的 <strong>Oracle</strong> 任务与逐条规定功能要素的 <strong>Spec</strong> 任务。</p>
+          <p><strong>Harness（执行脚手架 / 运行环境）</strong>：包裹在模型外层的系统提示词、工具集 schema、代码沙箱与多模态渲染回传机制的总称。</p>
+          <p><strong>Hint Distillation（提示蒸馏 / 上下文蒸馏）</strong>：采样时在上下文或特定轮次注入解题提示以诱发稀有正确行为，但在构造 SFT 样本时将该提示删去的技术；需高度警惕 <code>&lt;think&gt;</code> 思维链中的提示引用泄漏。</p>
+          <p><strong>Mid-training（中期训练）</strong>：介于通用自然语料预训练与指令微调（SFT）之间的退火/持续训练阶段，通常吞吐数百亿至上万亿 Token 的仓库级代码、推理轨迹及外部管线合成的高质量终局交付物。</p>
+          <p><strong>Split Brain（裂脑效应）</strong>：多团队分领域采集 SFT 数据时，因各领域各自绑定不同 Harness，导致合流模型无法在某一 Harness 下激活另一领域技能的分布耦合故障。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  // =========================================================================
+  // Interactive Viz 1: Task Coverage Space & Construction Workflow
+  // =========================================================================
+  const tsSvg = document.getElementById('ts-svg');
+  const tsInspector = document.getElementById('ts-inspector');
+  const tsRead = document.getElementById('ts-read');
+  const tsMixSlider = document.getElementById('ts-mix-slider');
+  const tsMixOut = document.getElementById('ts-mix-out');
+
+  let curSource = 'all';
+  let userMixPct = 30;
+
+  const userPts = [
+    [102, 138], [116, 124], [124, 152], [95, 160], [134, 136],
+    [146, 120], [112, 174], [154, 148], [108, 110], [130, 108],
+    [168, 198], [182, 212], [160, 218], [195, 204], [176, 186]
+  ];
+  const revPts = [
+    [192, 118], [214, 106], [232, 128], [208, 146], [244, 112],
+    [224, 164], [254, 144], [178, 142], [238, 178], [212, 188],
+    [142, 198], [262, 168]
+  ];
+  const desPts = [
+    [252, 96, 'spec'], [278, 86, 'oracle'], [306, 104, 'oracle'],
+    [292, 132, 'spec'], [328, 122, 'oracle'], [348, 148, 'oracle'],
+    [314, 164, 'spec'], [274, 154, 'spec'], [342, 96, 'oracle'],
+    [364, 118, 'oracle'], [322, 196, 'spec'], [288, 198, 'spec'],
+    [356, 182, 'oracle'], [234, 138, 'spec']
+  ];
+
+  const sourceData = {
+    all: {
+      title: '三源协同布点：兼顾真实分布与自动验真',
+      badge: '推荐起步 30% : 70%',
+      steps: [
+        '<b>真实用户查询 (WildChat)</b>：锚定真人意图与简短提问口吻，但冷启动领域样本稀疏。',
+        '<b>逆向生成 (Reverse Gen)</b>：由优质产物反推提问，填补用户分布内部空白（中位 <b>26 词</b>）。',
+        '<b>设计任务 (Oracle / Spec)</b>：向高特异度区域延伸，支撑占大头（如 <b>70%</b>）的可验证训练骨架。'
+      ],
+      sampleLbl: '三级特异度同题对照（鹈鹕骑自行车 SVG）',
+      sampleHtml: '<div><b>Request (用户/逆向):</b> "Generate an SVG of a pelican riding a bicycle."</div>' +
+        '<div style="margin-top:4px"><b>Spec (规格设计):</b> 显式要求包含可见车座、脚踏与曲柄、双轮、车架、车把及大喉囊鹈鹕 6 部件。</div>' +
+        '<div style="margin-top:4px"><b>Oracle (精确复现):</b> 给定目标渲染栅格图，要求模型写出像素一致的 SVG 代码。</div>'
+    },
+    user: {
+      title: '真实用户查询（Real User Queries）',
+      badge: '高拟真 · 难验真',
+      steps: [
+        '<b>分布对齐最优</b>：来自 WildChat 或线上真实流量，天然同分布（i.i.d.），同时告诉我们用户想要什么、怎么问。',
+        '<b>痛点 1 · 冷启动无飞轮</b>：新能力（如精细 SVG 绘制）初期几乎没有线上用户提问，主题覆盖极窄。',
+        '<b>痛点 2 · 开放诉求难评判</b>：如 <code>"make me a cute icon"</code> 缺乏唯一正解，只能靠昂贵成对投票（如 Code Arena）。'
+      ],
+      sampleLbl: '真实开放诉求示例（Request 级特异度）',
+      sampleHtml: '"make me a cute icon of a pelican on a bike, clean flat vector style"'
+    },
+    reverse: {
+      title: '逆向生成（Reverse Generation）',
+      badge: '36 词 → 26 词拟真压缩',
+      steps: [
+        '<b>Step 1 · 搜集缺失产物</b>：收集用户会喜欢但现有日志未覆盖的高质量 SVG 交付物。',
+        '<b>Step 2 · 产物 + 真实查询双输入</b>：向 <code>Kimi K3.2 Flash</code> 展示 1 幅目标 SVG + 数条真实用户查询。',
+        '<b>Step 3 · 拟真反推与一物多用</b>：中位长度从无参考的 <b>36 词降至 26 词</b>；原 SVG 留作后续 VLM 裁判参考与 Hint 提炼源。'
+      ],
+      sampleLbl: '少样本真实查询锚定前后对比',
+      sampleHtml: '<div><span style="color:var(--bad)">无参考 (36 词机器腔):</span> "Could you please create a detailed scalable vector graphics illustration depicting a white pelican balanced on a vintage bicycle..."</div>' +
+        '<div style="margin-top:5px"><span style="color:var(--ok)">有真实查询锚定 (26 词):</span> "draw an svg of a pelican riding a red bicycle from the side, make sure it renders cleanly"</div>'
+    },
+    designed: {
+      title: '可验证设计任务（Designed Tasks: Oracle & Spec）',
+      badge: '高可验证 · 牺牲部分真实性',
+      steps: [
+        '<b>Oracle 精确复现</b>：输入含标准产物（如目标图像或 <code>ProgramBench</code> 编译二进制），直接比对输出与标准物验真。',
+        '<b>Spec 结构化规格</b>：逐项列明需求（如 <code>Vibe Code Bench</code> Web 规格书），由自动化测试或浏览器 Agent 逐条核验。',
+        '<b>魔法提示效应与边界</b>：详尽描述常能激发模型更优轨迹，但类似 <code>BrowseComp</code> 会漏掉消解模糊歧义的挑战。'
+      ],
+      sampleLbl: 'Spec 级高特异度设计任务示例',
+      sampleHtml: '"Write a standalone 640x480 SVG of a side-view pelican riding a bicycle. Requirements: (1) saddle clearly visible beneath torso, (2) feet on pedals with crank, (3) two spoked wheels, (4) diamond frame, (5) handlebars held by wings, (6) orange pouch."'
+    }
+  };
+
+  function renderTaskSpace() {
+    const dimOp = 0.16;
+    const uOp = (curSource === 'all' || curSource === 'user') ? 1 : dimOp;
+    const rOp = (curSource === 'all' || curSource === 'reverse') ? 1 : dimOp;
+    const dOp = (curSource === 'all' || curSource === 'designed') ? 1 : dimOp;
+
+    const uScale = Math.max(0.45, Math.min(1.25, userMixPct / 30));
+    const dScale = Math.max(0.45, Math.min(1.25, (100 - userMixPct) / 70));
+
+    let svgHtml = `
+      <rect x="8" y="8" width="414" height="304" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+      <!-- Shaded real user distribution contour -->
+      <path d="M 62 152 C 56 86, 134 52, 206 68 C 266 82, 294 128, 278 184 C 264 234, 198 258, 136 244 C 82 232, 68 202, 62 152 Z"
+            fill="var(--accent-soft)" stroke="var(--c1)" stroke-width="1.5" stroke-dasharray="5 4"/>
+      <text x="84" y="84" style="font-size:11.5px;fill:var(--c1);font-weight:600">真实用户潜在诉求分布 P(x_user)</text>
+      <text x="292" y="64" style="font-size:11px;fill:var(--c4);font-weight:500">分布外高特异度验真区</text>
+      <text x="195" y="136" style="font-size:10.5px;fill:var(--muted)" opacity="${curSource === 'user' ? 0.95 : 0.45}">← 冷启动稀疏空白区</text>
+
+      <!-- Axes -->
+      <line x1="34" y1="284" x2="398" y2="284" stroke="var(--line-2)" stroke-width="1"/>
+      <text x="216" y="302" text-anchor="middle" style="font-size:11.5px;fill:var(--muted)">任务特异度与自动可验证性 (Request → Spec → Oracle) →</text>
+    `;
+
+    // Draw user points (circles)
+    userPts.forEach(([x, y], idx) => {
+      const r = (4.6 * Math.sqrt(uScale)).toFixed(1);
+      const hi = curSource === 'user' && idx === 2;
+      if (hi) svgHtml += `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+      svgHtml += `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--c1)" opacity="${uOp}"/>`;
+    });
+
+    // Draw reverse-gen points (diamonds)
+    revPts.forEach(([x, y], idx) => {
+      const s = (5.0 * Math.sqrt(uScale)).toFixed(1);
+      const hi = curSource === 'reverse' && idx === 2;
+      if (hi) svgHtml += `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="var(--c5)" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+      svgHtml += `<polygon points="${x},${y - s} ${Number(x) + Number(s)},${y} ${x},${Number(y) + Number(s)} ${x - s},${y}" fill="var(--c5)" opacity="${rOp}"/>`;
+    });
+
+    // Draw designed task points (squares for Spec, double-ring/triangles for Oracle)
+    desPts.forEach(([x, y, kind], idx) => {
+      const s = (4.5 * Math.sqrt(dScale)).toFixed(1);
+      const hi = curSource === 'designed' && idx === 4;
+      if (hi) svgHtml += `<circle cx="${x}" cy="${y}" r="12" fill="none" stroke="var(--c4)" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+      if (kind === 'oracle') {
+        svgHtml += `<rect x="${x - s}" y="${y - s}" width="${s * 2}" height="${s * 2}" rx="1.5" fill="var(--c4)" opacity="${dOp}"/>`;
+      } else {
+        svgHtml += `<rect x="${x - s}" y="${y - s}" width="${s * 2}" height="${s * 2}" rx="1.5" fill="var(--bg)" stroke="var(--c4)" stroke-width="2" opacity="${dOp}"/>`;
+      }
+    });
+
+    // Compact legend inside SVG bottom-left
+    svgHtml += `
+      <circle cx="48" cy="264" r="4.5" fill="var(--c1)"/>
+      <text x="58" y="268" style="font-size:11px;fill:var(--ink-2)">真实查询</text>
+      <polygon points="124,259 129,264 124,269 119,264" fill="var(--c5)"/>
+      <text x="135" y="268" style="font-size:11px;fill:var(--ink-2)">逆向生成</text>
+      <rect x="198" y="259.5" width="9" height="9" rx="1.5" fill="var(--bg)" stroke="var(--c4)" stroke-width="2"/>
+      <text x="213" y="268" style="font-size:11px;fill:var(--ink-2)">设计·Spec</text>
+      <rect x="280" y="259.5" width="9" height="9" rx="1.5" fill="var(--c4)"/>
+      <text x="295" y="268" style="font-size:11px;fill:var(--ink-2)">设计·Oracle</text>
+    `;
+
+    tsSvg.innerHTML = svgHtml;
+
+    const info = sourceData[curSource];
+    tsInspector.innerHTML = `
+      <div>
+        <div class="fs-card-head">
+          <strong>${info.title}</strong>
+          <span class="fs-badge">${info.badge}</span>
+        </div>
+        <ul class="fs-steps" style="margin-top:10px">
+          ${info.steps.map((s) => `<li>${s}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="fs-prompt-sample">
+        <span class="lbl">${info.sampleLbl}</span>
+        ${info.sampleHtml}
+      </div>
+    `;
+
+    const desPct = 100 - userMixPct;
+    const realism = Math.round(0.95 * userMixPct + 0.42 * desPct);
+    const verif = Math.round(0.25 * userMixPct + 0.92 * desPct);
+    let diagNote = '均衡推荐区（原文视觉编码起步配比 30% : 70%）';
+    if (userMixPct === 0) {
+      diagNote = '警告：缺乏真实开放查询锚点，具体任务向模糊短查询的泛化失去兜底';
+    } else if (userMixPct < 20) {
+      diagNote = '偏重自动验真：适合冷启动强验证阶段，需关注短模糊指令退化';
+    } else if (userMixPct > 65) {
+      diagNote = '警告：开放诉求占比过高，缺乏确定性裁判会导致拒绝采样信噪比下降';
+    }
+
+    tsRead.innerHTML = `
+      <span><b>当前混配</b> ${userMixPct}% 开放查询 + ${desPct}% 设计任务</span>
+      <span><b>分布拟真指数</b> ${realism}/100</span>
+      <span><b>自动可验证指数</b> ${verif}/100</span>
+      <span><b>诊断</b> ${diagNote}</span>
+    `;
+  }
+
+  V4U.seg(document.getElementById('ts-source-seg'), (v) => {
+    curSource = v;
+    renderTaskSpace();
+  });
+
+  tsMixSlider.addEventListener('input', () => {
+    userMixPct = Number(tsMixSlider.value);
+    tsMixOut.textContent = `${userMixPct}% : ${100 - userMixPct}%`;
+    renderTaskSpace();
+  });
+
+  // =========================================================================
+  // Interactive Viz 2: Gain vs On-policyness Matrix & 5-Step Recipe Simulator
+  // =========================================================================
+  const smSvg = document.getElementById('sm-svg');
+  const smInspector = document.getElementById('sm-inspector');
+  const smRead = document.getElementById('sm-read');
+
+  let curRound = 'free';
+  let curStrat = 'teacher';
+
+  const strategies = {
+    teacher: {
+      x: 205, y: 66,
+      xEnd: 332, yEnd: 74,
+      color: '--c1',
+      short: '强教师蒸馏',
+      name: '蒸馏更强教师（Distilling a Stronger Teacher）',
+      badge: '高增益 · 规模抹平偏移',
+      gain: '极高（受限于教师上限）',
+      onpol: '初始 Off-policy → 大规模训练后趋近熟悉分布',
+      cost: '1× 教师采样 + 轻量规则过滤',
+      premise: '存在显著强于当前基座的开源模型或前代专家模型（如 Inkling 2 Small 蒸馏 Kimi K3）。',
+      risk: '起步阶段非本模型分布，但数据量充足时学生整体向教师靠拢；只需过滤超长、重复与中断坏样本。',
+      action: '作为冷启动第一阶段（SVG 配方 Step 2），跨纯对话与多种编码 Harness 同步采样。'
+    },
+    rs: {
+      x: 368, y: 214,
+      color: '--c3',
+      short: '拒绝采样',
+      name: '拒绝采样（Rejection Sampling / Best-of-N）',
+      badge: '高度 On-policy · 稳步提纯',
+      gain: '单轮温和（取决于当前分布尾部上限与裁判精度）',
+      onpol: '极高（100% 自有模型针对原训练 Prompt 生成）',
+      cost: 'N× 采样 + 渲染/三级验证漏斗（合格率 8/40 尚可，1/50 极贵）',
+      premise: '模型偶尔已能做对目标行为（如 GLM-4.5 用 RL 模型重采样轨迹做新一轮 SFT）。',
+      risk: '几乎不改变无关 Token 分布，灾难性遗忘极低（契合 RL\'s Razor）；风险主要来自裁判误判或测试作弊。',
+      action: '先用轨迹规则筛除作弊/复读，再用渲染结果 + Rubric 硬筛，最后用 Pairwise 比较挑最优（Step 3 & Step 5）。'
+    },
+    hint_light: {
+      x: 282, y: 152,
+      color: '--c5',
+      short: '轻度提示蒸馏',
+      name: '轻度提示蒸馏（Light Hint Distillation）',
+      badge: '中增益 · 可控偏移',
+      gain: '中等（精准唤醒模型已有但罕见触发的自检动作）',
+      onpol: '中等偏高（仅注入最小必要提醒，其余决策仍由模型自发完成）',
+      cost: '少量采样 + 提示泄漏双向过滤（<think> + 回复）',
+      premise: '目标行为自然发生率极低（如画完鹈鹕看到挡住车座却不修改）。',
+      risk: '删去提醒后存在轻度因果缺口；必须扫描 <think> 思维链，剔除显式提及“按提示要求检查”的样本。',
+      action: '仅在特定轮次后注入最轻量的提醒（Step 4），一旦新 Checkpoint 学会自发触发即刻撤除提示！'
+    },
+    hint_heavy: {
+      x: 186, y: 108,
+      color: '--bad',
+      short: '强具体提示蒸馏',
+      name: '强具体提示蒸馏（Specific Hint Distillation）',
+      badge: '33/40 合格 · 35/40 思维链泄漏',
+      gain: '高（鹈鹕实测合格率从 8/40 跃升至 33/40）',
+      onpol: '低（强提示替模型做完关键决策，删后残余 Prompt 无法解释行为）',
+      cost: '重度清洗成本 + 人工抽检隐式推理跳跃',
+      premise: '提示直接点破了错误位置或答案细节（如 MiniMax-M2 删减应用开发详细指引）。',
+      risk: '实测 35/40 条轨迹在 <think> 中泄漏提示（回复中 0/40），且易养成“不经排查直奔答案”的坏习惯污染其他领域。',
+      action: '若泄漏难以滤净，宁可将细节保留在用户 Query 中（实测 28/40 合格且 0 泄漏），牺牲拟真度换取因果自洽。'
+    },
+    pipe_traj: {
+      x: 92, y: 98,
+      color: '--c6',
+      short: '管线拼接伪轨迹',
+      name: '多步管线拼接轨迹（Pipeline → Synthetic SFT Trajectory）',
+      badge: '严重 Off-policy · 建议规避',
+      gain: '表面交付物极高（10 幅失败稿 ≤2 轮 100% 修好）',
+      onpol: '极低（外部调度器决定何时查、修哪里、何时停）',
+      cost: '多轮 VLM 裁判 + 重采样 + 轨迹改写缝合',
+      premise: '用模型把多次外部裁判驱动的修复调用强行改写拼成看似单次直出的轨迹。',
+      risk: '全序列 Token Loss 强迫模型模仿没有上下文依据的调度决策，重创既有策略并加剧多域“裂脑”。',
+      action: '作者明确建议在 SFT 中规避此用法，改走下方「仅取终局产物进 Mid-training」路径。'
+    },
+    pipe_mid: {
+      x: 112, y: 248,
+      color: '--c4',
+      short: '管线产物→Mid-train',
+      name: '管线终局产物进中期训练（Deliverable Only → Mid-training）',
+      badge: '绕开过程模仿 · 沉淀知识',
+      gain: '高（10/10 完美修复产物沉淀为高质量语料）',
+      onpol: '不占用 SFT 过程预算（无虚假控制流模仿负担）',
+      cost: '多步管线离线合成，归入百亿/万亿级 Mid-training 语料库',
+      premise: '唯有靠复杂多模型/多轮校验管线才能生成顶尖交付物，单次 Rollout 无法企及。',
+      risk: '仅教模型“好作品长什么样”，不直接教授多步交互工具过程，需后续配合同策略 SFT 激活交互。',
+      action: '丢弃管线中间对话，只把最终干净的 SVG / 代码文件并入 Mid-training 阶段。'
+    }
+  };
+
+  const roundMap = {
+    r1: {
+      strat: 'teacher',
+      banner: 'SVG 配方 Step 2 · 跨 Harness 强教师追赶：先用最强开源教师铺平基础绘图与工具调用格式'
+    },
+    r2: {
+      strat: 'rs',
+      banner: 'SVG 配方 Step 3 · 切换自有 Checkpoint 拒绝采样：全部渲染 + 双 VLM 裁判 / Oracle 原图比对提纯'
+    },
+    r3: {
+      strat: 'hint_light',
+      banner: 'SVG 配方 Step 4 · 注入轻提示攻克稀有自检行为：写完文件后轻提醒检查车座遮挡，严滤 <think> 泄漏'
+    },
+    r4: {
+      strat: 'rs',
+      banner: 'SVG 配方 Step 5 · 撤除提示回归同策略自举：模型已能自发检查遮挡，循环纯拒绝采样巩固泛化'
+    }
+  };
+
+  function renderStrategyMatrix() {
+    if (curRound !== 'free' && roundMap[curRound]) {
+      curStrat = roundMap[curRound].strat;
+    }
+
+    let svgHtml = `
+      <defs>
+        <marker id="sm-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--c1)"/>
+        </marker>
+      </defs>
+      <rect x="8" y="8" width="424" height="314" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+
+      <!-- Coordinate Axes -->
+      <line x1="54" y1="274" x2="408" y2="274" stroke="var(--line-2)" stroke-width="1.2"/>
+      <line x1="54" y1="274" x2="54" y2="30" stroke="var(--line-2)" stroke-width="1.2"/>
+      <text x="232" y="304" text-anchor="middle" style="font-size:11.5px;fill:var(--muted)">同策略度 On-policyness（左：陌生 Off-policy → 右：自有分布 On-policy）</text>
+      <text x="22" y="152" text-anchor="middle" transform="rotate(-90 22 152)" style="font-size:11.5px;fill:var(--muted)">单轮质量增益 Gain →</text>
+
+      <!-- Mid-training bypass zone -->
+      <rect x="64" y="218" width="136" height="48" rx="5" fill="var(--surface)" stroke="var(--c4)" stroke-dasharray="3 3"/>
+      <text x="194" y="232" text-anchor="end" style="font-size:10px;fill:var(--c4)">绕开 SFT 过程模仿</text>
+
+      <!-- Non-teacher Pareto trade-off curve -->
+      <path d="M 92 98 Q 195 104, 282 152 T 368 214" fill="none" stroke="var(--line-2)" stroke-width="2" stroke-dasharray="5 4"/>
+      <text x="225" y="188" style="font-size:10.5px;fill:var(--muted)" transform="rotate(24 225 188)">无强教师时的增益-同策略边界</text>
+
+      <!-- Hint continuum band -->
+      <line x1="186" y1="108" x2="282" y2="152" stroke="var(--c5)" stroke-width="10" stroke-linecap="round" opacity="0.18"/>
+
+      <!-- Teacher scale adaptation arrow -->
+      <path d="M 215 66 Q 274 52, 324 72" fill="none" stroke="var(--c1)" stroke-width="2.2" marker-end="url(#sm-arrow)"/>
+      <circle cx="332" cy="74" r="5" fill="none" stroke="var(--c1)" stroke-width="1.6" stroke-dasharray="2 2"/>
+      <text x="274" y="47" text-anchor="middle" style="font-size:10.5px;fill:var(--c1);font-weight:500">规模足够大时学生逼近教师 →</text>
+    `;
+
+    // If in SVG recipe stepper mode, draw step transition path
+    if (curRound !== 'free') {
+      svgHtml += `
+        <path d="M 332 82 C 362 128, 372 172, 368 204" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
+        <path d="M 360 208 Q 318 184, 288 158" fill="none" stroke="var(--c5)" stroke-width="1.5" stroke-dasharray="3 3" opacity="${curRound === 'r3' || curRound === 'r4' ? 0.9 : 0.25}"/>
+      `;
+    }
+
+    Object.entries(strategies).forEach(([key, st]) => {
+      const active = key === curStrat;
+      const r = active ? 9.5 : 7;
+      if (active) {
+        svgHtml += `<circle cx="${st.x}" cy="${st.y}" r="15" fill="var(${st.color})" opacity="0.16"/>`;
+        svgHtml += `<circle cx="${st.x}" cy="${st.y}" r="13" fill="none" stroke="var(${st.color})" stroke-width="1.6"/>`;
+      }
+      svgHtml += `
+        <g class="fs-node-hit" data-strat="${key}">
+          <circle cx="${st.x}" cy="${st.y}" r="18" fill="transparent"/>
+          <circle cx="${st.x}" cy="${st.y}" r="${r}" fill="var(${st.color})" stroke="var(--bg)" stroke-width="1.8"/>
+          <text x="${st.x}" y="${st.y + (key === 'rs' || key === 'pipe_mid' ? 21 : -13)}" text-anchor="middle"
+                style="font-size:11.5px;font-weight:${active ? 600 : 500};fill:${active ? 'var(--ink)' : 'var(--ink-2)'}">${st.short}</text>
+        </g>
+      `;
+    });
+
+    smSvg.innerHTML = svgHtml;
+
+    // Bind click listeners on SVG nodes
+    smSvg.querySelectorAll('.fs-node-hit').forEach((g) => {
+      g.addEventListener('click', () => {
+        curStrat = g.dataset.strat;
+        if (curRound !== 'free') {
+          curRound = 'free';
+          document.querySelectorAll('#sm-round-seg button').forEach((b) => {
+            b.setAttribute('aria-pressed', b.dataset.v === 'free' ? 'true' : 'false');
+          });
+        }
+        renderStrategyMatrix();
+      });
+    });
+
+    const st = strategies[curStrat];
+    const roundNote = (curRound !== 'free' && roundMap[curRound])
+      ? `<div style="margin-bottom:8px;padding:6px 10px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font:500 12.5px/1.5 var(--f-sans)">${roundMap[curRound].banner}</div>`
+      : '';
+
+    smInspector.innerHTML = `
+      <div>
+        ${roundNote}
+        <div class="fs-card-head">
+          <strong>${st.name}</strong>
+          <span class="fs-badge">${st.badge}</span>
+        </div>
+        <ul class="fs-steps" style="margin-top:10px">
+          <li><b>适用前提：</b>${st.premise}</li>
+          <li><b>偏移与遗忘机理：</b>${st.risk}</li>
+          <li><b>工程操作准则：</b>${st.action}</li>
+        </ul>
+      </div>
+    `;
+
+    smRead.innerHTML = `
+      <span><b>单轮增益</b> ${st.gain}</span>
+      <span><b>同策略度</b> ${st.onpol}</span>
+      <span><b>推理与清洗开销</b> ${st.cost}</span>
+    `;
+  }
+
+  V4U.seg(document.getElementById('sm-round-seg'), (v) => {
+    curRound = v;
+    renderStrategyMatrix();
+  });
+
+  V4U.onTheme(() => {
+    renderTaskSpace();
+    renderStrategyMatrix();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../full-duplex-2027/"><span>较新</span>Full-Duplex Is the Next ReAct</a><a class="nx" href="../looped-transformers/"><span>较早</span>A Visual Guide to Looped Transformers</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

@@ -106,7 +106,9 @@ def head_block(rel):
         "<!-- v4u:head -->\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
-        '<link rel="icon" href="data:,">\n'
+        f'<link rel="icon" type="image/svg+xml" href="{rel}assets/favicon.svg">\n'
+        f'<link rel="icon" type="image/png" sizes="32x32" href="{rel}assets/favicon-32.png">\n'
+        f'<link rel="apple-touch-icon" sizes="180x180" href="{rel}assets/apple-touch-icon.png">\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         f'<link rel="stylesheet" href="{FONTS}">\n'
@@ -233,7 +235,16 @@ def put(text, name, block, path):
 def set_legacy_nav(page, nav):
     page = NAV_STYLE_RE.sub("", page)
     page = NAV_RE.sub("", page)
-    page = HEAD_CLOSE.sub(lambda m: LEGACY_NAV_STYLE + "\n" + m.group(0), page, count=1)
+    page = re.sub(r'<link\s+rel="icon"\s+href="data:,"[^>]*>\n?', "", page)
+    icons = (
+        '<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">\n'
+        '<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">\n'
+        '<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">\n'
+    )
+    if "../../assets/favicon.svg" not in page:
+        page = HEAD_CLOSE.sub(lambda m: icons + LEGACY_NAV_STYLE + "\n" + m.group(0), page, count=1)
+    else:
+        page = HEAD_CLOSE.sub(lambda m: LEGACY_NAV_STYLE + "\n" + m.group(0), page, count=1)
     page = BODY_OPEN.sub(lambda m: m.group(0).rstrip("\n") + "\n" + nav, page, count=1)
     return page
 
@@ -336,7 +347,10 @@ def build_domains(cat, domains):
                 p.get("arxiv", ""), p.get("org", ""), p.get("summary", ""),
                 " ".join(labels), " ".join(p.get("keywords", [])),
             ]).lower()
-            ax = f'<small>arXiv:{esc(p["arxiv"])}</small>' if p.get("arxiv") else ""
+            ax = (
+                f'<small>arXiv:{esc(p["arxiv"])}</small>' if p.get("arxiv")
+                else (f'<small>{esc(p["source"])}</small>' if p.get("source") else "")
+            )
             tag_str = " · ".join(labels)
             rows.append(
                 f'    <li class="entry-item" data-labels="{esc("|".join(labels))}" data-hay="{esc(hay)}">'
@@ -456,7 +470,7 @@ def build_home(cat, domains, secs):
             "title": p["title"],
             "href": f"papers/{p['slug']}/",
             "date": p.get("date", ""),
-            "arxiv": f"arXiv:{p['arxiv']}" if p.get("arxiv") else "",
+            "arxiv": f"arXiv:{p['arxiv']}" if p.get("arxiv") else p.get("source", ""),
             "domain": d["id"],
             "domainTitle": d["title"],
             "labels": labels,
@@ -513,7 +527,7 @@ def build_readme(cat, domains, secs):
         lines.append(f"### {d['title']}（{len(ps)} 篇）\n")
         for p in ps:
             lbls = " / ".join(p.get("labels", []))
-            ax = f" · arXiv:{p['arxiv']}" if p.get("arxiv") else ""
+            ax = f" · arXiv:{p['arxiv']}" if p.get("arxiv") else (f" · {p['source']}" if p.get("source") else "")
             lines.append(f"- [{p['title']}]({site}papers/{p['slug']}/)（{lbls}{ax}）— {p.get('summary', '')}")
         lines.append("")
     lines.append("## 基础知识\n")
