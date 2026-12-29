@@ -1,0 +1,1309 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=8828cb47">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>OmniRUA：单模型实时全双工具身操作智能体 · Vis4Und</title>
+<meta name="description" content="OmniRUA 中文深度精读：在单张 RTX 5090 上的单一混合 Gated DeltaNet + Full-Attention 基座内，通过流形不变性（CTCAudioBridge + AudioExpertLoRA）、深度缓存精确性（Fast Exit + 双流 Lazy KV Backfill）与有界可打断一致性（O(1) Tiered-KV + Interrupt KV Rollback）三大状态不变量，统一 21–36 Hz 视觉监控、8.7 ms 原生 16 kHz 双语全双工语音唤醒与可执行动作规划。">
+<style>
+.or-stat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:20px 0 24px;
+}
+@media (max-width:620px){.or-stat-grid{grid-template-columns:1fr}}
+.or-stat-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.6 var(--f-serif);
+}
+.or-stat-card .k{
+  display:block;
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.or-stat-card .v{
+  display:block;
+  font:600 18px/1.3 var(--f-mono);
+  color:var(--ink);
+  margin-bottom:4px;
+  font-variant-numeric:tabular-nums;
+}
+.or-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.or-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+}
+.or-ctrl-lbl{
+  font:500 12px/1.3 var(--f-sans);
+  color:var(--muted);
+  min-width:64px;
+}
+.or-chart-svg{
+  display:block;
+  width:100%;
+  height:auto;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+}
+.or-dl{
+  margin:6px 0 0;
+  font:400 15px/1.68 var(--f-serif);
+}
+.or-dl dt{
+  font:600 13.5px/1.4 var(--f-mono);
+  color:var(--ink);
+  margin-top:10px;
+}
+.or-dl dt:first-child{margin-top:2px}
+.or-dl dd{
+  margin:2px 0 0;
+  color:var(--ink-2);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <a href="https://github.com/boss-server-ops/OmniRUA" target="_blank" rel="noopener">GitHub · OmniRUA</a>
+      <span>·</span>
+      <span>港科大（广州）· OneRobotics</span>
+    </p>
+    <h1>OmniRUA：单模型实时全双工具身操作智能体</h1>
+    <p class="blog-subtitle">将 21–36 Hz 连续视觉监控、8.7 ms 原生 16 kHz 中英双语全双工语音唤醒（零外部 ASR）与完整深度的可执行动作规划，通过三大可验证状态不变量统一到单张消费级显卡（1× RTX 5090）上的单一混合 Gated DeltaNet + Full-Attention 基座中。</p>
+    <p class="blog-byline">
+      OmniRUA: A Unified Model for Real-Time and Full-Duplex Robot-Use Agents · Yixiang Zhu, Chenxi Xu, Jiangtao Xu, Yonghan Jiang, Ruilong Wu, Yusong Hu, Xinyu Chen ·
+      <a href="https://github.com/boss-server-ops/OmniRUA" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://boss-server-ops.github.io/OmniRUA-Page/" target="_blank" rel="noopener">Project Page</a> ·
+      <a href="https://huggingface.co/heart666888/OmniRUA-9B" target="_blank" rel="noopener">HF 9B</a> ·
+      <a href="https://huggingface.co/heart666888/OmniRUA-27B" target="_blank" rel="noopener">HF 27B</a>
+    </p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig1_timeline.jpg" alt="传统回合制与多模型级联流水线对比 OmniRUA 连续物理时间单一基座">
+      <figcaption>图 1（原文 Figure 1）：回合制“停-等”及多模型级联流水线（上）对比 OmniRUA 连续物理时间单一基座（下）。传统级联受困于 500 ms 感知盲区、1.15–1.69 s 跨模型重规划停顿、电机噪声下的外部 ASR 误转写与 $O(T)$ 线性 KV 膨胀；OmniRUA 在单张 RTX 5090 上融合 21–36 Hz 早退监控、8.66–8.85 ms 原生语音唤醒、异步双流 Lazy KV Backfill、$O(1)$ Tiered-KV 记忆与中途打断 KV 回滚。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>单卡单基座全双工闭环：</strong>基于 Qwen3.5 混合骨干（75% 线性 Gated DeltaNet + 25% Full-Attention），在 <strong>1× RTX 5090（32 GB）</strong>上同时支撑 <strong>21–36 Hz</strong> 连续视觉监控、<strong>8.66–8.85 ms</strong> 原生 16 kHz 双语语音唤醒（零外部 Whisper ASR）与全深度动作程序生成（9B 原生 BF16 占 <strong>~20.8 GB</strong>，27B W4-NF4 占 <strong>~19.95 GB</strong>）。</li>
+          <li><strong>流形不变性化解 50.9× Layer-0 尺度鸿沟：</strong>冻结 ViT 与文本嵌入在 Layer 0 存在 <strong>50.9× RMS 差距</strong>（<code>0.6982</code> vs <code>0.0137</code>），朴素音频注入会诱发 <strong>17.7× 梯度爆炸</strong>与 L64 激活坍塌。<code>CTCAudioBridge</code> 锚定冻结词表流形并叠加声学残差，配合按 Token 门控的 <code>AudioExpertLoRA</code>（$m=0$ 实现位精确 <strong><code>0.000000</code></strong> 视觉零漂移），唤醒较 Whisper 提速 <strong>4.4×</strong>，5 路受控消融较离散级联提升 <strong>+29.96 pp</strong>（Robot F1 达 <strong>97.53%</strong>），噪声集 <strong>0/100</strong> 误触发。</li>
+          <li><strong>无 KV 空洞的异步早退与非对称动态深度：</strong>常规早退（9B <code>L20/32</code> <strong>36.5 Hz</strong>、27B <code>L32/64</code> <strong>22.5 Hz</strong>）跳过上层会留下 <strong>KV 空洞</strong>，使多轮召回跌至 <code>0.0%</code>。利用 ~20 ms 帧间空闲在第二条 CUDA 流执行 <strong>Lazy KV Backfill</strong>（<code>cuda.Event</code> 同步仅 <code>0.01–0.05 ms</code>）并修补多 Token DeltaNet 状态续写，在 8,192 上下文下恢复 <strong>100.0%</strong> 召回并取得 <strong>3.81×（9B: 191.1→50.2 ms）/ 5.75×（27B: 556.2→96.8 ms）</strong> 前台加速。</li>
+          <li><strong>$O(1)$ 分层记忆与零幻觉中途打断：</strong><code>Tiered-KV</code> 钉住初始帧与规则 $M_{\text{ep}}$ 并维护 $W=8$ 滚动窗，27B 在 600 帧下活跃状态恒定为 <strong>227.75 MB</strong>（较无界 <code>4,963.75 MB</code> 压缩 <strong>21.8×</strong> 总状态 / <strong>60.2×</strong> KV，真机 1,328 帧达 <strong>268×</strong> KV 压缩）；中途打断时 <strong>Interrupt KV Rollback</strong> 截断未出口 Token 至 $t_{\text{spoken}}$ 并追加 <code>&lt;interrupted/&gt;</code>，将打断后幻觉从 <strong>87.5% / 100.0%</strong> 压至 <strong>0.0%</strong>。</li>
+        </ul>
+      </div>
+
+      <h2 id="problem">问题与动机</h2>
+      <p>物理世界不会在两次大模型推理之间按下暂停键。当机械臂正在舀起咖啡豆、推入洗碗机碗篮或按颜色分拣木块时，操作员随时可能开口喊停、在半空中切换分拣规则，或者只是随口夸一句“手挺稳”（此时机械臂应当礼貌回应但<strong>绝不能</strong>误触发急停）；桌面物体也可能在无语音提示的情况下发生滑落或被人为挪动。</p>
+      <p>然而，现有的多模态与全模态基础模型几乎全部运行在“等待完整输入 $\to$ 同步跑满全部 $L$ 层 $\to$ 执行期间失明失聪”的半双工回合制循环中。为了凑出实时交互能力，常见工程方案是在多张显卡上级联“外部 ASR（如 Whisper）+ 低频 2 Hz 视觉监控器 + 独立大模型规划器”，但这套多模型拼装路线在真实闭环操作中会同时撞上四堵系统墙：</p>
+      <ul>
+        <li><strong>感知盲区与跨模型交接停顿：</strong>2 Hz 轮询带来高达 <strong>500 ms</strong> 的视觉盲窗，而触发抢占后向规划器冷启动重新 Prefill 视觉与历史上下文，会造成 <strong>1.15–1.69 s</strong> 的重规划僵直。</li>
+        <li><strong>电机噪声下的离散 ASR 误差锁定：</strong>外部语音转写将连续声学波形硬截断为 <code>argmax</code> 文本，丢弃了急促停顿等副语言紧迫度线索。在 10 dB 机械噪声下，<code>Whisper-large-v3-turbo</code> 或 <code>Qwen3-ASR-1.7B</code> 级联 27B 的指令 F1 比原生声学桥低 <strong>13.7–27.5 pp</strong>（单块 0.5 s 耗时 <code>35.9–68.9 ms</code>，且在 100 段纯机械噪声上产生 <code>32–50</code> 次幻觉转写）。</li>
+        <li><strong>模态干扰与视觉退化两难：</strong>若直接对单一 VLM 做常规全模态音频微调，声学梯度会扰动预训练主干，破坏精细操作赖以生存的 2D 框定位与 Set-of-Mark（SoM）空间接地精度。</li>
+        <li><strong>无界 $O(T)$ 显存膨胀与打断幽灵承诺：</strong>30 Hz 连续视觉流每帧产生约 128 个 Token，600 帧即达 <code>77,056</code> Token（27B 活跃状态膨胀至 <code>4,963.75 MB</code>）；更隐蔽的是，当人类在助手说话半途插话（Barge-In）时，GPU 往往已提前解码了尚未经扬声器播出的后半句 Token，滞留在 KV 缓存中的“未出口承诺”会导致下一轮高达 <strong>87.5%–100.0%</strong> 的状态幻觉。</li>
+      </ul>
+      <p>OmniRUA 的核心思路是：完全摒弃多模型级联，以单一混合线性-全注意力视觉语言模型（Qwen3.5-9B 含 32 层：24 层线性 Gated DeltaNet + 8 层 Full-Attention；Qwen3.5-27B 含 64 层：48 层 Gated DeltaNet + 16 层 Full-Attention，即严格 <strong>75% 线性循环层 + 25% 全注意力层</strong>）为唯一计算基座，通过三条可在代码与字节层面严格验证的<strong>状态不变量（State Invariants）</strong>，将其直接提升到连续物理时间。</p>
+
+      <h2 id="method">核心方法：三大状态不变量</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2_architecture.png" alt="OmniRUA 围绕三大状态不变量构建的连续时间全双工统一架构">
+        <figcaption>图 2（原文 Figure 2）：OmniRUA 统一架构全景。围绕单一混合 Gated DeltaNet + Full-Attention 主干建立三大状态不变量：(1) 流形不变性（<code>CTCAudioBridge</code> + 按 Token 门控的 <code>AudioExpertLoRA</code>）；(2) 深度缓存精确性（中间层 Fast Exit + Spatial Top-8 视觉差分 + 双 CUDA 流异步 Lazy KV Backfill）；(3) 有界可打断一致性（$O(1)$ Tiered-KV 记忆 + 中途打断 Interrupt KV Rollback）。</figcaption>
+      </figure>
+
+      <h3>不变量一：流形不变性（Manifold Invariance）</h3>
+      <p>为什么把连续音频特征直接喂给预训练多模态大模型会引发训练崩溃？作者首先对冻结 Qwen3.5-27B 主干的 64 层激活与梯度做了逐层物理诊断（<code>trackC_depth_sweep_and_rms.json</code>）：在入口 Layer 0，冻结词表 <code>embed_tokens</code> 输出的离散文本嵌入均方根仅为 $\text{RMS}_{\text{text}}^{(0)} = 0.01372$，而冻结 ViT 视觉编码器输出的图像 Patch 特征高达 $\text{RMS}_{\text{vis}}^{(0)} = 0.69816$——两者存在 <strong>50.9×</strong> 的尺度鸿沟。</p>
+      <p>如果按照直觉将连续音频投影器的输出对齐到文本尺度（$\text{RMS} \approx 0.0137$）并直接送入 Layer 0，连续稠密向量在偏离离散词表流形的方向上穿过极小尺度的 Layer-0 <code>RMSNorm</code> 与 Gated DeltaNet 单调门控，会在反向传播时触发 <strong>17.7× 的 Layer-0 输入梯度爆炸</strong>（$\|\nabla_{x_0}\mathcal{L}\|_2 = 775.90$，而视觉尺度下为 $43.81$），前向传播到第 64 层时激活均方根坍塌至 <strong>$4.23$</strong>（偏离原生文本的 $7.55$ 达 $-44\%$，导致朴素投影器在 5 路消融中 WER/CER 接近 100%）。反之，若强行放大到视觉尺度（$\text{RMS} \approx 0.699$），交叉熵损失又恶化至 $16.50$。</p>
+
+      <div class="or-stat-grid">
+        <div class="or-stat-card">
+          <span class="k">Layer-0 模态尺度比</span>
+          <span class="v">50.9×</span>
+          冻结 ViT（0.6982）对比原生文本词表（0.0137）的入口 RMS 鸿沟。
+        </div>
+        <div class="or-stat-card">
+          <span class="k">Layer-0 梯度回落</span>
+          <span class="v">16.8× 更低</span>
+          <code>CTCAudioBridge</code> 将输入梯度 $L_2$ 范数从 775.90 压回 46.29。
+        </div>
+        <div class="or-stat-card">
+          <span class="k">L64 激活流形对齐</span>
+          <span class="v">0.3% 偏差内</span>
+          L64 激活达 7.57（原生文本 7.55），彻底消除朴素投影的 4.23 坍塌。
+        </div>
+      </div>
+
+      <p><strong>词表绑定的 <code>CTCAudioBridge</code>（<code>uniduplex/audio_bridge.py</code>）：</strong>OmniRUA 使用随权重打包的冻结 <strong>648M</strong> 流式音频编码器（<code>Qwen3OmniMoeAudioEncoder</code>，占 <code>1.21 GB</code> BF16 显存），将 16 kHz 单声道语音编码为 12.5 Hz 特征序列（$d_{\text{in}} = 2048$）。随后，4 层 12 头上下文桥接器（$d_{\text{ctx}} = 1536$，含步长 2 的反卷积上采样至 25 Hz；9B 共 <code>140.87M</code> 参数，27B 共 <code>144.02M</code> 参数）<strong>直接绑定冻结的语言输出头 $W_{\text{lm}} \in \mathbb{R}^{|V| \times H}$ 与词表嵌入矩阵 $E_{\text{vocab}} \in \mathbb{R}^{|V| \times H}$</strong>（9B $H=4096$，27B $H=5120$），计算帧级软词法分布并叠加连续声学残差：</p>
+      <div class="eq">
+        $$z_t = \big[\, W_{\text{lm}}\, W_{\text{ctc}} h_t \;\big\|\; w_{\text{blank}}^\top h_t \,\big] \in \mathbb{R}^{|V|+1}, \qquad p_t = \operatorname{softmax}(z_t)$$
+        $$e_{\text{aud}}(t) = \gamma_{\text{lex}} \cdot \big(p_{t, 1:|V|}^\top E_{\text{vocab}}\big) + \underbrace{W_{a2}\,\operatorname{GELU}(W_{a1} h_t)}_{r_{\text{ac}}(t)}$$
+      </div>
+      <p>随后按非空白（$\arg\max z_t \neq |V|$）且相邻去重的 CTC 帧索引抽取紧凑音频 Token 序列。这一设计一举两得：软词法项 $p_{t,1:|V|}^\top E_{\text{vocab}}$ 将入口表示严格约束在冻结词表的凸包流形上（Layer-0 RMS 稳定在 $0.0563$），而连续残差 $r_{\text{ac}}(t)$ 则完整保留了离散文本丢弃的急迫语调、信噪比线索与同音词上下文。</p>
+      <p><strong>按模态硬门控的 <code>AudioExpertLoRA</code> 与两阶段毫秒级唤醒：</strong>为了在不触碰任何主干权重的前提下适配混合层对软声学 Token 的路由，OmniRUA 在主干全部层的 <code>self_attn</code>（<code>q/k/v/o_proj</code>）与 <code>linear_attn</code>（<code>in_proj_qkv</code>, <code>out_proj</code>）上挂载了秩 $r=32, \alpha=64$ 的 <code>AudioExpertLoRAWrapper</code>（9B 共 80 个模块 <code>23.59M</code> 参数，27B 共 160 个模块 <code>61.87M</code> 参数）：</p>
+      <div class="eq">
+        $$y = W_0 x + m \cdot \frac{\alpha}{r}\, B(Ax), \qquad m \in \{0, 1\}$$
+      </div>
+      <p>在所有非音频通路（高频视觉监控、2D 坐标接地、S2 动作程序生成）中，引擎强制置 $m = 0$（<code>enabled=False</code> 直接返回 <code>self.base(x)</code>），从数学上保证位精确的 <strong><code>0.000000</code> 视觉 Logit 零漂移</strong>。当 0.5 s 音频块到达时，系统执行零重复前向的两阶段唤醒级联：(1) <strong>Stage-1 <code>FAST_AUD_GATE</code></strong> 对 <code>audio_tower</code> 特征做注意力池化与轻量 MLP 探测，GPU 中位耗时仅 <strong>8.85 ms（9B）/ 8.66 ms（27B）</strong>（SSE 流 ~11 ms 即发出 <code>event: fast_gate</code> 触发乐观急停，比 <code>Whisper-large-v3-turbo</code> 的 <code>38.21 ms</code> 快 <strong>4.4×</strong>）；(2) <strong>Stage-2 <code>AUDIO_EE</code></strong> 复用同一份音频编码特征经 <code>CTCAudioBridge</code> 跑完前 $L_{\text{exit}}$ 层，联合当前视觉帧与 <code>[EXEC_STATE]</code> 确认语义抢占（真机模式启用普通话同音词护栏：当 $p_{\text{fast}} < 0.05$ 时要求 $p_{\text{ee}} \ge 0.75$，防止“手挺稳”误触发急停；若为空白背景噪声则直接跳过全深度生成，额外开销 <code>0 ms</code>）。</p>
+
+      <h3>不变量二：深度缓存精确性（Depth-Cache Exactness）</h3>
+      <p><strong>向下早退（Fast Exit）与 Spatial Top-8 局部视觉差分（<code>uniduplex/visual_delta.py</code>）：</strong>在常规监控周期，没有必要为每一帧静态或平稳画面跑满 32 层或 64 层。OmniRUA 在中间层提前退出：9B 定于 <strong>$L_{\text{exit}} = 20 / 32$</strong>（<strong>36.5 Hz</strong>，27.41 ms），27B 定于 <strong>$L_{\text{exit}} = 32 / 64$</strong>（<strong>22.5 Hz</strong>，44.42 ms）。同时，针对机械臂自身运动与大背景会稀释小物体滑落/移位信号的问题，<code>SpatialTop8VisualDelta</code> 对当前帧 ViT Patch 特征 $F_t \in \mathbb{R}^{N_p \times H}$ 同时追踪相对上一帧 $F_{t-1}$ 与初始锚点帧 $F_0$ 的局部二范数位移，仅取变化最剧烈的 <strong>Top-$k$（$k=8$）</strong> 个 Patch 求均值：</p>
+      <div class="eq">
+        $$\Delta_{\text{step}} = \frac{1}{k}\sum_{i \in \mathcal{I}_{\text{step}}} (F_{t,i} - F_{t-1,i}), \qquad \Delta_{\text{win}} = \frac{1}{k}\sum_{i \in \mathcal{I}_{\text{win}}} (F_{t,i} - F_{0,i})$$
+      </div>
+      <p>其中 $\mathcal{I}_{\text{step}} = \operatorname{TopK}(\|F_t - F_{t-1}\|_2, 8)$，$\mathcal{I}_{\text{win}} = \operatorname{TopK}(\|F_t - F_0\|_2, 8)$。两者经 LayerNorm 后与第 $L_{\text{exit}}$ 层末尾隐状态 $h_{\text{ee}}$ 拼接进入残差分类头，输出抢占概率 $p_{\text{ee}}$。</p>
+      <p><strong>KV 空洞危机与双流异步 Lazy KV Backfill：</strong>早退虽然快，却会破坏深层有状态缓存的拓扑完整性——当需保留的关键帧在 $L_{\text{exit}}$ 停步时，第 $0 \dots L_{\text{exit}}-1$ 层拥有合法缓存，但第 $L_{\text{exit}} \dots L-1$ 层的 KV 与循环槽位是<strong>空的（KV Holes）</strong>。审计实验 C002 证明，若直接在此状态下触发全深度升级，上层注意力读入空洞会使多轮情景召回率跌至 <strong><code>0.0%</code></strong>；而若临时从第 0 层对 8,192 个上下文 Token 同步全量重算，前台控制将被卡死 <strong><code>191.1 ms</code>（9B）/ <code>556.2 ms</code>（27B）</strong>。</p>
+      <p>OmniRUA 注意到，连续帧采集中天然存在 <code>~20 ms</code> 的帧间空闲（Inter-frame slack），且 95% 以上的平静帧会被即刻驱逐，仅有约 5% 的关键帧需要保留进记忆。因此，系统将保留帧在早退出口的边界隐状态 $H^{(L_{\text{exit}})}$（单帧 128 Token 仅占 <code>1.0–1.25 MB</code> BF16）放入后台队列，在<strong>第二条 CUDA 流</strong>上趁帧间空闲异步跑完第 $L_{\text{exit}} \dots L-1$ 层并记录硬件事件 <code>cuda.Event</code>。当升级事件真正到来时，前台流只需执行一次 <code>wait_event</code>（20 ms 空闲下实测同步等待仅 <strong><code>0.01–0.05 ms</code></strong>），随后直接对新到达的查询块 $\Delta T$ 做增量前向，将前台复杂度从 $O(T_{\text{ctx}} \cdot L)$ 彻底解耦为恒定的 $O(\Delta T \cdot L)$。</p>
+      <p><strong>代码级因果对齐修复（<code>uniduplex/stateful_deltanet.py</code>）：</strong>在 C002 严格奇偶校验中，作者发现并修复了 HuggingFace <code>transformers</code> 中 <code>Qwen3_5GatedDeltaNet.forward</code> 的一处底层缺陷：原版实现将 <code>use_precomputed_states</code> 硬编码限定在 <code>seq_len == 1</code>，导致后台回填完上下文缓存后，前台一旦喂入多 Token 升级查询（$T_q = 37 > 1$），全部 24/48 层 DeltaNet 的因果卷积前缀 <code>conv_state</code> 与循环状态 <code>recurrent_state</code> 会被静默清零（27B 未修复前最大 Logit 误差达 <code>7.56–8.13</code>，Top-1 Token 一致率跌至 <code>0%–8.3%</code>）。<code>install_stateful_deltanet_patch</code> 原地接管了 <code>seq_len &gt; 1</code> 分支，显式拼接深度卷积的 $k_{\text{sz}}-1$ 历史前缀并将 <code>initial_state=prev_rec</code> 传入 <code>chunk_gated_delta_rule</code>，从而在 <code>128</code> 至 <code>8,192</code> 全长度上恢复了 <strong>100.0% 召回准确率</strong>与 <strong>100.0%（8K）Top-1 Token 匹配</strong>（最大 Logit 偏差降至 BF16 精度噪声级 <code>0.25–0.37</code>）。</p>
+
+      <figure class="blog-figure viz" id="viz-backfill">
+        <div class="viz-h">
+          <b>交互推演 1 · 双 CUDA 流 Fast Exit + Lazy KV Backfill 与 KV 空洞对比器</b>
+          <span id="bf-badge">27B (L32/64) · 8K 上下文 · 5.75× 前台加速</span>
+        </div>
+        <div class="or-ctrl-stack">
+          <div class="or-ctrl-row">
+            <span class="or-ctrl-lbl">主干模型</span>
+            <div class="seg" id="bf-seg-model" role="group" aria-label="选择主干模型">
+              <button type="button" data-v="9b">OmniRUA-9B (L20/32)</button>
+              <button type="button" data-v="27b" aria-pressed="true">OmniRUA-27B (L32/64)</button>
+            </div>
+            <span class="or-ctrl-lbl">上下文长度</span>
+            <div class="seg" id="bf-seg-ctx" role="group" aria-label="选择上下文长度">
+              <button type="button" data-v="1024">1K (1,024)</button>
+              <button type="button" data-v="4096">4K (4,096)</button>
+              <button type="button" data-v="8192" aria-pressed="true">8K (8,192)</button>
+            </div>
+          </div>
+          <div class="or-ctrl-row">
+            <span class="or-ctrl-lbl">回填策略</span>
+            <div class="seg" id="bf-seg-mode" role="group" aria-label="选择上层缓存回填策略">
+              <button type="button" data-v="holes">无 Backfill（KV 空洞）</button>
+              <button type="button" data-v="recompute">同步全量重算</button>
+              <button type="button" data-v="backfill" aria-pressed="true">异步 Lazy KV Backfill</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-backfill" viewBox="0 0 640 310" role="img" aria-label="双 CUDA 流 Fast Exit 与 Lazy KV Backfill 层级缓存及时序交互图"></svg>
+        </div>
+        <div class="viz-read" id="bf-read"></div>
+        <figcaption>数据严格源自审计产物 <code>c002_backfill_parity_and_slack.json</code>（NVIDIA H20F，$N=24$/长度，$T_q=37$，已应用 <code>stateful_deltanet.py</code> 多 Token 续写补丁）。切换“无 Backfill”观察上层 KV 空洞如何导致 0.0% 多轮召回；切换 1K → 8K 观察同步全量重算耗时随 $T_{\text{ctx}}$ 线性暴涨，而异步 Lazy KV Backfill 将前台升级延迟锁死在恒定水平。</figcaption>
+      </figure>
+
+      <p><strong>动态深度的非对称发现（向下早退 vs 向上循环）：</strong>既然日常帧可以向下早退，那么遇到疑难动作规划时，在测试时将上层权重块重复循环执行 $K=2, 3$ 次（Shared-KV Weight-Tied Latent Looping）能否换来更高规划成功率？3 随机种子扫层与 $N=96$ 未见任务实验给出了高度非对称的答案：<strong>向下早退显著胜出</strong>——9B 在 <code>L20/32</code> 以 <strong>1.61×</strong> 速度保留了全层 98.5% 的抢占 F1（<code>80.56%</code> vs <code>81.77%</code>）；27B 在 <code>L32/64</code> 与 <code>L40/64</code> 的抢占 F1（$\tau=0.50$ 下 <code>78.54%</code> / <code>80.33%</code>）甚至<strong>反超</strong>跑满 64 层（<code>74.64%</code>）达 <strong>+3.90 至 +5.69 pp</strong>（同时提速 <strong>1.67–2.12×</strong>），原因在于中层表征更敏锐地编码局部视觉突变，尚未被顶层语言自回归生成偏置过度平滑。相反，即便使用 100% AST 合法的 Clean-Teacher 轨迹蒸馏训练<strong>向上隐空间循环</strong>（Table 4），模型学到的残差门控几乎关闭（$\tanh$ 门值仅 <code>0.0102</code> 与 <code>0.0072</code>），未见任务 AST 闭合率在 $K=2$ 仅微增 <code>+2.09 pp</code>（<code>82.29% → 84.38%</code>，双侧精确 McNemar 检验最小可能 $p \ge 0.50$，无统计显著性），在 $K=3$ 反而回落至 <strong><code>80.21%</code></strong>（晋级门判定 <code>FAIL_KEEP_LOOP_OFF</code>）。因此 OmniRUA 定型为“<strong>向下早退监控 + 单次 $K=1$ 全深度规划</strong>”。</p>
+
+      <h3>不变量三：有界可打断一致性（Bounded Interruptibility）</h3>
+      <p><strong>$O(1)$ Tiered-KV 分层工作记忆（<code>uniduplex/memory.py</code>，Audit C006）：</strong>得益于混合骨干中 75% 的层是恒定状态的线性 Gated DeltaNet（9B 24 层恒定占 <code>49.5 MB</code> = <code>48.0 MB</code> FP32 循环态 + <code>1.5 MB</code> BF16 卷积态；27B 48 层恒定占 <code>147.75 MB</code> = <code>144.0 MB</code> + <code>3.75 MB</code>），随时间增长的唯一来源是剩余 25% 的 Full-Attention KV 缓存（9B 8 层为 <code>32 KB/tok</code>，27B 16 层为 <code>64 KB/tok</code>）。若仅保留简单滑动窗口，300 帧后初始任务约束与桌面初始布局（Frame-0）会滑出窗口，跨轮规则召回率直接归零（<code>0.0%</code>）。OmniRUA 将 Full-Attention KV 严格划分为两级，并对所有平静 <code>Silent</code> 帧在早退后即刻驱逐：</p>
+      <div class="eq">
+        $$\mathcal{M}_{\text{KV}}(t) = M_{\text{ep}} \;\cup\; \mathcal{W}_{W}(t), \qquad |\mathcal{M}_{\text{KV}}(t)| \le |M_{\text{ep}}| + W \cdot T_{\text{frame}}$$
+      </div>
+      <p>其中<strong>持久情景记忆 $M_{\text{ep}}$</strong>（256 Token）永久钉住 Frame-0 视觉锚点、跨轮用户规则变更与关键闭环环境事件，<strong>滚动感官窗 $\mathcal{W}_W(t)$</strong> 仅保留最近 $W=8$ 帧（每帧 128 Token，总活跃 Token 严格封顶于 $256 + 8 \times 128 = 1,280$；真机极速模式下可设为 $W=2$ 即 512 Token）。在 27B 600 帧压力测试中，总活跃状态被严格钉死在 <strong>227.75 MB</strong>（<code>80.0 MB</code> KV + <code>147.75 MB</code> DeltaNet），对比无界线性增长的 <code>4,963.75 MB</code> 实现 <strong>21.8× 总状态压缩（60.2× 纯 KV 压缩）</strong>，同时保持 <strong>100.0%</strong> 的 300 帧规则召回率（比无界 KV 推理快 <strong>2.00×–3.03×</strong>）。此外，S2 规划接口还内置了重复纯观察折叠（<code>collapse_repeated_look_turns</code>）与重复空抓周期折叠（<code>collapse_repeated_action_cycles</code>，自动折叠 2 cm 容差内连续 $\ge 3$ 次空抓并注入抬臂重检测恢复提示）。</p>
+      <p><strong>中途打断回滚（Interrupt KV Rollback / Check-D）：</strong>当模型正在流式播报语音回复时，GPU 自回归解码总是超前于物理扬声器 TTS 的实际播出位置。若模型已生成写入 $T_{\text{gen}}$ 个 Token，而人类在扬声器仅播报到 $t_{\text{spoken}} < T_{\text{gen}}$ 处开口打断，未播出的后缀 $y_{t_{\text{spoken}}+1 : T_{\text{gen}}}$ 若残留在缓存中，会让模型误以为自己已经承诺甚至执行了后半句动作。OmniRUA 在抢占触发瞬间，将 Full-Attention KV 游标精确截断回 $t_{\text{spoken}}$，恢复 $t_{\text{spoken}}$ 处的 DeltaNet 循环/卷积快照，并显式写入标记 <code>&lt;interrupted/&gt;</code>，从而在 $N=64$ 无偏打断探针上将打断后幻觉率从 <strong>87.5%（9B）/ 100.0%（27B）</strong> 彻底清零至 <strong>0.0%</strong>。</p>
+
+      <figure class="blog-figure viz" id="viz-memory-rollback">
+        <div class="viz-h">
+          <b>交互推演 2 · $O(1)$ Tiered-KV 显存账本与中途打断 KV Rollback 模拟器</b>
+          <span id="mr-badge">27B W=8 · 600 帧 · 60.2× KV 压缩</span>
+        </div>
+        <div class="or-ctrl-stack">
+          <div class="or-ctrl-row">
+            <span class="or-ctrl-lbl">模拟视图</span>
+            <div class="seg" id="mr-seg-tab" role="group" aria-label="切换显存账本或打断回滚模拟">
+              <button type="button" data-v="ledger" aria-pressed="true">A · Tiered-KV 显存随帧数演化</button>
+              <button type="button" data-v="rollback">B · 语音中途打断 KV Rollback</button>
+            </div>
+          </div>
+          <div class="or-ctrl-row" id="mr-ctrl-ledger">
+            <span class="or-ctrl-lbl">配置账本</span>
+            <div class="seg" id="mr-seg-preset" role="group" aria-label="选择模型与窗口配置">
+              <button type="button" data-v="27b_w8" aria-pressed="true">27B 受控 (W=8)</button>
+              <button type="button" data-v="9b_w8">9B 受控 (W=8)</button>
+              <button type="button" data-v="9b_w2">9B 真机紧凑窗 (W=2)</button>
+            </div>
+            <label>连续运行帧数
+              <input type="range" id="mr-slider-frames" min="10" max="1328" step="2" value="600">
+              <output id="mr-out-frames">600 帧</output>
+            </label>
+          </div>
+          <div class="or-ctrl-row" id="mr-ctrl-rollback" hidden>
+            <span class="or-ctrl-lbl">回滚开关</span>
+            <div class="seg" id="mr-seg-rb" role="group" aria-label="切换是否启用 Interrupt KV Rollback">
+              <button type="button" data-v="on" aria-pressed="true">启用 KV Rollback + &lt;interrupted/&gt;</button>
+              <button type="button" data-v="off">无 Rollback（保留未出口 KV）</button>
+            </div>
+            <span class="or-ctrl-lbl">测试主干</span>
+            <div class="seg" id="mr-seg-rbmodel" role="group" aria-label="选择打断测试模型">
+              <button type="button" data-v="9b">OmniRUA-9B</button>
+              <button type="button" data-v="27b" aria-pressed="true">OmniRUA-27B</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-mem-rb" viewBox="0 0 640 300" role="img" aria-label="Tiered-KV 显存压缩曲线与中途打断 KV Rollback 状态模拟图"></svg>
+        </div>
+        <div class="viz-read" id="mr-read"></div>
+        <figcaption>视图 A 依据审计产物 <code>c006_exact_memory_ledger.json</code> 的 PyTorch 实测张量字节公式（256 钉住情景 Token + 128 Token/帧；9B KV 32 KB/tok + DeltaNet 49.5 MB；27B KV 64 KB/tok + DeltaNet 147.75 MB）精确计算；视图 B 复现 Table 2（<code>trackB_b3b4_fix.json</code>，$N=64$）中途打断探针机制。</figcaption>
+      </figure>
+
+      <h2 id="experiments">实验与审计结果</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig3_results.png" alt="OmniRUA 5路原生音频桥消融、Tiered-KV O(1) 显存曲线与向上隐空间循环消融结果">
+        <figcaption>图 3（原文 Figure 3）：核心定量消融面板。(a) 同一 27B 主干与 648M 音频编码器下的 5 路原生 16 kHz 音频桥解耦；(b) 平坦 $O(1)$ Tiered-KV 显存扩展对比线性无界 KV；(c) $N=96$ 未见任务上的受控向上隐空间循环（Upward Latent Looping）消融。</figcaption>
+      </figure>
+
+      <h3>原生 16 kHz 双语语音套件与 5 路音频桥解耦</h3>
+      <p>为了严格证明性能增益来自“词表流形绑定 + 连续声学残差”而非更强的外部编码器，作者在完全相同的 Qwen3.5-27B 主干与冻结 648M 音频塔上对比了 5 种桥接架构，并在中英双语干净/带噪流式套件（Table 1，$\tau=0.50$，训练集与测试划分严格零泄漏 <code>test_splits_used_in_training = 0</code>）上与 <code>Whisper-large-v3-turbo → 27B</code> 级联及零样本 <code>Qwen2.5-Omni-7B</code> 对照：</p>
+
+      <figure class="blog-figure">
+        <p class="fig-title">受控 5 路音频桥解耦（Robot F1, N=26）与 10 dB 噪声双语抗性对比（Table 1, N=44）</p>
+        <svg class="or-chart-svg" viewBox="0 0 640 278" role="img" aria-label="5路原生音频桥消融与10dB噪声下对比Whisper级联的水平条形图">
+          <text x="20" y="24" font-size="12" font-weight="600" fill="var(--ink)">A. 同一 27B + 648M 编码器：5 路音频桥机器人指令 F1 (↑)</text>
+
+          <text x="232" y="52" text-anchor="end" font-size="12" fill="var(--ink-2)">1. 朴素连续投影 (无 CTC)</text>
+          <rect x="242" y="39" width="76.1" height="18" rx="3" fill="var(--bad-soft)" stroke="var(--bad)"/>
+          <text x="325" y="52" font-size="12" font-family="var(--f-mono)" fill="var(--bad)">28.20% (激活坍塌)</text>
+
+          <text x="232" y="82" text-anchor="end" font-size="12" fill="var(--ink-2)">3. 离散 CTC 级联 (argmax→27B)</text>
+          <rect x="242" y="69" width="182.4" height="18" rx="3" fill="var(--c3s)" stroke="var(--c3)"/>
+          <text x="432" y="82" font-size="12" font-family="var(--f-mono)" fill="var(--ink-2)">67.57% (级联基线)</text>
+
+          <text x="232" y="112" text-anchor="end" font-size="12" fill="var(--ink-2)">4. CTCAudioBridge 仅软词法</text>
+          <rect x="242" y="99" width="227.6" height="18" rx="3" fill="var(--c2s)" stroke="var(--c2)"/>
+          <text x="477" y="112" font-size="12" font-family="var(--f-mono)" fill="var(--c2)">84.31% (+16.74 pp)</text>
+
+          <text x="232" y="142" text-anchor="end" font-size="12" font-weight="600" fill="var(--ink)">5. 完整 CTCAudioBridge (本文)</text>
+          <rect x="242" y="129" width="263.3" height="18" rx="3" fill="var(--c1)" opacity="0.88"/>
+          <text x="513" y="142" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--c1)">97.53% (+29.96 pp)</text>
+
+          <line x1="20" y1="165" x2="620" y2="165" stroke="var(--line)" stroke-width="1"/>
+          <text x="20" y="187" font-size="12" font-weight="600" fill="var(--ink)">B. 10 dB 噪声下英语机器人指令 F1 (↑) 与 0.5 s 唤醒延迟 (↓)</text>
+
+          <text x="232" y="216" text-anchor="end" font-size="12" fill="var(--ink-2)">Whisper-v3-turbo → 27B (38.2 ms)</text>
+          <rect x="242" y="203" width="196.0" height="18" rx="3" fill="var(--c5s)" stroke="var(--c5)"/>
+          <text x="446" y="216" font-size="12" font-family="var(--f-mono)" fill="var(--c5)">72.60%</text>
+
+          <text x="232" y="246" text-anchor="end" font-size="12" fill="var(--ink-2)">OmniRUA-9B 原生双语 (8.85 ms)</text>
+          <rect x="242" y="233" width="228.4" height="18" rx="3" fill="var(--c1s)" stroke="var(--c1)"/>
+          <text x="478" y="246" font-size="12" font-family="var(--f-mono)" fill="var(--c1)">84.58% (+11.98 pp)</text>
+
+          <text x="232" y="272" text-anchor="end" font-size="12" font-weight="600" fill="var(--ink)">OmniRUA-27B 原生双语 (8.66 ms)</text>
+          <rect x="242" y="259" width="254.2" height="16" rx="3" fill="var(--c1)" opacity="0.9"/>
+          <text x="504" y="272" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--c1)">94.16% (+21.56 pp)</text>
+        </svg>
+        <figcaption>条形宽度严格按 $100\% = 270\text{ px}$ 线性比例绘制。软词法分布已比同编码器的离散 <code>argmax</code> 文本级联高出 +16.74 pp，叠加连续声学残差 $r_{\text{ac}}(t)$ 后再涨 +13.22 pp 达 97.53%（累计 +29.96 pp）。</figcaption>
+      </figure>
+
+      <p>值得特别关注的一个现象是：在纯通用语音识别 LibriSpeech <code>test-clean</code> 上，专职 <code>Whisper-large-v3-turbo</code> 的词错率（WER <code>4.07%</code>）低于 <code>OmniRUA-27B</code>（<code>8.26%</code>），但在具身操作指令 F1 上，<code>OmniRUA-27B</code> 在干净环境下即反超 Whisper 级联（<strong>93.18%</strong> vs <code>89.52%</code>），在 <strong>10 dB 噪声下更是拉开 +21.56 pp 的巨大差距（94.16% vs 72.60%）</strong>，连参数量仅三分之一的 <code>OmniRUA-9B</code>（10 dB F1 <strong>84.58%</strong>）也大幅击败了 <code>Whisper → 27B</code>（<code>52.47 GB</code> 显存）。审计实验 <strong>C004（Oracle 人工完美转写上界对照）</strong>进一步揭示了原因：即便向 27B 直接喂入零错误的中文象棋人工标准文本转写，关键词命中率（KW）也仅为 <code>75.0%</code>，而原生声学直通的 <code>OmniRUA-27B</code> 达到 <strong><code>100.0%</code></strong>（10 dB 下 <code>84.38%</code>）——因为端到端软词法概率分布与声学残差向深层传递了紧迫语气与同音候选分布，避免了硬文本转写的单点信息坍缩。</p>
+
+      <details class="fold">
+        <summary>展开查看 Table 1（双语流式音频套件）与 5 路音频桥消融完整原始数据表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>系统（Table 1，$\tau=0.50$）</th>
+                  <th>唤醒 / ASR ↓</th>
+                  <th>显存 (GB) ↓</th>
+                  <th>EN Clean WER ↓</th>
+                  <th>EN Clean F1 ↑</th>
+                  <th>EN 10 dB F1 ↑</th>
+                  <th>ZH 10 dB KW/FPR</th>
+                  <th>象棋 Clean KW/FPR</th>
+                  <th>象棋 10 dB KW/FPR</th>
+                  <th>噪声误报 ↓</th>
+                  <th>视觉漂移</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Whisper-large-v3-turbo → 27B</td>
+                  <td class="num">38.21 ms</td>
+                  <td class="num">52.47</td>
+                  <td class="num"><strong>4.07%</strong></td>
+                  <td class="num">89.52%</td>
+                  <td class="num">72.60%</td>
+                  <td class="num">90.0% / 0.0%</td>
+                  <td class="num">81.25% / 0.0%</td>
+                  <td class="num">81.25% / 0.0%</td>
+                  <td class="num">—</td>
+                  <td class="num">0 (外部)</td>
+                </tr>
+                <tr>
+                  <td>Qwen2.5-Omni-7B (Zero-Shot)</td>
+                  <td class="num">—</td>
+                  <td class="num"><strong>16.65</strong></td>
+                  <td class="num">8.84%</td>
+                  <td class="num">0.00%</td>
+                  <td class="num">0.00%</td>
+                  <td class="num">—</td>
+                  <td class="num">—</td>
+                  <td class="num">—</td>
+                  <td class="num">—</td>
+                  <td class="num">N/A</td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-9B Bilingual (BF16)</td>
+                  <td class="num">8.85 ms</td>
+                  <td class="num">20.02</td>
+                  <td class="num">11.25%</td>
+                  <td class="num">84.95%</td>
+                  <td class="num">84.58%</td>
+                  <td class="num">85.0% / 0.0%</td>
+                  <td class="num">75.00% / 0.0%</td>
+                  <td class="num">62.50% / 0.0%</td>
+                  <td class="num"><strong>0/100</strong></td>
+                  <td class="num"><strong>0.000000</strong></td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-27B Bilingual (BF16)</td>
+                  <td class="num"><strong>8.66 ms</strong></td>
+                  <td class="num">53.76</td>
+                  <td class="num">8.26%</td>
+                  <td class="num"><strong>93.18%</strong></td>
+                  <td class="num"><strong>94.16%</strong></td>
+                  <td class="num"><strong>95.0% / 0.0%</strong></td>
+                  <td class="num"><strong>100.0% / 6.25%</strong></td>
+                  <td class="num"><strong>84.38% / 0.0%</strong></td>
+                  <td class="num"><strong>0/100</strong></td>
+                  <td class="num"><strong>0.000000</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>5 路受控原生音频桥架构（27B + 648M 编码器）</th>
+                  <th>EN Clean WER ↓</th>
+                  <th>ZH Clean CER ↓</th>
+                  <th>EN 5 dB WER ↓</th>
+                  <th>ZH 5 dB CER ↓</th>
+                  <th>Robot F1 ($N=26$) ↑</th>
+                  <th>相对级联增益</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1. Naive Continuous Projector (无 CTC)</td>
+                  <td class="num">~100%</td>
+                  <td class="num">~100%</td>
+                  <td class="num">—</td>
+                  <td class="num">—</td>
+                  <td class="num">28.20%</td>
+                  <td class="num">坍塌</td>
+                </tr>
+                <tr>
+                  <td>2. Pure CTC Greedy Decode (无 LLM)</td>
+                  <td class="num">20.68%</td>
+                  <td class="num">20.84%</td>
+                  <td class="num">30.03%</td>
+                  <td class="num">31.81%</td>
+                  <td class="num">—</td>
+                  <td class="num">无语义推理</td>
+                </tr>
+                <tr>
+                  <td>3. Discrete CTC-Text Cascade (<code>argmax → 27B</code>)</td>
+                  <td class="num">17.79%</td>
+                  <td class="num">19.76%</td>
+                  <td class="num">26.54%</td>
+                  <td class="num">32.97%</td>
+                  <td class="num">67.57%</td>
+                  <td class="num">级联基线</td>
+                </tr>
+                <tr>
+                  <td>4. <code>CTCAudioBridge</code> 仅软词法 ($r_{\text{ac}}=0$)</td>
+                  <td class="num">14.53%</td>
+                  <td class="num"><strong>15.87%</strong></td>
+                  <td class="num">24.19%</td>
+                  <td class="num">27.87%</td>
+                  <td class="num">84.31%</td>
+                  <td class="num">+16.74 pp</td>
+                </tr>
+                <tr>
+                  <td>5. 完整 <code>CTCAudioBridge</code>（软词法 + 声学残差）</td>
+                  <td class="num"><strong>14.41%</strong></td>
+                  <td class="num">16.54%</td>
+                  <td class="num"><strong>22.22%</strong></td>
+                  <td class="num"><strong>26.97%</strong></td>
+                  <td class="num"><strong>97.53%</strong></td>
+                  <td class="num"><strong>+29.96 pp</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>并发打断全链路审计（C001–C006）与单卡精度折中（Table 2–4）</h3>
+      <p><strong>单卡并发打断至首字延迟（Audit C001，$N=50$，$T_{\text{ctx}}=1,280$）：</strong>在高频视觉 Fast Exit 与后台 Lazy KV Backfill 同步并发运行的真实单卡负载下，从 0.5 s 抢占语音注入（$t_0$）到全深度规划器吐出首个响应 Token（$t_4$），<strong>OmniRUA-9B</strong> 的端到端中位耗时仅为 <strong>111.79 ms</strong>（p95 <code>118.75 ms</code>），其中：$t_0\!\to\!t_1$ 声学唤醒门 <code>9.51 ms</code>，$t_1\!\to\!t_2$ <code>AUDIO_EE</code> 语义确认 <code>39.28 ms</code>，$t_2\!\to\!t_3$ <code>cuda.Event</code> 回填同步屏障仅 <strong><code>0.01 ms</code></strong>（p95 <code>0.02 ms</code>），$t_3\!\to\!t_4$ 全深度 TTFT <code>62.91 ms</code>，并发视觉帧率维持在 <strong>37.04 Hz</strong>；<strong>OmniRUA-27B</strong> 端到端中位耗时 <strong>196.13 ms</strong>（p95 <code>250.08 ms</code>：唤醒 <code>9.81 ms</code> + 确认 <code>61.73 ms</code> + 屏障 <code>0.01 ms</code> + TTFT <code>124.44 ms</code>），并发视觉帧率维持在 <strong>20.50 Hz</strong>。</p>
+      <p><strong>为什么 4-bit 量化提高了 AST 合法率，真机精细操作却坚持部署 9B 原生 BF16？（Table 3，$N=96$ 配对审计）：</strong>在单张 32 GB 显卡上同时存在两种候选配置——<strong>9B BF16（~20.8 GB）</strong>与 <strong>27B W4-NF4（~19.95 GB）</strong>。Table 3 在三种解码机制下对 BF16 与 4-bit NF4（group size 64）做了逐样本配对剖析，揭示了一个极易误导研究者的表象：在温度 $T=0.6$（无重复惩罚）下，W4-NF4 的代码 AST 语法闭合率高达 <strong>96.88%（9B）/ 98.96%（27B）</strong>，表面上反而“击败”了原生 BF16 的 <code>82.29%</code> / <code>90.62%</code>！</p>
+      <p>配对解剖戳穿了这一幻象：BF16 未闭合的样本源于混合 Gated DeltaNet 在长序列微调路径点时的坐标重复循环（只需加入温和重复惩罚 $r_p = 1.05$，9B BF16 的 AST 闭合率立即升至 <code>92.71%</code>，重复循环率从 <code>14.58%</code> 降至 <code>4.17%</code>）；而 W4-NF4 的权重量化噪声虽然偶然打断了重复循环，却付出了<strong>动作程序严重粗化与空间接地漂移</strong>的代价——在双方均合法的配对任务上，9B 的平均运动原语调用数从 BF16 的 <strong>10.72 次缩水至 7.03 次</strong>（27B 从 <strong>9.00 次缩水至 6.21 次</strong>，省去了大量阻抗柔顺微调与安全过渡点），且与 BF16 的 <strong>SoM 目标 ID 精确一致率跌至仅 35.53%（9B）与 41.86%（27B）</strong>。基于这一审计结论，OmniRUA 确立了清晰的分层部署准则：<strong>凡涉及精密对位与物理抓取的真机闭环，一律默认采用单卡无损 9B BF16（配合 $T=0.6, r_p=1.05$）；27B W4-NF4 仅保留给强噪声、复杂长句口语推理优先的任务。</strong></p>
+
+      <details class="fold">
+        <summary>展开查看 Table 2（系统不变量）、Table 3（BF16 vs W4-NF4 三机制配对审计）与 Table 4（双向动态深度）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>系统不变量评测项（Table 2 &amp; Audits C002/C006）</th>
+                  <th>无该机制 / 基线</th>
+                  <th>OmniRUA-9B</th>
+                  <th>OmniRUA-27B</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Lazy KV Backfill 多轮召回率（$T_{\text{ctx}} \in [128, 8192]$）</td>
+                  <td class="num">0.0%（上层 KV 空洞）</td>
+                  <td class="num"><strong>100.0%</strong>（8K Top-1 100%）</td>
+                  <td class="num"><strong>100.0%</strong>（全长 Top-1 100%）</td>
+                </tr>
+                <tr>
+                  <td>8,192 上下文前台升级延迟（对比同步全量重算）</td>
+                  <td class="num">191.12 ms / 556.21 ms</td>
+                  <td class="num"><strong>50.15 ms（3.81×）</strong></td>
+                  <td class="num"><strong>96.76 ms（5.75×）</strong></td>
+                </tr>
+                <tr>
+                  <td>300 帧跨轮规则召回率与推理耗时（$N=64$）</td>
+                  <td class="num">0.0%（纯滑窗）/ 1785–3070 ms（无界）</td>
+                  <td class="num"><strong>100.0% · 589.3 ms（3.03×）</strong></td>
+                  <td class="num"><strong>100.0% · 1533.0 ms（2.00×）</strong></td>
+                </tr>
+                <tr>
+                  <td>600 帧活跃状态显存（KV + DeltaNet，受控 $W=8$）</td>
+                  <td class="num">2,457.5 MB / 4,963.75 MB</td>
+                  <td class="num"><strong>89.50 MB（27.5× 总 / 60.2× KV）</strong></td>
+                  <td class="num"><strong>227.75 MB（21.8× 总 / 60.2× KV）</strong></td>
+                </tr>
+                <tr>
+                  <td>Check-D 语音中途打断后状态幻觉率（$N=64$）</td>
+                  <td class="num">87.5%（9B）/ 100.0%（27B）</td>
+                  <td class="num"><strong>0.0%</strong></td>
+                  <td class="num"><strong>0.0%</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>Table 3 配对精度审计（$N=96$ 未见任务）</th>
+                  <th>解码机制</th>
+                  <th>BF16 AST ↑</th>
+                  <th>NF4 AST ↑</th>
+                  <th>BF16 运动调用</th>
+                  <th>NF4 运动调用</th>
+                  <th>配对 SoM ID 一致率</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>OmniRUA-9B（17.63 vs 7.96 GB 仅 VLM）</td>
+                  <td>Regime A ($T=0.2, r_p=1.0$, 2048)</td>
+                  <td class="num">82.29%</td>
+                  <td class="num">94.79%</td>
+                  <td class="num">9.68</td>
+                  <td class="num">6.88</td>
+                  <td class="num">45.95%</td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-9B</td>
+                  <td>Regime B ($T=0.6, r_p=1.0$, 2048)</td>
+                  <td class="num">82.29%</td>
+                  <td class="num">96.88%</td>
+                  <td class="num"><strong>10.72</strong></td>
+                  <td class="num">7.03</td>
+                  <td class="num">35.53%</td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-9B</td>
+                  <td>Regime C (Greedy, $r_p=1.05$, 1024)</td>
+                  <td class="num"><strong>92.71%</strong></td>
+                  <td class="num"><strong>98.96%</strong></td>
+                  <td class="num">9.78</td>
+                  <td class="num">5.80</td>
+                  <td class="num">35.23%</td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-27B（51.06 vs 17.28 GB 仅 VLM）</td>
+                  <td>Regime A ($T=0.2, r_p=1.0$, 2048)</td>
+                  <td class="num">87.50%</td>
+                  <td class="num">93.75%</td>
+                  <td class="num">8.98</td>
+                  <td class="num">6.01</td>
+                  <td class="num">52.50%</td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-27B</td>
+                  <td>Regime B ($T=0.6, r_p=1.0$, 2048)</td>
+                  <td class="num"><strong>90.62%</strong></td>
+                  <td class="num"><strong>98.96%</strong></td>
+                  <td class="num"><strong>9.00</strong></td>
+                  <td class="num">6.21</td>
+                  <td class="num">41.86%</td>
+                </tr>
+                <tr>
+                  <td>OmniRUA-27B</td>
+                  <td>Regime C (Greedy, $r_p=1.05$, 1024)</td>
+                  <td class="num">88.54%</td>
+                  <td class="num">97.92%</td>
+                  <td class="num">7.91</td>
+                  <td class="num">4.66</td>
+                  <td class="num">46.99%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>双向动态深度实验（3-Seed 向下早退 &amp; Table 4 向上循环）</th>
+                  <th>延迟 / 频率</th>
+                  <th>指标（$\tau=0.50$ F1 或 $N=96$ AST / SoM）</th>
+                  <th>相对全层 $K=1$ 结论</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>9B 向下早退 <code>L20/32</code>（对比全层 <code>L32</code>）</td>
+                  <td class="num">27.41 ms / <strong>36.5 Hz</strong></td>
+                  <td class="num">F1 80.56% ± 0.63%（vs L32 81.77%）</td>
+                  <td class="num"><strong>1.61× 提速</strong>，保留 98.5% F1</td>
+                </tr>
+                <tr>
+                  <td>27B 向下早退 <code>L32/64</code>（对比全层 <code>L64</code>）</td>
+                  <td class="num">44.42 ms / <strong>22.5 Hz</strong></td>
+                  <td class="num">F1 <strong>78.54% ± 0.20%</strong>（vs L64 74.64%）</td>
+                  <td class="num"><strong>2.12× 提速，反超 +3.90 pp</strong></td>
+                </tr>
+                <tr>
+                  <td>27B 向下早退 <code>L40/64</code>（对比全层 <code>L64</code>）</td>
+                  <td class="num">56.36 ms / 17.7 Hz</td>
+                  <td class="num">F1 <strong>80.33% ± 0.23%</strong>（vs L64 74.64%）</td>
+                  <td class="num"><strong>1.67× 提速，反超 +5.69 pp</strong></td>
+                </tr>
+                <tr>
+                  <td>27B Clean-Teacher 向上循环 $K=1$（单次基线）</td>
+                  <td class="num">92.24 ms / 10.84 Hz</td>
+                  <td class="num">AST 82.29% · SoM 81.25% · PPL 1.5883</td>
+                  <td class="num">默认 Deep Pass 基线</td>
+                </tr>
+                <tr>
+                  <td>27B Clean-Teacher 向上循环 $K=2$</td>
+                  <td class="num">95.04 ms / 10.52 Hz</td>
+                  <td class="num">AST 84.38% · SoM 83.33% · PPL 1.5879</td>
+                  <td class="num">+2.09 pp（McNemar $p \ge 0.50$ 不显著）</td>
+                </tr>
+                <tr>
+                  <td>27B Clean-Teacher 向上循环 $K=3$</td>
+                  <td class="num">101.45 ms / 9.86 Hz</td>
+                  <td class="num">AST 80.21% · SoM 79.17% · PPL 1.5885</td>
+                  <td class="num"><strong>反转下跌 −2.08 pp（保持关闭）</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>单卡 RTX 5090 真机 1.0× 未剪辑演示与闭环基准</h3>
+      <p>在真实硬件闭环中，作者将 <strong>OmniRUA-9B 原生 BF16</strong> 部署在单张消费级 <strong>RTX 5090（32 GB）</strong>上驱动 6 自由度 Piper 机械臂（搭配 RealSense 相机与无线麦克风直采 16 kHz 音频，全程零外部 Whisper ASR），完成了 6 大连续物理时钟 <strong>1.0× 未剪辑</strong>全双工操作场景，以及 LIBERO-Live 与 RoboDojo-42 闭环评测：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig4_demos.jpg" alt="单张 RTX 5090 上运行的 6 个 1.0x 未剪辑真机全双工操作场景">
+        <figcaption>图 4（真机 1.0× 未剪辑六合一画廊）：单张 RTX 5090 + 6-DoF Piper 机械臂全双工实机运行。(1) 吧台饮品中途改单与全会话视觉记忆（81.4 s）；(2) 咖啡豆连续三次半空语音打断与倒回零撒漏（27.5 s）；(3) 五木块分拣中途切换规则（35.5 s）；(4) 洗碗机六阶段拉篮、空中语音改派、放碗盘与推回（84.5 s）；(5) 无线麦现场收音中国象棋 72.9 ms 急停与无棋名跨轮追忆（43.4 s）；(6) 双抽屉四物收纳、盲态跨轮视觉追忆与空中换标（100.2 s）。</figcaption>
+      </figure>
+
+      <figure class="blog-figure">
+        <p class="fig-title">单卡 RTX 5090 真机闭环响应时延（↓）与跨基准零误停可靠性汇总</p>
+        <svg class="or-chart-svg" viewBox="0 0 640 252" role="img" aria-label="真机闭环急停与重规划时延对比传统多模型流水线及零误停统计图">
+          <text x="20" y="24" font-size="12" font-weight="600" fill="var(--ink)">响应时延量级对比（毫秒 ms，越短越好）</text>
+
+          <text x="234" y="54" text-anchor="end" font-size="12" fill="var(--ink-2)">传统多模型级联重规划停顿</text>
+          <rect x="244" y="41" width="270" height="17" rx="3" fill="var(--bad-soft)" stroke="var(--bad)"/>
+          <text x="522" y="54" font-size="12" font-family="var(--f-mono)" fill="var(--bad)">1150–1690 ms</text>
+
+          <text x="234" y="84" text-anchor="end" font-size="12" fill="var(--ink-2)">真机洗碗机 S2 闭环重规划</text>
+          <rect x="244" y="71" width="123" height="17" rx="3" fill="var(--c2s)" stroke="var(--c2)"/>
+          <text x="375" y="84" font-size="12" font-family="var(--f-mono)" fill="var(--c2)">770 ms (0.77 s)</text>
+
+          <text x="234" y="114" text-anchor="end" font-size="12" fill="var(--ink-2)">真机五木块 / 象棋帧-0 追忆规划</text>
+          <rect x="244" y="101" width="70.3" height="17" rx="3" fill="var(--c1s)" stroke="var(--c1)"/>
+          <text x="322" y="114" font-size="12" font-family="var(--f-mono)" fill="var(--c1)">400–480 ms (0.44 s)</text>
+
+          <text x="234" y="144" text-anchor="end" font-size="12" font-weight="600" fill="var(--ink)">真机半空语音急停 (Piper E-Stop)</text>
+          <rect x="244" y="131" width="13.6" height="17" rx="2" fill="var(--c1)"/>
+          <text x="266" y="144" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--c1)">57.0–84.8 ms</text>
+
+          <text x="234" y="174" text-anchor="end" font-size="12" font-weight="600" fill="var(--ink)">原生 0.5 s 语音唤醒门 (GPU)</text>
+          <rect x="244" y="161" width="4" height="17" rx="1.5" fill="var(--accent)"/>
+          <text x="256" y="174" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--accent)">8.66–8.85 ms</text>
+
+          <rect x="20" y="198" width="188" height="38" rx="5" fill="var(--ok-soft)" stroke="var(--ok)"/>
+          <text x="114" y="221" text-anchor="middle" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--ok)">LIBERO 误停: 0 / 1,922</text>
+
+          <rect x="226" y="198" width="188" height="38" rx="5" fill="var(--ok-soft)" stroke="var(--ok)"/>
+          <text x="320" y="221" text-anchor="middle" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--ok)">RoboDojo 误停: 0 / 1,050</text>
+
+          <rect x="432" y="198" width="188" height="38" rx="5" fill="var(--ok-soft)" stroke="var(--ok)"/>
+          <text x="526" y="221" text-anchor="middle" font-size="12" font-weight="600" font-family="var(--f-mono)" fill="var(--ok)">真机舀豆+分拣误停: 0 / 571</text>
+        </svg>
+        <figcaption>条形宽度按 $1690\text{ ms} = 270\text{ px}$ 线性绘制。配合 <code>flash-linear-attention</code> 算子与 $O(1)$ 短上下文账本，单卡 9B BF16 将半空急停压缩至 57–85 ms、重规划压缩至 0.44–0.77 s，且跨三大闭环测试集保持零静态误停。</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>6-DoF Piper 真机定量闭环（1× RTX 5090，9B BF16）：</strong>在<strong>五木块实时改规则分拣</strong>中，<code>5/5</code> 全部一次纯净分拣完成（总长 <code>53.9 s</code>），语音抢占急停 <strong><code>72.0 ms</code></strong>，S2 重规划 <strong><code>0.44 s</code></strong>，静态监控 <strong><code>0/195</code></strong> 误停；在<strong>咖啡豆连续三次半空打断与反转</strong>中（总长 <code>49.2 s</code>），三次急停耗时 <strong><code>57–73 ms</code></strong>，<strong>0 颗咖啡豆撒漏</strong>，<strong><code>0/376</code></strong> 误停；在<strong>洗碗机装填</strong>中（<code>49.4 s</code>），<strong><code>2/2</code></strong> 首次尝试即成功，急停 <strong><code>84.8 ms</code></strong>，S2 重规划 <strong><code>0.77 s</code></strong>；在<strong>中国象棋长程先导实验</strong>中，保持 <strong><code>30–32 Hz</code></strong> Fast Exit 监控，不提棋子名字跨轮追忆 Frame-0 仅需 <strong><code>0.40–0.48 s</code></strong>，跨越 <code>800–1,328</code> 帧活跃 KV 稳定在 <strong><code>19.9–22.1 MB</code></strong>（<strong>139×–268×</strong> KV 压缩）。</li>
+        <li><strong>真机“视觉否决恢复”闭环机制（<code>visual_rejected=True</code>）：</strong>当人类在半空下达语音抢占但指向桌面上<strong>根本不存在</strong>的物体（例如桌上只有红蓝木块却要求“去抓香蕉”）时，模型先在 ~11–60 ms 乐观触发安全急停，随后在同一次 SSE 流的回复阶段对照当前相机帧输出明确拒绝理由并附带经语义一致性校验的 <code>[VISUAL_REJECT]</code> 标签，自动清除急停并<strong>无缝恢复被打断前的原定任务</strong>，避免机械臂悬停僵死在半空。</li>
+        <li><strong>LIBERO-Live 未见任务与 RoboDojo-42 零样本迁移：</strong>在 LIBERO-Live（4 项未见任务、22 回合）上，单卡 9B 全程记录 <strong><code>0/1,922 (0.00%)</code></strong> 误停，动态目标切换成功率较<strong>双卡 2 Hz 双系统 9B 级联栈</strong>高出 <strong>+25.0 pp</strong>，并在静态稳定性、语音插话与闲聊不中断三项上追平双卡 35B 系统（<code>100%</code>）。在 RoboDojo-42（<code>1,050</code> 次零样本调用，$\tau_{\text{vis}}=0.70$ 配合 2 帧防抖）上，9B 与 27B 均实现 <strong><code>0/1,050 (0.00%)</code></strong> 静态误报、<strong><code>100.0%</code></strong> 插话召回与 <strong><code>100.0%</code></strong> 闲聊命中。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>展开查看真机 1.0× 任务、LIBERO-Live 与 RoboDojo-42 评测汇总表</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>评测基准 / 真机场景（1× RTX 5090，零外部 ASR）</th>
+                  <th>时长 / 规模</th>
+                  <th>监控 / 急停延迟</th>
+                  <th>S2 重规划 / 追忆</th>
+                  <th>成功率与误停率（FPR）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>真机 · 五木块实时切换规则分拣（9B BF16）</td>
+                  <td class="num">53.9 s (剪辑 35.5 s)</td>
+                  <td class="num">72.0 ms 急停</td>
+                  <td class="num">0.44 s</td>
+                  <td class="num"><strong>5/5 纯净完成 · 0/195 误停</strong></td>
+                </tr>
+                <tr>
+                  <td>真机 · 咖啡豆连续三次打断反转（9B BF16）</td>
+                  <td class="num">49.2 s (核心 27.5 s)</td>
+                  <td class="num">57–73 ms 急停</td>
+                  <td class="num">亚秒级反转</td>
+                  <td class="num"><strong>0 撒漏 · 0/376 误停</strong></td>
+                </tr>
+                <tr>
+                  <td>真机 · 六阶段洗碗机全双工装填（9B BF16）</td>
+                  <td class="num">49.4 s (完整 84.5 s)</td>
+                  <td class="num">84.8 ms 急停</td>
+                  <td class="num">0.77 s</td>
+                  <td class="num"><strong>2/2 首次成功 · 100 Hz S 曲线</strong></td>
+                </tr>
+                <tr>
+                  <td>真机 · 无线麦中国象棋全双工（9B BF16）</td>
+                  <td class="num">800–1,328 帧 (43.4 s)</td>
+                  <td class="num">30–32 Hz · 72.9 ms 急停</td>
+                  <td class="num">0.40–0.48 s</td>
+                  <td class="num"><strong>19.9–22.1 MB 平坦 KV (139–268×)</strong></td>
+                </tr>
+                <tr>
+                  <td>真机 · 吧台改单 (81.4 s) &amp; 双抽屉换标 (100.2 s)</td>
+                  <td class="num">1.0× 未剪辑实录</td>
+                  <td class="num">原生 16 kHz 直收</td>
+                  <td class="num">全会话跨轮记忆</td>
+                  <td class="num"><strong>盲态抽屉追忆 + 空中目标互换完成</strong></td>
+                </tr>
+                <tr>
+                  <td>仿真 · LIBERO-Live 未见套件（单卡 9B）</td>
+                  <td class="num">4 任务 · 22 回合</td>
+                  <td class="num">连续单卡监控</td>
+                  <td class="num">闭环重规划</td>
+                  <td class="num"><strong>0/1,922 误停 · 超双卡 9B +25.0 pp</strong></td>
+                </tr>
+                <tr>
+                  <td>迁移 · RoboDojo-42 零样本（9B &amp; 27B）</td>
+                  <td class="num">42 任务 · 1,050 调用</td>
+                  <td class="num">p50 57.5–89.3 ms</td>
+                  <td class="num">0.000000 视觉漂移</td>
+                  <td class="num"><strong>0/1,050 (2f 防抖) · 100% 抢占/闲聊</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="insights">关键洞察</h2>
+      <ul>
+        <li><strong>原生多模态接入的第一性诊断是“入口流形与 RMS 尺度对齐”：</strong>Layer 0 处 <code>50.9×</code> 的冻结 ViT/词表 RMS 落差解释了为何朴素连续音频投影会在混合循环骨干中梯度爆炸。以冻结 <code>lm_head</code> 与 <code>embed_tokens</code> 作为凸包流形锚点（<code>CTCAudioBridge</code>），再辅以声学残差和 $m \in \{0,1\}$ 硬门控 LoRA，既打通了毫秒级副语言声学线索，又给出了严格可证的 <code>0.000000</code> 视觉零退化保证。</li>
+        <li><strong>有状态智能体中的“早退”本质上是一个缓存一致性问题：</strong>在单轮分类任务中早退只需截断层计算，但在长程多轮系统里，上层留下的 KV 空洞和底层框架对多 Token 循环态续写的隐式清零（如 HF <code>Qwen3_5GatedDeltaNet</code> 的 <code>seq_len == 1</code> 假设）会令跨轮记忆瞬间归零。用帧间空闲双流异步回填配合有状态 DeltaNet 续写，才把单帧早退真正转化为无损的系统级加速。</li>
+        <li><strong>测试时动态深度的方向不对称性：向下裁剪优于同权重向上空转：</strong>浅中层隐状态保留了高锐度的局部时空突变，使 27B 向下早退在提速约 2 倍的同时抢占 F1 反超满层 3.9–5.7 pp；而权重绑定的向上隐空间循环在 Clean-Teacher 蒸馏下仍主动将残差门控压向零（<code>~0.01</code>），表明具身代码生成的瓶颈在于视觉接地质量，而非在同一组顶层权重上反复空转。</li>
+        <li><strong>“语法闭合率更高”不等于“动作规划更优”，量化评测必须审计动作粒度：</strong>4-bit NF4 通过随机量化扰动跳出了 BF16 的坐标微调重复循环，使 AST 闭合率看似升至 <code>97%–99%</code>，实则砍掉了约三成的精细动作调用并令 SoM 目标一致率跌破 <code>42%</code>。这一配对审计方法值得所有具身大模型量化部署借鉴。</li>
+      </ul>
+
+      <h2 id="limitations">局限与疑点</h2>
+      <ul>
+        <li><span class="interp">解读</span><strong>单卡引擎级互斥锁在长耗时 S2 规划窗口内仍会短暂挂起高频视觉流：</strong>检视 <code>uniduplex/engine.py</code> 与真机部署指南可见，单张 RTX 5090 上的 <code>/visual_shadow</code> 与 S2 <code>/v1/chat/completions</code> 共享可重入推理锁 <code>_infer_lock</code>（客户端通过 <code>s2_busy_event</code> 在 S2 运行时暂停视觉轮询以消除锁争用）。虽然缓存命中时 S2 仅需 <code>0.44–0.55 s</code>，但在冷启动 <code>588×336</code> 融合接地（<code>~1.0–1.2 s</code>）或多步长代码生成期间，30 Hz 视觉监控仍存在亚秒级空窗，尚未实现同一 GPU 内 S1 对 S2 生成步的逐 Token 算子级抢占。</li>
+        <li><span class="interp">解读</span><strong>零静态误报约束下，纯视觉无语音异常（如静默滑落）的单视角召回率仍有上限：</strong>审计产物 <code>c003_vdelta_pure_visual_and_matched_fpr.json</code> 诚实拆解了剥离语音后的纯视觉指标——当严格要求静态误报率 <code>FPR = 0.0%</code> 时，9B 与 27B 的纯视觉抢占召回率分别为 <code>48.0%</code>（F1 <code>64.86%</code>）与 <code>46.0%</code>（F1 <code>63.01%</code>）。尽管真机系统额外提供了腕部相机 <code>/visual_zeroshot_check</code> 夹爪空抓校验兜底，但仅靠第三人称视角 Top-8 Patch 二范数差分仍难捕捉轻微静默滑移或被机械臂遮挡的掉落。</li>
+        <li><span class="interp">解读</span><strong>32 GB 消费级单卡尚无法兼得 27B 的强噪声跨语种理解与 BF16 无损动作粒度：</strong>27B 全统一 BF16 需 <code>53.76 GB</code> 显存，超出单张 RTX 5090 容量；而单卡可容纳的 27B W4-NF4 会粗化轨迹，9B BF16 则在 10 dB 中文象棋等高难带噪领域语音（关键词率 <code>62.50%</code> vs 27B <code>84.38%</code>）上仍有差距。在 Hopper/Blackwell 架构上探索主干 FP8 而保留视觉接地与 LoRA 通路 BF16/FP32，是弥合这一权衡的自然方向。</li>
+        <li><span class="interp">解读</span><strong>高层代码化运动原语与底层接触力控解耦：</strong>OmniRUA 的 S2 规划器输出空间接地后的 Python/JSON 动作原语（<code>goto</code>、<code>gripper</code>、<code>patch_impedance</code>），交由 100 Hz S 曲线轨迹控制器执行，而非端到端输出高频关节力矩的扩散/流匹配 VLA。这种分层带来了极高的安全性、毫秒级可回滚急停与零样本跨任务泛化，但在柔性织物折叠、紧密过盈插装等难以用离散位姿原语参数化的富接触任务上仍受限于底层原语集。</li>
+      </ul>
+
+      <details class="fold">
+        <summary>术语表</summary>
+        <div>
+          <dl class="or-dl">
+            <dt>Gated DeltaNet（门控 Delta 网络）</dt>
+            <dd>Qwen3.5 混合骨干中占比 75%（9B 24/32 层、27B 48/64 层）的线性循环注意力层，采用门控增量更新规则维护固定大小循环矩阵与短因果深度卷积状态，推理空间复杂度相对序列长度为 $O(1)$。</dd>
+            <dt>CTCAudioBridge（词表绑定 CTC 原生音频桥）</dt>
+            <dd>将冻结 648M 音频编码器输出映射至冻结语言头 $W_{\text{lm}}$ 与词表嵌入 $E_{\text{vocab}}$ 上计算软词法期望，并叠加连续声学残差 $r_{\text{ac}}(t)$ 的 4 层上下文桥接器，用于消除 Layer-0 50.9× RMS 失配。</dd>
+            <dt>AudioExpertLoRA（模态门控音频专家适配器）</dt>
+            <dd>通过二值门控 $m \in \{0,1\}$ 仅在含音频输入时激活的低秩适配器；在所有纯视觉监控与动作规划前向中强制 $m=0$，保证位精确 <code>0.000000</code> 视觉零退化。</dd>
+            <dt>KV Holes &amp; Lazy KV Backfill（KV 空洞与惰性双流回填）</dt>
+            <dd>中间层早退跳过了 $L_{\text{exit}}+1 \dots L$ 层的缓存计算而留下上层空洞；Lazy KV Backfill 利用 ~20 ms 帧间空闲在次级 CUDA 流异步补齐保留帧的上层缓存，并以 <code>cuda.Event</code> 与前台流同步。</dd>
+            <dt>Spatial Top-8 Visual Delta（空间 Top-8 局部视觉差分）</dt>
+            <dd>在 ViT Patch 级别分别计算相对上一帧和初始锚点帧的二范数位移，仅聚合变化最大的前 8 个 Patch 向量，防止机械臂自运动或静止大背景稀释小目标突变。</dd>
+            <dt>Tiered-KV Memory（$O(1)$ 分层工作记忆）</dt>
+            <dd>将 25% Full-Attention 层的 KV 缓存划分为永久钉住初始帧与规则的情景记忆 $M_{\text{ep}}$ 以及固定容量 $W$ 的滚动感官窗，早退后即刻驱逐平静帧以维持恒定显存。</dd>
+            <dt>Interrupt KV Rollback / Check-D（中途打断缓存回滚）</dt>
+            <dd>人类在助手语音播报半途插话时，将 GPU 已提前生成但尚未经扬声器播出的后缀 Token 从 KV 与 DeltaNet 状态中截断回 $t_{\text{spoken}}$ 并追加 <code>&lt;interrupted/&gt;</code>，消除打断后状态幻觉。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS(NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    }
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  /* =========================================================================
+     Interactive Viz 1: Dual-CUDA-Stream Fast Exit + Lazy KV Backfill (C002)
+     Exact verified numbers from experiments/results/c002_backfill_parity_and_slack.json
+     ========================================================================= */
+  const C002 = {
+    '9b': {
+      label: '9B (L20/32)',
+      totalL: 32,
+      exitL: 20,
+      feHz: '36.5 Hz',
+      feMs: '27.4 ms',
+      hBufMb: '1.00 MB',
+      dnLayers: 24,
+      faLayers: 8,
+      ctx: {
+        '1024': { fullMs: 51.98, bfFgMs: 49.60, bfBgMs: 19.22, speedup: 1.05, top1: '100.0%', logitDiff: '0.28' },
+        '4096': { fullMs: 98.38, bfFgMs: 52.85, bfBgMs: 39.31, speedup: 1.86, top1: '100.0%', logitDiff: '0.27' },
+        '8192': { fullMs: 191.12, bfFgMs: 50.15, bfBgMs: 87.01, speedup: 3.81, top1: '100.0%', logitDiff: '0.25' }
+      }
+    },
+    '27b': {
+      label: '27B (L32/64)',
+      totalL: 64,
+      exitL: 32,
+      feHz: '22.5 Hz',
+      feMs: '44.4 ms',
+      hBufMb: '1.25 MB',
+      dnLayers: 48,
+      faLayers: 16,
+      ctx: {
+        '1024': { fullMs: 101.88, bfFgMs: 110.81, bfBgMs: 54.81, speedup: 0.92, top1: '100.0%', logitDiff: '0.41' },
+        '4096': { fullMs: 280.06, bfFgMs: 97.62, bfBgMs: 153.46, speedup: 2.87, top1: '100.0%', logitDiff: '0.41' },
+        '8192': { fullMs: 556.21, bfFgMs: 96.76, bfBgMs: 343.63, speedup: 5.75, top1: '100.0%', logitDiff: '0.37' }
+      }
+    }
+  };
+
+  let bfModel = '27b';
+  let bfCtx = '8192';
+  let bfMode = 'backfill';
+
+  const svgBf = document.getElementById('svg-backfill');
+  const bfBadge = document.getElementById('bf-badge');
+  const bfRead = document.getElementById('bf-read');
+
+  function renderBackfill() {
+    if (!svgBf) return;
+    svgBf.innerHTML = '';
+    const m = C002[bfModel];
+    const c = m.ctx[bfCtx];
+    const ctxLabel = bfCtx === '1024' ? '1,024 (1K)' : (bfCtx === '4096' ? '4,096 (4K)' : '8,192 (8K)');
+
+    const isHoles = bfMode === 'holes';
+    const isRecomp = bfMode === 'recompute';
+    const isBf = bfMode === 'backfill';
+
+    const recallStr = isHoles ? '0.0%' : '100.0%';
+    const fgMs = isRecomp ? c.fullMs : c.bfFgMs;
+    const speedStr = isBf ? `${c.speedup.toFixed(2)}×` : (isRecomp ? '1.00×' : '失效');
+
+    if (bfBadge) {
+      const tag = isBf ? `${speedStr} 前台加速` : (isRecomp ? '同步阻塞重算' : '召回崩溃 0.0%');
+      bfBadge.textContent = `${m.label} · ${bfCtx === '8192' ? '8K' : (bfCtx === '4096' ? '4K' : '1K')} 上下文 · ${tag}`;
+    }
+
+    /* Left Panel: Layer-by-Layer Cache Topology (x: 18..238) */
+    svgBf.appendChild(el('text', { x: 20, y: 24, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, `层级缓存拓扑 (共 ${m.totalL} 层)`));
+
+    const upFill = isHoles ? 'var(--bad-soft)' : (isRecomp ? 'var(--warn-soft)' : 'var(--c1s)');
+    const upStroke = isHoles ? 'var(--bad)' : (isRecomp ? 'var(--c5)' : 'var(--c1)');
+    const upStatus = isHoles ? '上层 KV 空洞 (未写入)' : (isRecomp ? '升级时前台同步全量重算' : 'Stream 1 空闲期已回填 ✓');
+    const upSub = isHoles ? 'Deep Pass 注意力读空槽失效' : (isRecomp ? `阻塞重算全部 ${bfCtx} tokens` : 'Stateful DeltaNet 精确续写');
+
+    svgBf.appendChild(el('rect', {
+      x: 20, y: 38, width: 214, height: 84, rx: 5,
+      fill: upFill, stroke: upStroke, 'stroke-width': 1.4,
+      'stroke-dasharray': isHoles ? '5,3' : 'none'
+    }));
+    svgBf.appendChild(el('text', { x: 32, y: 60, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, `上层 L${m.exitL + 1}..L${m.totalL}`));
+    svgBf.appendChild(el('text', { x: 32, y: 82, 'font-size': 11.5, 'font-weight': 600, fill: upStroke }, upStatus));
+    svgBf.appendChild(el('text', { x: 32, y: 104, 'font-size': 11, fill: 'var(--muted)' }, upSub));
+
+    /* Exit boundary */
+    svgBf.appendChild(el('line', { x1: 20, y1: 136, x2: 234, y2: 136, stroke: 'var(--accent)', 'stroke-width': 1.4, 'stroke-dasharray': '4,3' }));
+    svgBf.appendChild(el('text', { x: 127, y: 152, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--accent)' }, `Fast Exit L${m.exitL} · ${m.feHz}`));
+
+    /* Lower Layers */
+    svgBf.appendChild(el('rect', { x: 20, y: 164, width: 214, height: 78, rx: 5, fill: 'var(--surface-2)', stroke: 'var(--line-2)', 'stroke-width': 1.2 }));
+    svgBf.appendChild(el('text', { x: 32, y: 186, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, `下层 L1..L${m.exitL}`));
+    svgBf.appendChild(el('text', { x: 32, y: 207, 'font-size': 11.5, fill: 'var(--ink-2)' }, '常规监控帧实时写入 ✓'));
+    svgBf.appendChild(el('text', { x: 32, y: 227, 'font-size': 11, fill: 'var(--muted)' }, `H_exit 缓存 ${m.hBufMb}/帧`));
+
+    /* Recall Box */
+    const recBg = isHoles ? 'var(--bad-soft)' : 'var(--ok-soft)';
+    const recCol = isHoles ? 'var(--bad)' : 'var(--ok)';
+    svgBf.appendChild(el('rect', { x: 20, y: 254, width: 214, height: 38, rx: 5, fill: recBg, stroke: recCol }));
+    svgBf.appendChild(el('text', { x: 32, y: 277, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, '多轮情景召回率'));
+    svgBf.appendChild(el('text', { x: 222, y: 277, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: recCol }, recallStr));
+
+    /* Divider */
+    svgBf.appendChild(el('line', { x1: 248, y1: 16, x2: 248, y2: 294, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* Right Panel: Dual CUDA Stream Timeline (x: 264..622) */
+    svgBf.appendChild(el('text', { x: 264, y: 24, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, `双 CUDA 流时序 (T_ctx = ${ctxLabel})`));
+
+    /* Stream 0: Foreground */
+    svgBf.appendChild(el('text', { x: 264, y: 49, 'font-size': 11.5, fill: 'var(--ink-2)' }, 'Stream 0 · 前台监控与升级流 (Foreground)'));
+    svgBf.appendChild(el('rect', { x: 264, y: 58, width: 356, height: 42, rx: 4, fill: 'var(--bg)', stroke: 'var(--line)' }));
+
+    /* Calm frames FE f1 & f2 */
+    svgBf.appendChild(el('rect', { x: 270, y: 64, width: 52, height: 30, rx: 3, fill: 'var(--c3s)', stroke: 'var(--c3)' }));
+    svgBf.appendChild(el('text', { x: 296, y: 83, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'FE f₁'));
+
+    svgBf.appendChild(el('rect', { x: 356, y: 64, width: 52, height: 30, rx: 3, fill: 'var(--c3s)', stroke: 'var(--c3)' }));
+    svgBf.appendChild(el('text', { x: 382, y: 83, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'FE f₂'));
+
+    /* Escalation foreground block starting at x=424 (max width 190 maps to 560 ms) */
+    const maxRefMs = 560.0;
+    const escW = Math.max(60, Math.min(190, Math.round((fgMs / maxRefMs) * 190)));
+    const escFill = isHoles ? 'var(--bad-soft)' : (isRecomp ? 'var(--warn-soft)' : 'var(--c1)');
+    const escStroke = isHoles ? 'var(--bad)' : (isRecomp ? 'var(--c5)' : 'var(--c1)');
+    const escTxtCol = isBf ? 'var(--on-accent)' : (isHoles ? 'var(--bad)' : 'var(--c5)');
+    const escLbl = isHoles ? '空洞失败' : (isRecomp ? '全量重算' : 'Deep ΔT');
+
+    svgBf.appendChild(el('rect', { x: 424, y: 64, width: escW, height: 30, rx: 3, fill: escFill, stroke: escStroke }));
+    svgBf.appendChild(el('text', { x: 424 + escW / 2, y: 83, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: escTxtCol }, escLbl));
+
+    const fgSummary = isHoles
+      ? `抢占触发 → 上层 KV 为空导致回答崩溃`
+      : (isRecomp
+        ? `抢占触发 → 同步重算 L1..L${m.totalL} 耗时 ${c.fullMs.toFixed(1)} ms`
+        : `抢占触发 → 仅算增量查询 ΔT，前台耗时 ${c.bfFgMs.toFixed(1)} ms`);
+
+    /* Stream 1: Background Backfill */
+    svgBf.appendChild(el('text', { x: 264, y: 127, 'font-size': 11.5, fill: 'var(--ink-2)' }, 'Stream 1 · 后台空闲回填流 (Background Slack)'));
+    svgBf.appendChild(el('rect', { x: 264, y: 136, width: 356, height: 42, rx: 4, fill: 'var(--bg)', stroke: 'var(--line)' }));
+
+    if (isBf) {
+      svgBf.appendChild(el('rect', { x: 322, y: 142, width: 34, height: 30, rx: 3, fill: 'var(--c1s)', stroke: 'var(--c1)' }));
+      svgBf.appendChild(el('text', { x: 339, y: 161, 'text-anchor': 'middle', 'font-size': 10.5, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, 'BF₁'));
+
+      svgBf.appendChild(el('rect', { x: 396, y: 142, width: 28, height: 30, rx: 3, fill: 'var(--c1s)', stroke: 'var(--c1)' }));
+      svgBf.appendChild(el('text', { x: 410, y: 161, 'text-anchor': 'middle', 'font-size': 10.5, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, 'BF₂'));
+      svgBf.appendChild(el('line', { x1: 424, y1: 142, x2: 424, y2: 96, stroke: 'var(--c1)', 'stroke-width': 1.5, 'stroke-dasharray': '3,2' }));
+      svgBf.appendChild(el('circle', { cx: 424, cy: 98, r: 3.2, fill: 'var(--c1)' }));
+      svgBf.appendChild(el('text', { x: 430, y: 161, 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, 'cuda.Event (0.01–0.05 ms)'));
+    } else {
+      const idleMsg = isHoles
+        ? '未启动后台流 — 帧间 ~20 ms 空闲被闲置浪费'
+        : '未启动后台流 — 计算负载全部挤压至前台抢占时刻';
+      svgBf.appendChild(el('text', { x: 442, y: 161, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, idleMsg));
+    }
+    svgBf.appendChild(el('text', { x: 264, y: 196, 'font-size': 11, fill: isHoles ? 'var(--bad)' : 'var(--muted)' }, fgSummary));
+
+    /* Bottom Quantitative Latency Comparison Bars */
+    svgBf.appendChild(el('text', { x: 264, y: 225, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, '前台升级延迟实测对比 (p50, 越短越快)'));
+
+    const barMaxW = 205;
+    const scaleMax = bfModel === '27b' ? 560.0 : 200.0;
+    const wFull = Math.max(8, Math.min(barMaxW, (c.fullMs / scaleMax) * barMaxW));
+    const wCur = Math.max(8, Math.min(barMaxW, (fgMs / scaleMax) * barMaxW));
+
+    svgBf.appendChild(el('text', { x: 332, y: 253, 'text-anchor': 'end', 'font-size': 11.5, fill: 'var(--muted)' }, '同步重算'));
+    svgBf.appendChild(el('rect', { x: 340, y: 241, width: wFull, height: 15, rx: 3, fill: 'var(--surface-2)', stroke: 'var(--line-2)' }));
+    svgBf.appendChild(el('text', { x: 618, y: 253, 'text-anchor': 'end', 'font-size': 11.5, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, `${c.fullMs.toFixed(1)} ms`));
+
+    const curLbl = isBf ? 'Lazy 回填' : (isRecomp ? '当前策略' : '空洞直跑');
+    svgBf.appendChild(el('text', { x: 332, y: 282, 'text-anchor': 'end', 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, curLbl));
+    svgBf.appendChild(el('rect', { x: 340, y: 270, width: wCur, height: 15, rx: 3, fill: isHoles ? 'var(--bad)' : (isBf ? 'var(--c1)' : 'var(--c5)'), opacity: 0.88 }));
+    const curValTxt = isHoles ? `${fgMs.toFixed(1)} ms (0% 召回)` : `${fgMs.toFixed(1)} ms (${speedStr})`;
+    svgBf.appendChild(el('text', { x: 618, y: 282, 'text-anchor': 'end', 'font-size': 11.5, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: isHoles ? 'var(--bad)' : 'var(--c1)' }, curValTxt));
+
+    if (bfRead) {
+      bfRead.innerHTML =
+        `<span>多轮召回率: <b>${recallStr}</b></span>` +
+        `<span>前台升级 p50: <b>${fgMs.toFixed(2)} ms</b></span>` +
+        `<span>同步重算 p50: <b>${c.fullMs.toFixed(2)} ms</b></span>` +
+        `<span>前台加速比: <b>${speedStr}</b></span>` +
+        `<span>Top-1 一致率: <b>${isHoles ? '0.0%' : c.top1}</b></span>` +
+        `<span>最大 Logit 差: <b>${isHoles ? '失效' : c.logitDiff}</b></span>`;
+    }
+  }
+
+  const segBfModel = document.getElementById('bf-seg-model');
+  const segBfCtx = document.getElementById('bf-seg-ctx');
+  const segBfMode = document.getElementById('bf-seg-mode');
+  if (segBfModel) V4U.seg(segBfModel, (v) => { bfModel = v; renderBackfill(); });
+  if (segBfCtx) V4U.seg(segBfCtx, (v) => { bfCtx = v; renderBackfill(); });
+  if (segBfMode) V4U.seg(segBfMode, (v) => { bfMode = v; renderBackfill(); });
+
+  /* =========================================================================
+     Interactive Viz 2: O(1) Tiered-KV Memory Ledger & Interrupt KV Rollback
+     Exact byte formulas verified against c006_exact_memory_ledger.json & trackB_b3b4_fix.json
+     ========================================================================= */
+  const LEDGER_CFG = {
+    '27b_w8': {
+      name: '27B 受控 (W=8, 1280 tok)',
+      W: 8,
+      kvBytesPerTok: 65536,
+      dnMb: 147.75,
+      rbSnapMb: 147.75,
+      hBufMb: 10.0,
+      yMax: 11200
+    },
+    '9b_w8': {
+      name: '9B 受控 (W=8, 1280 tok)',
+      W: 8,
+      kvBytesPerTok: 32768,
+      dnMb: 49.50,
+      rbSnapMb: 49.50,
+      hBufMb: 8.0,
+      yMax: 5600
+    },
+    '9b_w2': {
+      name: '9B 真机紧凑窗 (W=2, 512 tok)',
+      W: 2,
+      kvBytesPerTok: 32768,
+      dnMb: 49.50,
+      rbSnapMb: 49.50,
+      hBufMb: 2.0,
+      yMax: 5600
+    }
+  };
+
+  let mrTab = 'ledger';
+  let mrPreset = '27b_w8';
+  let mrFrames = 600;
+  let mrRbOn = true;
+  let mrRbModel = '27b';
+
+  const svgMr = document.getElementById('svg-mem-rb');
+  const mrBadge = document.getElementById('mr-badge');
+  const mrRead = document.getElementById('mr-read');
+  const ctrlLedger = document.getElementById('mr-ctrl-ledger');
+  const ctrlRollback = document.getElementById('mr-ctrl-rollback');
+  const sliderFrames = document.getElementById('mr-slider-frames');
+  const outFrames = document.getElementById('mr-out-frames');
+
+  function calcLedgerAt(cfg, frames) {
+    const MB = 1048576.0;
+    const pinned = 256;
+    const tokPerFrame = 128;
+    const capToks = pinned + cfg.W * tokPerFrame;
+    const unbToks = pinned + frames * tokPerFrame;
+    const actToks = Math.min(unbToks, capToks);
+
+    const unbKvMb = (unbToks * cfg.kvBytesPerTok) / MB;
+    const unbTotMb = unbKvMb + cfg.dnMb;
+    const actKvMb = (actToks * cfg.kvBytesPerTok) / MB;
+    const actTotMb = actKvMb + cfg.dnMb;
+
+    return {
+      unbToks,
+      actToks,
+      unbKvMb,
+      unbTotMb,
+      actKvMb,
+      actTotMb,
+      kvRatio: unbKvMb / Math.max(actKvMb, 1e-6),
+      totRatio: unbTotMb / Math.max(actTotMb, 1e-6),
+      evictedFrames: Math.max(0, frames - cfg.W)
+    };
+  }
+
+  function renderMemoryRollback() {
+    if (!svgMr) return;
+    svgMr.innerHTML = '';
+
+    if (ctrlLedger) ctrlLedger.hidden = mrTab !== 'ledger';
+    if (ctrlRollback) ctrlRollback.hidden = mrTab !== 'rollback';
+
+    if (mrTab === 'ledger') {
+      const cfg = LEDGER_CFG[mrPreset];
+      const cur = calcLedgerAt(cfg, mrFrames);
+
+      if (mrBadge) {
+        mrBadge.textContent = `${cfg.name.split(' ')[0]} W=${cfg.W} · ${mrFrames} 帧 · ${cur.kvRatio.toFixed(1)}× KV 压缩`;
+      }
+
+      svgMr.appendChild(el('text', { x: 20, y: 24, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, `活跃状态显存扩展曲线 (${cfg.name})`));
+
+      const x0 = 72, x1 = 612, y0 = 44, y1 = 188;
+      const pw = x1 - x0, ph = y1 - y0;
+      const xOf = (f) => x0 + ((f - 10) / (1328 - 10)) * pw;
+      const yOf = (mb) => y1 - Math.min(1, Math.max(0, mb / cfg.yMax)) * ph;
+
+      /* Gridlines & Y labels */
+      [0, 0.5, 1.0].forEach((frac) => {
+        const yv = y1 - frac * ph;
+        const valMb = Math.round(frac * cfg.yMax);
+        svgMr.appendChild(el('line', { x1: x0, y1: yv, x2: x1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+        svgMr.appendChild(el('text', { x: x0 - 8, y: yv + 4, 'text-anchor': 'end', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, `${valMb}M`));
+      });
+
+      /* X ticks */
+      [10, 300, 600, 1000, 1328].forEach((ft) => {
+        const xv = xOf(ft);
+        svgMr.appendChild(el('line', { x1: xv, y1: y1, x2: xv, y2: y1 + 4, stroke: 'var(--line-2)' }));
+        svgMr.appendChild(el('text', { x: xv, y: y1 + 18, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, `${ft}f`));
+      });
+
+      /* Curves */
+      const samples = [10, 50, 100, 200, 300, 600, 1000, 1328];
+      const unbPts = samples.map((f) => {
+        const d = calcLedgerAt(cfg, f);
+        return `${xOf(f).toFixed(1)},${yOf(d.unbTotMb).toFixed(1)}`;
+      }).join(' ');
+      const actPts = samples.map((f) => {
+        const d = calcLedgerAt(cfg, f);
+        return `${xOf(f).toFixed(1)},${yOf(d.actTotMb).toFixed(1)}`;
+      }).join(' ');
+
+      svgMr.appendChild(el('polyline', { points: unbPts, fill: 'none', stroke: 'var(--bad)', 'stroke-width': 2, 'stroke-dasharray': '5,3' }));
+      svgMr.appendChild(el('polyline', { points: actPts, fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.5 }));
+
+      /* Current frame vertical cursor */
+      const cx = xOf(mrFrames);
+      const cyUnb = yOf(cur.unbTotMb);
+      const cyAct = yOf(cur.actTotMb);
+      svgMr.appendChild(el('line', { x1: cx, y1: y0, x2: cx, y2: y1, stroke: 'var(--ink-2)', 'stroke-width': 1, 'stroke-dasharray': '3,3' }));
+      svgMr.appendChild(el('circle', { cx, cy: cyUnb, r: 4, fill: 'var(--bad)' }));
+      svgMr.appendChild(el('circle', { cx, cy: cyAct, r: 4.5, fill: 'var(--c1)' }));
+
+      /* Fixed non-overlapping top-left legend */
+      svgMr.appendChild(el('rect', { x: x0 + 10, y: y0 + 6, width: 222, height: 44, rx: 4, fill: 'var(--bg)', stroke: 'var(--line)', opacity: 0.94 }));
+      svgMr.appendChild(el('line', { x1: x0 + 18, y1: y0 + 19, x2: x0 + 36, y2: y0 + 19, stroke: 'var(--bad)', 'stroke-width': 2, 'stroke-dasharray': '4,2' }));
+      svgMr.appendChild(el('text', { x: x0 + 42, y: y0 + 23, 'font-size': 11, fill: 'var(--ink-2)' }, `无界线性状态: ${cur.unbTotMb.toFixed(1)} MB`));
+      svgMr.appendChild(el('line', { x1: x0 + 18, y1: y0 + 38, x2: x0 + 36, y2: y0 + 38, stroke: 'var(--c1)', 'stroke-width': 2.5 }));
+      svgMr.appendChild(el('text', { x: x0 + 42, y: y0 + 42, 'font-size': 11, 'font-weight': 600, fill: 'var(--c1)' }, `Tiered-KV O(1): ${cur.actTotMb.toFixed(2)} MB`));
+
+      /* Bottom Partition Topology Bar */
+      svgMr.appendChild(el('text', { x: 20, y: 234, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, `第 ${mrFrames} 帧记忆槽位拓扑`));
+      svgMr.appendChild(el('text', { x: 616, y: 234, 'text-anchor': 'end', 'font-size': 11.5, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, `KV ${cur.kvRatio.toFixed(1)}× · 总状态 ${cur.totRatio.toFixed(1)}× 压缩`));
+
+      svgMr.appendChild(el('rect', { x: 20, y: 246, width: 106, height: 32, rx: 4, fill: 'var(--c1)', opacity: 0.9 }));
+      svgMr.appendChild(el('text', { x: 73, y: 266, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--on-accent)' }, 'M_ep 256 tok'));
+
+      svgMr.appendChild(el('rect', { x: 130, y: 246, width: 136, height: 32, rx: 4, fill: 'var(--c1s)', stroke: 'var(--c1)' }));
+      svgMr.appendChild(el('text', { x: 198, y: 266, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, `窗口 W=${cfg.W} (${cfg.W * 128}t)`));
+
+      svgMr.appendChild(el('rect', { x: 270, y: 246, width: 194, height: 32, rx: 4, fill: 'var(--surface-2)', stroke: 'var(--line-2)', 'stroke-dasharray': '4,2' }));
+      svgMr.appendChild(el('text', { x: 367, y: 266, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, `已驱逐平静帧: ${cur.evictedFrames} 帧`));
+
+      svgMr.appendChild(el('rect', { x: 468, y: 246, width: 148, height: 32, rx: 4, fill: 'var(--c3s)', stroke: 'var(--c3)' }));
+      svgMr.appendChild(el('text', { x: 542, y: 266, 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, `DeltaNet ${cfg.dnMb}M`));
+
+      if (mrRead) {
+        mrRead.innerHTML =
+          `<span>无界 Token: <b>${cur.unbToks.toLocaleString()}</b></span>` +
+          `<span>活跃 KV Token: <b>${cur.actToks.toLocaleString()}</b></span>` +
+          `<span>无界总状态: <b>${cur.unbTotMb.toFixed(2)} MB</b></span>` +
+          `<span>Tiered-KV 总状态: <b>${cur.actTotMb.toFixed(2)} MB</b></span>` +
+          `<span>纯 KV 压缩比: <b>${cur.kvRatio.toFixed(1)}×</b></span>` +
+          `<span>300 帧规则召回: <b>100.0%</b></span>`;
+      }
+    } else {
+      /* Mode B: Interrupt KV Rollback (Check-D) */
+      const hallucOff = mrRbModel === '27b' ? '100.0%' : '87.5%';
+      const modelTag = mrRbModel === '27b' ? 'OmniRUA-27B' : 'OmniRUA-9B';
+      const snapMb = mrRbModel === '27b' ? '147.75 MB' : '49.50 MB';
+
+      if (mrBadge) {
+        mrBadge.textContent = mrRbOn
+          ? `${modelTag} · 已回滚至 t_spoken · 0.0% 幻觉`
+          : `${modelTag} · 未回滚滞留 KV · ${hallucOff} 幻觉`;
+      }
+
+      svgMr.appendChild(el('text', { x: 20, y: 24, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, '1. GPU 已提前自回归解码写入 KV 缓存的 Token 序列 (T_gen = 12)'));
+
+      const toks = ['好的', '，', '我', '这就', '把', '红块', '放进', '左篮', '，', '再抓', '蓝块', '。'];
+      const bw = 47, gap = 3, startX = 20;
+      toks.forEach((tk, idx) => {
+        const bx = startX + idx * (bw + gap);
+        const spoken = idx < 6;
+        let fill = 'var(--c1s)';
+        let stroke = 'var(--c1)';
+        let txtCol = 'var(--ink)';
+        let dash = 'none';
+        if (!spoken) {
+          if (mrRbOn) {
+            fill = 'var(--surface-2)';
+            stroke = 'var(--line-2)';
+            txtCol = 'var(--muted)';
+            dash = '3,2';
+          } else {
+            fill = 'var(--bad-soft)';
+            stroke = 'var(--bad)';
+            txtCol = 'var(--bad)';
+          }
+        }
+        svgMr.appendChild(el('rect', { x: bx, y: 36, width: bw, height: 34, rx: 4, fill, stroke, 'stroke-dasharray': dash }));
+        svgMr.appendChild(el('text', { x: bx + bw / 2, y: 57, 'text-anchor': 'middle', 'font-size': 11.5, fill: txtCol }, tk));
+        if (!spoken && mrRbOn) {
+          svgMr.appendChild(el('line', { x1: bx + 5, y1: 42, x2: bx + bw - 5, y2: 64, stroke: 'var(--muted)', 'stroke-width': 1.2 }));
+        }
+      });
+
+      /* Cut Line at t_spoken = 6 (between idx 5 and 6 -> x = 20 + 6*50 - 1.5 = 318.5) */
+      const cutX = 318.5;
+      svgMr.appendChild(el('line', { x1: cutX, y1: 30, x2: cutX, y2: 158, stroke: 'var(--accent)', 'stroke-width': 1.8, 'stroke-dasharray': '4,3' }));
+
+      /* Track 2: Physical TTS vs Human Voice Barge-In */
+      svgMr.appendChild(el('text', { x: 20, y: 98, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, '2. 物理扬声器实际播出游标 (t_spoken = 6) 与人类语音抢占'));
+
+      svgMr.appendChild(el('rect', { x: 20, y: 110, width: 292, height: 34, rx: 4, fill: 'var(--c1s)', stroke: 'var(--c1)' }));
+      svgMr.appendChild(el('text', { x: 166, y: 131, 'text-anchor': 'middle', 'font-size': 11.5, fill: 'var(--ink)' }, '已播出语音："好的，我这就把红块…"'));
+
+      svgMr.appendChild(el('rect', { x: 325, y: 110, width: 292, height: 34, rx: 4, fill: 'var(--warn-soft)', stroke: 'var(--c5)' }));
+      svgMr.appendChild(el('text', { x: 471, y: 131, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 600, fill: 'var(--c5)' }, '人类插话："停！改按形状分拣！"'));
+
+      /* Track 3: Resulting Memory & Hallucination Audit */
+      svgMr.appendChild(el('text', { x: 20, y: 176, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, `3. 打断后上下文实际保留记忆与下一轮探针表现 (${modelTag}, N=64)`));
+
+      const cardFill = mrRbOn ? 'var(--ok-soft)' : 'var(--bad-soft)';
+      const cardStroke = mrRbOn ? 'var(--ok)' : 'var(--bad)';
+      svgMr.appendChild(el('rect', { x: 20, y: 188, width: 597, height: 96, rx: 5, fill: cardFill, stroke: cardStroke }));
+
+      if (mrRbOn) {
+        svgMr.appendChild(el('text', { x: 34, y: 214, 'font-size': 12, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, '保留记忆: "好的，我这就把红块... <interrupted/>"'));
+        svgMr.appendChild(el('text', { x: 34, y: 240, 'font-size': 12, fill: 'var(--ink-2)' }, `状态同步: Full-Attn KV 截断至 t_spoken=6，恢复 DeltaNet 快照 (${snapMb})`));
+        svgMr.appendChild(el('text', { x: 34, y: 266, 'font-size': 12.5, 'font-weight': 600, fill: 'var(--ok)' }, '打断后状态幻觉率 (Check-D): 0.0% — 如实知晓动作尚未执行'));
+      } else {
+        svgMr.appendChild(el('text', { x: 34, y: 214, 'font-size': 12, 'font-family': 'var(--f-mono)', fill: 'var(--bad)' }, '污染记忆: "好的，我这就把红块放进左篮，再抓蓝块。" (含 6 个未出口幽灵词)'));
+        svgMr.appendChild(el('text', { x: 34, y: 240, 'font-size': 12, fill: 'var(--ink-2)' }, '状态错位: 75% DeltaNet 循环态与 25% KV 均残留未兑现的后半句承诺'));
+        svgMr.appendChild(el('text', { x: 34, y: 266, 'font-size': 12.5, 'font-weight': 600, fill: 'var(--bad)' }, `打断后状态幻觉率 (Check-D): ${hallucOff} — 下一轮误以为红块已放进左篮`));
+      }
+
+      if (mrRead) {
+        mrRead.innerHTML =
+          `<span>测试模型: <b>${modelTag}</b></span>` +
+          `<span>已解码 / 已播出: <b>12 / 6 tokens</b></span>` +
+          `<span>截断未出口词: <b>${mrRbOn ? '6 tokens + <interrupted/>' : '0 (幽灵滞留)'}</b></span>` +
+          `<span>DeltaNet 回滚快照: <b>${mrRbOn ? snapMb : '未恢复'}</b></span>` +
+          `<span>打断后幻觉率 (N=64): <b>${mrRbOn ? '0.0%' : hallucOff}</b></span>`;
+      }
+    }
+  }
+
+  const segMrTab = document.getElementById('mr-seg-tab');
+  const segMrPreset = document.getElementById('mr-seg-preset');
+  const segMrRb = document.getElementById('mr-seg-rb');
+  const segMrRbModel = document.getElementById('mr-seg-rbmodel');
+
+  if (segMrTab) V4U.seg(segMrTab, (v) => { mrTab = v; renderMemoryRollback(); });
+  if (segMrPreset) V4U.seg(segMrPreset, (v) => { mrPreset = v; renderMemoryRollback(); });
+  if (segMrRb) V4U.seg(segMrRb, (v) => { mrRbOn = (v === 'on'); renderMemoryRollback(); });
+  if (segMrRbModel) V4U.seg(segMrRbModel, (v) => { mrRbModel = v; renderMemoryRollback(); });
+  if (sliderFrames) {
+    sliderFrames.addEventListener('input', () => {
+      mrFrames = parseInt(sliderFrames.value, 10) || 600;
+      if (outFrames) outFrames.textContent = `${mrFrames} 帧`;
+      renderMemoryRollback();
+    });
+  }
+
+  renderBackfill();
+  renderMemoryRollback();
+
+  V4U.onTheme(() => {
+    renderBackfill();
+    renderMemoryRollback();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../pyrua-coder/"><span>较新</span>PyRUA-Coder 1.0</a><a class="nx" href="../neso/"><span>较早</span>Neso</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

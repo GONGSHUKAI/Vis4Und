@@ -7,8 +7,8 @@
 
 ### LLM（7 篇）
 
-- [LLaVA-OneVision-2.5](https://gongshukai.github.io/Vis4Und/papers/llava-onevision-2.5/)（多模态大模型 · arXiv:2612.38897）— 通过 APC 码流峰值块分词与 Fork-and-Commit 全双工架构，单权重统一离线视频理解与 30 fps 实时流交互。
-- [Full-Duplex Is the Next ReAct](https://gongshukai.github.io/Vis4Und/papers/full-duplex-2027/)（多模态大模型 / Agentic RL · Blog · Yiwen Shao）— 80 ms 全双工前端与异步推理后台双系统收敛，拆解评测基准、垂直场景、双向编排、全双工视觉、桌面连接层与具身六大方向。
+- [LLaVA-OneVision-2.5](https://gongshukai.github.io/Vis4Und/papers/llava-onevision-2.5/)（多模态大模型 / Full-Duplex（全双工） · arXiv:2612.38897）— 通过 APC 码流峰值块分词与 Fork-and-Commit 全双工架构，单权重统一离线视频理解与 30 fps 实时流交互。
+- [Full-Duplex Is the Next ReAct](https://gongshukai.github.io/Vis4Und/papers/full-duplex-2027/)（多模态大模型 / Agentic RL / Full-Duplex（全双工） · Blog · Yiwen Shao）— 80 ms 全双工前端与异步推理后台双系统收敛，拆解评测基准、垂直场景、双向编排、全双工视觉、桌面连接层与具身六大方向。
 - [Frontier SFT Recipe](https://gongshukai.github.io/Vis4Und/papers/frontier-sft/)（大模型 / Agentic RL · Blog · Shuyao Xu）— 系统拆解前沿 SFT 任务覆盖（真实查询、逆向生成与可验证设计任务）与轨迹合成（教师蒸馏、拒绝采样与提示蒸馏）完整配方。
 - [A Visual Guide to Looped Transformers](https://gongshukai.github.io/Vis4Und/papers/looped-transformers/)（大模型 · Blog · Grootendorst）— 图解 Prelude-Core-Coda 深度循环架构，对比 Inkling 2 Mini 与 GLM-5.4 的跨轮稳定门控及长上下文 KV 缓存压缩。
 - [Predicting LoRA Size](https://gongshukai.github.io/Vis4Und/papers/engram-lora-size/)（大模型 · Blog · Engram）— 以香农比特统一度量数据集与适配器，从随机矩阵谱推导单层容量递减律，结合多层超加性标定在 5% 误差内预测最小 LoRA 秩。
@@ -18,9 +18,10 @@
 ### Generation（0 篇）
 
 
-### Robotics（37 篇）
+### Robotics（38 篇）
 
 - [PyRUA-Coder 1.0](https://gongshukai.github.io/Vis4Und/papers/pyrua-coder/)（Robot Harness & RUA · arXiv:2612.17172）— 以可执行 Python 代码与行级残差注释（RCR）替代冗长 CoT，纯仿真训练 27B 模型在单卡 4090 实现 0.91s/轮零样本操控。
+- [OmniRUA](https://gongshukai.github.io/Vis4Und/papers/omnirua/)（Robot Harness & RUA / Full-Duplex（全双工） · GitHub · OmniRUA）— 单张 RTX 5090 上的混合 DeltaNet+注意力基座，以三大状态不变量统一 36 Hz 监控、8.7 ms 原生双语语音唤醒与零幻觉全双工操作。
 - [Neso](https://gongshukai.github.io/Vis4Und/papers/neso/)（Robot Harness & RUA / Simulation · arXiv:2612.02557）— 零示教 Codex+MCP 接口下，借可验证物理进度差分 PGPO（Neso-RL）、树状课程与退火早停千卡时训出 27B 再蒸馏 4B 反超。
 - [Fast-RUA](https://gongshukai.github.io/Vis4Und/papers/fast-rua/)（Robot Harness & RUA · arXiv:2612.06021）— 用 3D Python Harness 卸载几何计算，结合关思考短文本 SFT、开思考 VQA 混训与 650h 轻量 RL 实现亚秒级本地控臂。
 - [Yuheng](https://gongshukai.github.io/Vis4Und/papers/yuheng/)（Robot Harness & RUA / VLA · arXiv:2611.38542）— 以单条示教关键帧为上下文视觉标尺，结合双线性尺度头与语义对齐数据，单次前向输出校准任务进度分。
