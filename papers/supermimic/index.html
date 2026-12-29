@@ -1,0 +1,1238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=8828cb47">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>SuperMimic：以单一可微世界模型规模化人形全身控制 · Vis4Und</title>
+<meta name="description" content="SuperMimic（CoRL 2026 Oral，UC Berkeley）中文深度精读：通过从标准刚体仿真转移中在线学习单一确定性可微世界模型，结合 H=32 短程想象一阶解析梯度（BPTT）与 GAE Critic 终端自举，在单张 H100 上 3 小时超越 128 张 L40 训练 7 天的 SONIC 基线（节省 >1000× GPU-h），在 129,514 条动作上达成零失败覆盖并零调参迁移至 Unitree G1 真机。">
+<style>
+.sm-stat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:20px 0 24px;
+}
+@media (max-width:620px){.sm-stat-grid{grid-template-columns:1fr}}
+.sm-stat-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.6 var(--f-serif);
+}
+.sm-stat-card .k{
+  display:block;
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.sm-stat-card .v{
+  display:block;
+  font:600 18px/1.3 var(--f-mono);
+  color:var(--ink);
+  margin-bottom:4px;
+  font-variant-numeric:tabular-nums;
+}
+.sm-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.sm-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+}
+.sm-ctrl-lbl{
+  font:500 12px/1.3 var(--f-sans);
+  color:var(--muted);
+  min-width:68px;
+}
+.sm-joint{
+  background:var(--accent-soft);
+  color:var(--accent);
+  font-weight:600;
+  text-align:center!important;
+}
+.sm-center{
+  text-align:center!important;
+}
+.sm-dl{
+  margin:6px 0 0;
+  font:400 15px/1.68 var(--f-serif);
+}
+.sm-dl dt{
+  font:600 13.5px/1.4 var(--f-mono);
+  color:var(--ink);
+  margin-top:10px;
+}
+.sm-dl dt:first-child{margin-top:2px}
+.sm-dl dd{
+  margin:2px 0 0;
+  color:var(--ink-2);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-10</span>
+      <span>·</span>
+      <span>CoRL 2026 Oral</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2610.28480" target="_blank" rel="noopener">arXiv:2610.28480</a>
+      <span>·</span>
+      <span>UC Berkeley</span>
+    </p>
+    <h1>SuperMimic：以单一可微世界模型规模化人形全身控制</h1>
+    <p class="blog-subtitle">十余万条人体动作姿态各异，底层却遵循同一套人形多刚体混合接触动力学。SuperMimic 用在线学习的单一确定性可微世界模型摊销全动作库动力学，以短程想象一阶解析梯度取代无模型采样试错，把全身跟踪控制器的训练从“128 卡集群一周”压缩至“单张 H100 3 小时”。</p>
+    <p class="blog-byline">
+      SuperMimic: Scaling Humanoid Whole-Body Control with One Differentiable World Model · Qiayuan Liao, Yiyang Shao*, Junfeng Long*, Kevin Zakka, Roberto Horowitz, Pieter Abbeel†, Koushil Sreenath† ·
+      <a href="https://arxiv.org/abs/2610.28480" target="_blank" rel="noopener">arXiv</a> ·
+      <a href="https://supermimic.github.io" target="_blank" rel="noopener">Project Page</a>
+    </p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig1_teaser.jpg" alt="SuperMimic 可微世界模型想象展开对比集群级无模型强化学习算力开销">
+      <figcaption>图 1（原文 Figure 1）：单一可微世界模型驱动人形全身控制训练。左：策略在学习到的世界模型短程想象轨迹上通过时间反向传播（BPTT）获取一阶解析梯度；右：集群级无模型 PPO 基线 SONIC 需在 128 张 L40 上训练 168 小时（约 21,000 GPU-h），而 SuperMimic 在单张 H100 上仅需 3 小时即超越其归一化回报，GPU-h 节省超过 $1000\times$。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>从“集群硬算”到“单卡 3 小时”：</strong>数十万条动捕片段虽然运动学千差万别，但皆由同一台人形机器人在同一套刚体与地面接触物理下执行。无模型 PPO 把物理当黑盒，为每条动作重复用高方差似然比梯度试错；SuperMimic 用<strong>一个确定性可微世界模型 $f_\omega$</strong> 摊销整套共享动力学，单张 H100 训练 <strong>3 小时</strong>即超越 128 张 L40 训练 7 天的 SONIC 公开权重（墙钟时间缩短 <strong>$>50\times$</strong>，总算力减少 <strong>$>1000\times$</strong>）。</li>
+          <li><strong>129,514 条动作全覆盖与真机零调参空翻：</strong>在过滤后的 <strong>129,514</strong> 条（264.56 h）BONES-SEED 基准上，SONIC 公开权重失败 <strong>179</strong> 条（v1.1 失败 239 条，其中 44 条空翻、22 条侧翻滚、8 条舞蹈整组全灭）；SuperMimic 在 <strong>1×H100 × 3 h</strong> 下仅失败 <strong>25</strong> 条，<strong>2×H100 × 9.8 h</strong> 下达成 <strong>0 失败</strong>。训练出的单一通用策略无需按动作调参，直接在物理 <strong>Unitree G1</strong> 上完成跳步、全身着地侧翻滚、$90^\circ$ 空翻与原地 $360^\circ$ 空翻。</li>
+          <li><strong>三重效率机制闭环验证：</strong>(1) 数据时长从 1 h 扩展 $264\times$ 至 264 h 时，8 步在线预测误差稳定在 <strong>0.007–0.011</strong>，达目标回报算力仅从 <code>0.539</code> 缓增至 <code>1.892 GPU-h</code>；(2) 单卡并行想象吞吐比 MuJoCo Warp 快 <strong>11×–26×</strong>（2k–16k 环境），64k 环境扩大至 <strong>62×</strong>（$2.00\times 10^7$ steps/s）；(3) 同样在世界模型内训练，一阶 BPTT + Critic 达到最佳 PPO-WM 回报所需的想象步数减少约 <strong>64×</strong>（$9.32\times 10^8$ vs $5.96\times 10^{10}$）。</li>
+          <li><strong>下游控制超越动作库蒸馏：</strong>共享世界模型与解码器可直接按任务自身奖励优化下游速度编码器。在 672 个阶跃响应上，RL 速度编码器以 <strong>650 胜 vs 15 胜</strong>压倒蒸馏基线（中位相对稳态误差 <strong>0.16 vs 0.49</strong>），且在动捕库几乎无数据的 7 个高速旋转指令（$|\omega_z| \ge 2.8\text{ rad/s}$）上保持 <strong>0 摔倒</strong>（蒸馏基线全部摔倒）。</li>
+        </ul>
+      </div>
+
+      <div class="sm-stat-grid">
+        <div class="sm-stat-card">
+          <span class="k">单卡超越 SONIC 算力</span>
+          <span class="v">3 GPU-h (&gt;1000×)</span>
+          1×H100 训练 3 小时超越 128×L40 训练 168 小时（~21,000 GPU-h）。
+        </div>
+        <div class="sm-stat-card">
+          <span class="k">129,514 动作失败数</span>
+          <span class="v">25 → 0 条</span>
+          单卡 3 h 仅失败 25 条，双卡 9.8 h 清零（SONIC 失败 179 / 239 条）。
+        </div>
+        <div class="sm-stat-card">
+          <span class="k">想象吞吐 × 梯度效率</span>
+          <span class="v">11–62× · 64×</span>
+          推演快于 MuJoCo Warp 11–62 倍，BPTT 较 PPO-WM 省 64 倍想象步。
+        </div>
+      </div>
+
+      <p><strong>算力账本核算（Compute Accounting）：</strong>在展开技术细节之前，必须严格厘清“$>1000\times$ 算力缩减”的客观口径（原文 §4.1）。该比例对比的是 SONIC 报告的 <strong>128 张 NVIDIA L40 连续训练 7 天（168 h，约 21,000 GPU-h）</strong>与 SuperMimic 在 <strong>1 张 NVIDIA H100（80 GB SXM5）上完整运行 3 小时（3 GPU-h，不含训练后的离线评测）</strong>——名义墙钟时间比约为 $56\times$（保守计为 $>50\times$），名义 GPU-h 比约为 $7200\times$（保守计为 $>1000\times$）。作者如实指出了两项客观差异：第一，SuperMimic 训练于 SONIC 数据集的公开子集 BONES-SEED（过滤后 <strong>264.56 h</strong>），比 SONIC 私有全集（<strong>611 h</strong>）少约 <strong>$2.3\times$</strong>；第二，单卡峰值算力上，H100 的 FP32 峰值是 L40 的 <strong>$0.74\times$</strong>，Tensor Core 峰值是 L40 的 <strong>$5.5\times$</strong>（SuperMimic 世界模型以 TF32 运行，双方实际算力利用率未知）。即便将 $2.3\times$ 的数据量差距与至多 $5.5\times$ 的硬件峰值优势相乘（合计约 $12.7\times$），也远不足以解释超过三个数量级的 GPU-h 鸿沟——真正的量级跃迁来自<strong>动力学摊销与一阶解析梯度</strong>。</p>
+
+      <h2 id="paradigm">范式坐标与设计定位</h2>
+      <p>基于物理的人体动作模仿（Motion Tracking）已经成为构建通用人形全身控制器的主流路径，但现有系统一旦把动作库扩展到数百小时，无模型强化学习（Model-Free PPO）就会撞上算力墙：要么像 BeyondMimic 那样先为片段训练大量专家再经有损蒸馏（DAgger）合并，要么像 SONIC 那样动用百卡集群直接硬训单一策略。与此同时，角色动画与模型强化学习领域虽已有可微动力学探索，却长期停留在无噪声仿真角色或离线预训练阶段。</p>
+      <p>下表完整还原原文 Table 1，从动作模仿（Mimic）、隐空间构建（Latent）、下游控制（Downstream）、下游训练信号（Task signal）与真机部署（Real robot）五个维度定位 SuperMimic：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>方法</th>
+              <th class="sm-center">Mimic</th>
+              <th class="sm-center">Latent</th>
+              <th class="sm-center">Downstream</th>
+              <th class="sm-center">Task signal</th>
+              <th class="sm-center">Real robot</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>NPMP (2018)</td>
+              <td class="sm-center">SVG(0)</td>
+              <td class="sm-center">BC</td>
+              <td class="sm-center">SVG(0)</td>
+              <td class="sm-center">RL</td>
+              <td class="sm-center">✗</td>
+            </tr>
+            <tr>
+              <td>ControlVAE (2022)</td>
+              <td colspan="2" class="sm-joint">MBRL（联合）</td>
+              <td class="sm-center">MBRL</td>
+              <td class="sm-center">RL</td>
+              <td class="sm-center">✗</td>
+            </tr>
+            <tr>
+              <td>PhysicsVAE (2022)</td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">BC<sup>1</sup></td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">RL</td>
+              <td class="sm-center">✗</td>
+            </tr>
+            <tr>
+              <td>PULSE (2024)</td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">DAgger</td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">RL</td>
+              <td class="sm-center">✗</td>
+            </tr>
+            <tr>
+              <td>MaskedMimic (2024)</td>
+              <td class="sm-center">A2C</td>
+              <td colspan="2" class="sm-joint">DAgger（联合）</td>
+              <td class="sm-center">Distill</td>
+              <td class="sm-center">✗</td>
+            </tr>
+            <tr>
+              <td>BeyondMimic (2025)</td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">DAgger</td>
+              <td class="sm-center">CGD</td>
+              <td class="sm-center">Distill</td>
+              <td class="sm-center">✓</td>
+            </tr>
+            <tr>
+              <td>SONIC (2025)</td>
+              <td colspan="3" class="sm-joint">PPO（三阶段联合）</td>
+              <td class="sm-center">Distill<sup>2</sup></td>
+              <td class="sm-center">✓</td>
+            </tr>
+            <tr>
+              <td>LATENT (2026)</td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">DAgger</td>
+              <td class="sm-center">PPO</td>
+              <td class="sm-center">RL</td>
+              <td class="sm-center">✓</td>
+            </tr>
+            <tr>
+              <td><strong>SuperMimic（本文）</strong></td>
+              <td colspan="3" class="sm-joint">MBRL（同一世界模型联合训练）</td>
+              <td class="sm-center"><strong>Distill / RL</strong></td>
+              <td class="sm-center"><strong>✓</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:14px;color:var(--muted);margin-top:-10px;">表 1（原文 Table 1）：跨阶段训练策略对比。合并浅绿底单元格表示<strong>联合训练</strong>，相邻未合并单元格表示冻结前一阶段后的<strong>串行训练</strong>。<code>SVG(0)</code>：随机价值梯度；<code>BC</code>：基于固定专家轨迹的离线行为克隆（区别于 <code>DAgger</code> 在学生自身轨迹上聚合）；<code>CGD</code>：分类器引导扩散；<code>A2C</code>：优势 Actor-Critic。<sup>1</sup>带冻结学习动力学单步下一状态一致性损失的行为克隆；<sup>2</sup>目标编码器与跟踪器在动作跟踪奖励及隐空间对齐损失下联合训练，无任务专属奖励。</p>
+
+      <p>与几类相近路线的边界在于四个关键设计抉择：</p>
+      <ul>
+        <li><strong>对比 SuperTrack / ControlVAE / DiffMimic 等动画可微动力学：</strong>早期角色控制工作假设策略可直接读取无噪全状态，且普遍<strong>省略价值函数 Critic</strong>（仅优化截断的 $H$ 步奖励和，抗扰动恢复极度短视），未涉及真机转移；ControlVAE 在训练下游策略时还必须先冻结技能解码器。SuperMimic 采用<strong>非对称条件化</strong>——世界模型以特权域随机化上下文 $\bm{\xi}$ 为条件预测无噪观测，而部署策略仅输入 10 帧带噪本体感觉历史与目标，配合 GAE Critic 终端自举直接完成 Unitree G1 零样本上机，并支持多接口与共享解码器同循环联合训练。</li>
+        <li><strong>对比 SHAC（可微物理仿真器短程 Actor-Critic）：</strong>SHAC 依赖原生可微物理引擎，不仅难以处理刚体非光滑混合接触处的病态/不连续雅可比，也无法接入标准 MuJoCo / MuJoCo Warp 等成熟非可微仿真器。SuperMimic 只用刚体仿真器做前向采样记录转移，由光滑神经网络代理 $f_\omega$ 提供解析雅可比，并以连续可微的<strong>软存活权重 $\hat{c}_t$</strong> 取代硬终止，同时省去了 Critic 的指数滑动平均（EMA）目标网络。</li>
+        <li><strong>对比 DMO（前向真仿真 + 反向学习动力学）：</strong>DMO 为规避模型复合误差，每次策略更新仍必须在真实仿真器中采样前向轨迹，仅在反向传播时借道学习模型，因此更新速度依旧受限于仿真器吞吐且局限于单任务策略。SuperMimic 的<strong>前向展开与反向求导全部在单一世界模型内完成</strong>，既挣脱了仿真吞吐瓶颈，又跨 12.95 万条动作摊销了同一套动力学。</li>
+        <li><strong>对比 RWM / RWM-U / PWM（机器人神经世界模型）：</strong>RWM 与 RWM-U 在想象轨迹上仍用黑盒 <code>PPO</code> 更新策略，放弃了一阶解析梯度的样本效率；此外 PWM、RWM 与 RWM-U 均依赖<strong>其他策略离线预采集的轨迹</strong>预训练世界模型。SuperMimic 则在<strong>同一闭环内用当前策略在线采集的数据同步拟合世界模型</strong>——由于刚体物理规律不依赖于采数策略，回放池 $\mathcal{B}$ 中早期策略留下的转移对拟合 $f_\omega$ 始终合法有效。</li>
+      </ul>
+
+      <h2 id="world-model">三阶段统一循环与确定性可微世界模型</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2_loop.png" alt="SuperMimic 三阶段 Dyna 式统一训练闭环：数据收集、拟合世界模型与策略改进">
+        <figcaption>图 2（原文 Figure 2）：SuperMimic 统一训练循环。每次迭代依次执行：(1) <strong>Collect data</strong>：冻结策略 $\pi_\theta$ 叠加动作探索噪声 $\bm{\epsilon}_t$ 在仿真器中采集转移写入固定容量 FIFO 回放池 $\mathcal{B}$；(2) <strong>Fit world model</strong>：从 $\mathcal{B}$ 采样 $k=8$ 步窗口自回归拟合可微世界模型 $f_\omega$（Eq. 1）；(3) <strong>Improve policy</strong>：以 $\mathcal{B}$ 中状态 $(\bm{s}_0, \bm{\xi})$ 为种子，穿过冻结的 $f_\omega$ 展开 $H=32$ 步想象轨迹，在模型外部重注入已知传感器噪声 $\bm{\eta}_t$，经 BPTT 反传解析梯度 $\nabla_\theta \hat{J}(\theta)$（Eq. 2）并同步训练终端自举 Critic $V_\psi$。</figcaption>
+      </figure>
+
+      <h3>POMDP 解耦建模：将所有已知随机源剥离出世界模型</h3>
+      <p>为什么 Dreamer 等通用世界模型需要复杂的随机隐变量变分推断，而 SuperMimic 的世界模型却可以是<strong>纯确定性 MLP</strong>？核心洞察在于：刚体物理仿真中的所有随机性来源都是<strong>显式已知且可结构化分解</strong>的。只要把每回合物理扰动显式作为条件输入、把单步传感器与探索噪声移出动力学映射，底层的状态转移就是严格确定性的：</p>
+      <ul>
+        <li><strong>特权仿真上下文条件化 $\bm{\xi}$（刻意剔除根速度外力推搡）：</strong>每回合的域随机化物理参数（地面摩擦系数 $\mu$、关节零位标定偏置 $\Delta q_j^0$、躯干质心偏置 $\Delta x, \Delta y, \Delta z$）被打包为仿真上下文向量 $\bm{\xi}$ 直接喂给世界模型与 Critic。值得注意的是，作者<strong>刻意移除了 BeyondMimic 训练中常用的随机根速度脉冲推搡（Root-velocity perturbations）</strong>——外力突变会在状态轨迹中注入不可观测的瞬时跳变，破坏确定性世界模型的可预测性；实机实验证明，仅对物理参数 $\bm{\xi}$ 做域随机化已足以支撑高难度空翻的 Sim-to-Real 迁移。</li>
+        <li><strong>已知传感器噪声外置分解 $\bm{o}_t = \bar{\bm{o}}_t + \bm{\eta}_t$：</strong>世界模型不拟合随机传感器噪声，而是确定性地预测无噪本体观测 $\hat{\bar{\bm{o}}}_t = g_\omega(\hat{\bm{s}}_t, \bm{\xi})$；在策略想象展开的每一步，由外部按已知均匀分布实时重采样 $\bm{\eta}_t \sim \rho_\eta$ 后送入确定性策略 $\bm{a}_t = \pi_\theta(\hat{\bar{\bm{o}}}_t + \bm{\eta}_t, \bm{g}_t)$（动作映射为低 PD 增益下的归一化关节设定点 $\bm{q}^{\text{sp}} = \bm{\alpha}\bm{a}_t + \bm{q}^0$，充当关节力矩代理）。</li>
+        <li><strong>仅服务于动力学覆盖的采数动作噪声 $\bm{a}_t + \bm{\epsilon}_t$：</strong>仅在阶段 (1) 仿真采数时，系统向执行动作叠加高斯噪声 $\bm{\epsilon}_t \sim \mathcal{N}(0, 0.1^2)$ 并将实际执行的带噪动作存入 $\mathcal{B}$，目的是拓宽确定性策略流形周围的动作空间覆盖度以供 $f_\omega$ 拟合；阶段 (3) 想象优化时策略完全确定，无动作噪声。</li>
+        <li><strong>软存活权重（Soft Survival Weight）保持全程梯度可微：</strong>仿真器在根节点高度偏差 $|\bm{e}_{p,z}| > 0.25\text{ m}$ 或倾角误差 $e_{\mathrm{tilt}} > 0.8$（直立参考下约 $78^\circ$，取消了 BeyondMimic 的末端执行器偏差终止）时记录硬终止标签 $d_t \in \{0, 1\}$。由于阶跃硬截断不可导，SuperMimic 引入递推存活权重 $c_0 = 1,\; c_{t+1} = c_t(1 - d_{t+1})$，令累计回报写为 $J(\theta) = \mathbb{E}[\sum_{t\ge 0} \gamma^t c_t r_{t+1}]$；世界模型预测连续终止概率 $\hat{d}_t \in [0, 1]$，使想象轨迹中的软存活权重 $\hat{c}_{t+1} = \hat{c}_t(1 - \hat{d}_{t+1})$ 对全部前序动作连续可导。</li>
+      </ul>
+
+      <h3>$k=8$ 步自回归世界模型拟合损失</h3>
+      <p>世界模型由动力学主干及奖励、无噪观测、终止概率四个预测头组成（其中任意可由状态解析计算的头直接采用解析式，不计入相应损失项）：</p>
+      <div class="eq">
+        $$\hat{\bm{s}}_{t+1} = f_\omega(\hat{\bm{s}}_t, \bm{a}_t, \bm{\xi}), \qquad \hat{r}_{t+1} = r_\omega(\hat{\bm{s}}_t, \bm{a}_t, \bm{g}_t), \qquad \hat{\bar{\bm{o}}}_t = g_\omega(\hat{\bm{s}}_t, \bm{\xi}), \qquad \hat{d}_t = d_\omega(\hat{\bm{s}}_t, \bm{g}_t)$$
+      </div>
+      <p>训练时从回放池 $\mathcal{B}$ 采样长度为 $k=8$ 的真实窗口，以真实起始状态 $\hat{\bm{s}}_0 = \bm{s}_0$ 为锚点，沿记录的真实带噪动作序列 $\bm{a}_{0:k-1}$ <strong>自回归展开</strong> $k$ 步，最小化多步联合拟合损失（原文 Eq. 1）：</p>
+      <div class="eq">
+        $$\mathcal{L}_{\text{WM}}(\omega) = \mathbb{E}_{\mathcal{B}} \sum_{j=1}^{k} \Big[ \lVert \hat{\bm{s}}_{j} - \bm{s}_{j} \rVert^2 + (\hat{r}_{j} - r_{j})^2 + \lVert \hat{\bar{\bm{o}}}_{j} - \bar{\bm{o}}_{j} \rVert^2 + \mathrm{BCE}(\hat{d}_{j}, d_{j}) \Big]$$
+      </div>
+      <p><strong>为何仅在 $k=8$ 步窗口上拟合，就能支撑 $H=32$ 乃至无限长想象展开而不发散？</strong>单步教师强制（$k=1$）训练的模型从未见过自身预测误差，一旦多步滚动极易滑出训练流形；而 $k=8$（对应 $50\text{ Hz}$ 控制频率下 $0.16\text{ s}$）的自回归展开迫使 $f_\omega$ 在第 $2\dots 8$ 步以自身带误差的预测状态 $\hat{\bm{s}}_{j-1}$ 为输入去逼近真实轨迹 $\bm{s}_j$，相当于显式训练动力学网络<strong>自我纠偏（Self-correction）</strong>，从而在 $H=32$（$0.64\text{ s}$）及更长视野内维持有界稳定。</p>
+
+      <h3>网络结构、基于回报的重置采样与奖励函数精化</h3>
+      <p>除动力学模型外，SuperMimic 在训练细节上针对确定性想象与大规模动作库做了两处极具洞察力的设计：</p>
+      <ul>
+        <li><strong>删除自碰撞惩罚与放宽关节限位权重（$-10 \to -2$）：</strong>BeyondMimic 原本依赖自碰撞惩罚来防范<strong>随机策略的奖励作弊（Reward Hacking）</strong>——当参考动作令两条肢体靠近但不接触时，随机 PPO 策略会故意把两肢死死压紧，借助机械挤压耗散掉自身的随机动作噪声，从而骗取更高的速度跟踪奖励。而在 SuperMimic 的想象展开中，策略是<strong>严格确定性</strong>的，不存在需要靠挤压肢体来抑制的动作噪声，该作弊路径收益为零，因此可直接移除自碰撞项并将关节限位惩罚从 $-10$ 放宽至 $-2$。此外，动作编码器输入从单帧目标扩展为未来 $K=10$ 帧参考序列。</li>
+        <li><strong>基于回报的三混合重置采样（Return-based Reset Sampling，50% / 40% / 10%）：</strong>为避免在十余万条简单步行上空转而遗漏高难空翻，整个动作库时间轴被切分为 $1\text{ s}$ 的时间桶（Bin），每个桶 $b$ 在线维护当前策略从该处出发的折扣回报估计 $G_b$。仿真环境重置时按 <strong>50% 全库均匀分布 + 40% 低回报难例优先分布 $\mathrm{softmax}_b(-25\, G_b / G_{\max})$ + 10% 历史累计 Softmax 权重正比分布</strong>采样起点——最后这 10% 确保已经学会的高难动作仍保留一定复习频率，防止灾难性遗忘。</li>
+      </ul>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>网络模块（Table A.4）</th>
+              <th>输入特征</th>
+              <th>输出</th>
+              <th>MLP 隐藏层结构与关键规格</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>世界模型动力学 $f_\omega$</td>
+              <td>$\hat{\bm{s}}_t,\ \bm{a}_t,\ \bm{\xi}$</td>
+              <td>$\hat{\bm{s}}_{t+1}$</td>
+              <td><code>MLP (2048, 2048, 2048)</code>，TF32 精度运行</td>
+            </tr>
+            <tr>
+              <td>动作跟踪编码器 $\mathrm{enc}_{\theta,\text{motion}}$</td>
+              <td>未来 $K=10$ 帧参考动作序列</td>
+              <td>$\bm{z} \in [-1,1]^{32}$</td>
+              <td><code>MLP (2048, 1024, 512, 256)</code> + $\tanh$ 有界隐变量</td>
+            </tr>
+            <tr>
+              <td>速度指令编码器 $\mathrm{enc}_{\theta,\text{vel}}$</td>
+              <td>归一化 $(v_x, v_y, \omega_z)$ + 10 帧 $\bm{o}$ 特征</td>
+              <td>$\bm{z} \in [-1,1]^{32}$</td>
+              <td><code>MLP (256, 256)</code> + $\tanh$ 有界隐变量</td>
+            </tr>
+            <tr>
+              <td>共享动作解码器 $\mathrm{dec}_\theta$</td>
+              <td>32 维隐变量 $\bm{z}$ + 最近 10 帧观测 $\bm{o}$</td>
+              <td>$\bm{a}_t$（29 维）</td>
+              <td><code>MLP (2048, 1024, 512, 256)</code>，跨目标接口共享</td>
+            </tr>
+            <tr>
+              <td>接口专属 Critic $V_{\psi_i}$</td>
+              <td>$\hat{\bm{s}}_t,\ \bm{g}_t,\ \bm{\xi}$</td>
+              <td>标量价值</td>
+              <td><code>MLP (256, 128)</code>，无 EMA 目标网络，每接口独立</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>超参数类别（Table A.5）</th>
+              <th>关键配置项</th>
+              <th>精确设定值</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>世界模型拟合</td>
+              <td>窗口长度 $k$ / 批大小 / 梯度裁剪</td>
+              <td class="num">$k=8$ · 每次更新 $10 \times 2048$ 窗口 · 全局范数裁剪 $1.0$</td>
+            </tr>
+            <tr>
+              <td>短程想象与策略</td>
+              <td>视野 $H$ / 批大小 / 折扣 $\gamma$ / 裁剪</td>
+              <td class="num">$H=32$ · $4096$ 条想象轨迹 · $\gamma=0.99$ · 全局 $1.0$ 后逐元素 $0.1$</td>
+            </tr>
+            <tr>
+              <td>GAE Critic</td>
+              <td>$\lambda$ / 每次迭代拟合轮数</td>
+              <td class="num">$\lambda=0.95$ · $5$ epochs × $4$ 个打乱小批次 · 全局裁剪 $1.0$</td>
+            </tr>
+            <tr>
+              <td>优化器与学习率调度</td>
+              <td>Adam ($\alpha_\omega = \alpha_\theta$) / 总迭代数</td>
+              <td class="num">单卡 $2\times 10^{-4}$（双卡 $\sqrt{2}\times 2\times 10^{-4}$），$25\text{ 万}$步余弦退火至 $0.03\times$，总计 $32\text{ 万}$步</td>
+            </tr>
+            <tr>
+              <td>仿真采数与调度比</td>
+              <td>并行环境 / 回放池 $\mathcal{B}$ / UTD 比率</td>
+              <td class="num">$4096$ 环境/GPU · $1000$ 步/环境 · $\bm{\epsilon}_t \sim \mathcal{N}(0, 0.1^2)$ · UTD $= 0.4$（1:1 交替更新）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details class="fold">
+        <summary>展开查看本体观测 93 维明细（Table A.1）、奖励权重（Table A.2）与域随机化 $\bm{\xi}$ 分布（Table A.3）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>本体观测项（10 帧历史）</th>
+                  <th>维度</th>
+                  <th>外置噪声 $\bm{\eta}_t \sim \rho_\eta$</th>
+                  <th>单位</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>关节位置 $\bm{q} - \bm{q}^0$</td>
+                  <td class="num">29</td>
+                  <td class="num">$\mathcal{U}[-0.01,\, 0.01]$</td>
+                  <td>rad</td>
+                </tr>
+                <tr>
+                  <td>关节角速度 $\dot{\bm{q}}$</td>
+                  <td class="num">29</td>
+                  <td class="num">$\mathcal{U}[-0.5,\, 0.5]$</td>
+                  <td>rad/s</td>
+                </tr>
+                <tr>
+                  <td>基座角速度（IMU）</td>
+                  <td class="num">3</td>
+                  <td class="num">$\mathcal{U}[-0.2,\, 0.2]$</td>
+                  <td>rad/s</td>
+                </tr>
+                <tr>
+                  <td>基座重力投影</td>
+                  <td class="num">3</td>
+                  <td class="num">$\mathcal{U}[-0.05,\, 0.05]$</td>
+                  <td>无量纲</td>
+                </tr>
+                <tr>
+                  <td>上一动作 $\bm{a}_{t-1}$</td>
+                  <td class="num">29</td>
+                  <td class="num">无噪声</td>
+                  <td>无量纲</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>奖励项（× $\Delta t = 0.02\text{ s}$）</th>
+                  <th>数学定义（$\mathcal{T}$ 为跟踪刚体集）</th>
+                  <th>权重</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>刚体位置 / 姿态朝向</td>
+                  <td>$\exp\big(-\frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\mathbf{p}_b^{\mathrm{des}}-\mathbf{p}_b\|^2 / 0.3^2\big)$ ； $\exp\big(-\frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\log(R_b^{\mathrm{des}}R_b^\top)\|^2 / 0.4^2\big)$</td>
+                  <td class="num">$1.0$ / $1.0$</td>
+                </tr>
+                <tr>
+                  <td>刚体线速度 / 角速度</td>
+                  <td>$\exp\big(-\frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\mathbf{v}_b^{\mathrm{des}}-\mathbf{v}_b\|^2 / 1.0^2\big)$ ； $\exp\big(-\frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\boldsymbol{\omega}_b^{\mathrm{des}}-\boldsymbol{\omega}_b\|^2 / 3.14^2\big)$</td>
+                  <td class="num">$1.0$ / $1.0$</td>
+                </tr>
+                <tr>
+                  <td>根节点位置 / 姿态朝向</td>
+                  <td>$\exp\big(-\|\mathbf{p}_{\text{root}}^{\mathrm{des}}-\mathbf{p}_{\text{root}}\|^2 / 0.3^2\big)$ ； $\exp\big(-\|\log(R_{\text{root}}^{\mathrm{des}}R_{\text{root}}^\top)\|^2 / 0.4^2\big)$</td>
+                  <td class="num">$0.5$ / $0.5$</td>
+                </tr>
+                <tr>
+                  <td>动作平滑 / 关节限位正则</td>
+                  <td>$\|\mathbf{a}_t - \mathbf{a}_{t-1}\|^2$ ； $\sum_j[\max(0, q_j - q_j^{\max}) + \max(0, q_j^{\min} - q_j)]$（已移除自碰撞项）</td>
+                  <td class="num">$-0.1$ / $-2$</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>特权仿真上下文 $\bm{\xi}$（Table A.3）</th>
+                  <th>每回合均匀采样分布（已移除根速度推搡）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>地面摩擦系数 $\mu$</td>
+                  <td class="num">$\mathcal{U}[0.3,\, 1.2]$</td>
+                </tr>
+                <tr>
+                  <td>关节零位标定偏置 $\Delta q_j^0$</td>
+                  <td class="num">$\mathcal{U}[-0.01,\, 0.01]\text{ rad}$</td>
+                </tr>
+                <tr>
+                  <td>躯干质心偏移 $(\Delta x, \Delta y, \Delta z)$</td>
+                  <td class="num">$\Delta x \sim \mathcal{U}[-0.025,\, 0.025]\text{ m}$，$\Delta y, \Delta z \sim \mathcal{U}[-0.05,\, 0.05]\text{ m}$</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="bptt-critic">短程想象 BPTT + Critic：SHAC 思想的神经网络化</h2>
+      <p>在策略改进阶段，世界模型权重 $\omega$ 保持冻结（Stop-gradient），仅充当提供前向想象轨迹与反向雅可比矩阵 $\frac{\partial \hat{\bm{s}}_{t+1}}{\partial \hat{\bm{s}}_t}, \frac{\partial \hat{\bm{s}}_{t+1}}{\partial \bm{a}_t}$ 的可微物理代理。从回放池采样的初始状态 $\bm{s}_0 \sim \rho_0$ 与对应上下文 $\bm{\xi}$ 出发，策略沿 $H=32$ 步想象视野最大化带终端价值自举的期望回报（原文 Eq. 2）：</p>
+      <div class="eq">
+        $$\hat{J}(\theta) = \mathbb{E}_{\bm{s}_0 \sim \rho_0,\, \pi_\theta} \Bigg[ \sum_{t=0}^{H-1} \gamma^t \hat{c}_t\, \hat{r}_{t+1} \;+\; \gamma^H \hat{c}_H\, V_\psi(\hat{\bm{s}}_H, \bm{g}_H, \bm{\xi}) \Bigg]$$
+      </div>
+      <p>与将物理视为黑盒、靠对数概率梯度 $\nabla_\theta \log \pi_\theta(\bm{a}_t\mid\bm{o}_t,\bm{g}_t)\hat{A}_t$ 从标量优势中统计猜测 29 个关节信用分配的 PPO 不同，BPTT 直接沿计算图对每一步动作求一阶导数，在短视野上方差极低。与此同时，Critic $V_\psi$ 仅利用当前想象轨迹反向递推计算广义优势估计（GAE）目标回报 $\hat{R}_t$（固定目标值拟合 5 轮，无需 EMA 目标网络，原文 Eq. 3）：</p>
+      <div class="eq">
+        $$\mathcal{L}_V(\psi) = \mathbb{E} \sum_{t=0}^{H-1} \big( V_t - \hat{R}_t \big)^2, \qquad \hat{R}_t = \hat{r}_{t+1} + \gamma (1 - \hat{d}_{t+1}) \Big[ (1 - \lambda) V_{t+1} + \lambda \hat{R}_{t+1} \Big]$$
+      </div>
+      <p>其中 $V_t = V_\psi(\hat{\bm{s}}_t, \bm{g}_t, \bm{\xi})$，递推起点为终端自举边界 $\hat{R}_H = V_H$。这套“短程一阶梯度 + 终端价值自举”将 SHAC 的优化思想移植到了学习世界模型上。为什么先前大量解析梯度模仿控制器（SuperTrack、ControlVAE、DiffMimic）都省掉了 Critic，而在人形机器人上<strong>Critic 具有双重不可替代性</strong>？</p>
+      <ol>
+        <li><strong>压缩有效想象视野，规避长链雅可比病态与显存瓶颈：</strong>在 LAFAN1（40 条片段，2.45 h）视野扫描实验中，若无 Critic，策略在 $H \le 16$ 时彻底训练失败（$H=8$ 回报仅 <code>0.087</code>，$H=16$ 仅 <code>0.250</code>）；接入 Critic 后，<strong>$H=16$（<code>0.843</code>）即可追平无 Critic 的 $H=32$（<code>0.840</code>）</strong>，而默认 <strong>$H=32$</strong> 仅需 <strong><code>0.88 h</code></strong> 即率先突破 0.82 目标线并取得最高回报 <strong><code>0.866</code></strong>（比无 Critic 的 <code>1.37 h</code> 快 $1.56\times$）。反之，若盲目拉长视野至单张 80 GB H100 显存上限 $H=128$（$2.56\text{ s}$），不仅达标耗时暴涨近三倍至 <code>4.62 h</code>，最终回报反而回落至 <code>0.823</code>——过长的 BPTT 链既拖慢单步迭代，又放大了多步连乘雅可比的数值敏感性。</li>
+        <li><strong>赋予窗口外抗扰动跨步恢复能力（Push Recovery）：</strong>即便无 Critic 在 $H=32$ 或 $H=64$ 上能刷出相近的名义跟踪回报，其行为本质仍是<strong>短视（Myopic）</strong>的：$H=32$ 在 $50\text{ Hz}$ 下仅覆盖未来 <strong>$0.64\text{ s}$</strong>。当机器人在静态 T-Pose 下遭遇外力推搡时，主动迈步卸力会在短期 $0.64\text{ s}$ 内拉大与 T-Pose 的姿态误差，而“站稳不摔倒”的真正高额收益落在 $0.64\text{ s}$ 窗口之外。实测施加 <strong>$0.5\text{--}4\text{ m/s}$</strong> 速度推力时，<strong>带 Critic 策略全程在 $0.5\text{--}2.4\text{ s}$ 内平稳恢复静止</strong>；而<strong>无 Critic 策略即便面对最轻微的 $0.5\text{ m/s}$ 推力也会无休止踉跄，在 $4\text{ m/s}$ 下直接摔倒</strong>。</li>
+      </ol>
+
+      <figure class="blog-figure viz" id="viz-horizon">
+        <div class="viz-h">
+          <b>交互推演 1 · 短程想象视野 H 与 Critic 终端自举效应对比器</b>
+          <span id="hz-badge">H = 32 (0.64 s) · 有 Critic · 0.88 h 最快达标</span>
+        </div>
+        <div class="sm-ctrl-stack">
+          <div class="sm-ctrl-row">
+            <span class="sm-ctrl-lbl">想象视野 H</span>
+            <div class="seg" id="hz-seg-h" role="group" aria-label="选择想象步数 H">
+              <button type="button" data-v="8">H = 8 (0.16 s)</button>
+              <button type="button" data-v="16">H = 16 (0.32 s)</button>
+              <button type="button" data-v="32" aria-pressed="true">H = 32 (默认 0.64 s)</button>
+              <button type="button" data-v="64">H = 64 (1.28 s)</button>
+              <button type="button" data-v="128">H = 128 (2.56 s)</button>
+            </div>
+          </div>
+          <div class="sm-ctrl-row">
+            <span class="sm-ctrl-lbl">终端自举</span>
+            <div class="seg" id="hz-seg-critic" role="group" aria-label="切换是否启用 Critic 终端自举">
+              <button type="button" data-v="on" aria-pressed="true">启用 Critic（γᴴ ĉ_H V_ψ 终端自举）</button>
+              <button type="button" data-v="off">无 Critic（仅优化 H 步截断奖励和）</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-horizon" viewBox="0 0 640 332" role="img" aria-label="短程想象展开链、反向 BPTT 梯度流与 LAFAN1 不同视野 H 下有无 Critic 实测数据对比图"></svg>
+        </div>
+        <div class="viz-read" id="hz-read"></div>
+        <figcaption>实测数据严格源自原文 Figure 4(b, c) 与 §4.3（LAFAN1 数据集，40 条动作共 2.45 h，单卡 H100）。切换 $H=8/16$ 与“无 Critic”观察视野截断引发的训练崩溃与抗推力丧失；切换 $H=128$ 观察长链 BPTT 耗时激增与回报退化。</figcaption>
+      </figure>
+
+      <h2 id="scaling-efficiency">规模化实验、三重效率因子分解与失败动作审计</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig3_scaling.png" alt="SuperMimic 对比 SONIC 的归一化回报与算力预算，以及 1 至 264 小时数据扩展曲线">
+        <figcaption>图 3（原文 Figure 3）：(a) 在 129,514 条过滤后 BONES-SEED 动作基准上，单卡与双卡 H100 训练的 SuperMimic 在 3 小时内超越 SONIC 公开权重（虚线 0.9012），墙钟时间缩短 $>50\times$、总 GPU-h 减少 $>1000\times$；(b, c) 当训练数据时长从 1 h 扩展 $264\times$ 至 264 h 时，达目标回报所需 GPU-h 远低于按数据量线性增长（虚线），且世界模型在线 8 步状态预测误差始终稳定在 0.007–0.011 区间内。</figcaption>
+      </figure>
+
+      <figure class="blog-figure">
+        <img src="fig/fig4_controlled.png" alt="LAFAN1 受控对比 SuperMimic 单卡对比 PPO-Sim 1/4/8 卡以及想象视野 H 消融">
+        <figcaption>图 4（原文 Figure 4）：LAFAN1（40 条片段，2.45 h）严格受控实验。(a) 在完全对齐动作集、观测、奖励、终止条件、域随机化、网络宽度与评测协议的前提下，单卡 SuperMimic 在 <strong>1.2 h</strong> 内达到评测回报 0.82（3 h 达 0.866）；而每卡开满 8,192 并行环境（SuperMimic 的 2 倍）的 <code>PPO-Sim</code> 跑满 18 小时仍未达标（1/4/8 卡最终回报分别停滞在 0.60 / 0.70 / 0.72，4 卡扩至 8 卡几乎无增益）。(b, c) 不同想象视野 $H$ 下有无 Critic 的最终训练回报与达 0.82 耗时。</figcaption>
+      </figure>
+
+      <h3>为什么能快上千倍？三重世界模型效率因子拆解</h3>
+      <p>从单卡 1.2 小时击败 8 卡 18 小时 <code>PPO-Sim</code>，到 3 小时超越两万卡时的 <code>SONIC</code>，SuperMimic 的算力收益并非来自单一工程技巧，而是由学习世界模型的三项正交性质共同乘积放大（原文 §4.2）：</p>
+      <ol>
+        <li><strong>单模型跨动作库动力学摊销（Amortization across 264× Data Scaling）：</strong>在 BONES-SEED 的 <code>1 h → 7 h → 40 h → 264 h</code> 受控扩展扫描中（图 3b, c），世界模型在线测量的归一化 8 步状态预测误差依次为 <strong><code>0.00679 → 0.00738 → 0.01096 → 0.00993</code></strong>，跨 $264\times$ 数据规模始终锁死在 <code>0.007–0.011</code> 窄带内；达到相同目标回报所需的算力仅为 <strong><code>0.539 → 1.350 → 1.908 → 1.892 GPU-h</code></strong>（数据涨 264 倍，算力仅涨 $3.51\times$ 并在 40 h 后趋于平缓，而按数据线性正比外推则需 <code>142.3 GPU-h</code>）。原因极为纯粹：新增动作片段并没有引入新的物理定律，而是在同一套人形躯体与接触动力学上补充了更多观测证据。</li>
+        <li><strong>神经网络想象吞吐加速（11×–62× Faster than MuJoCo Warp）：</strong>每一次策略更新的墙钟耗时直接取决于轨迹展开速度。在单张 H100 上，一个 $50\text{ Hz}$ 控制步在 MuJoCo Warp 中需计算 4 个 $5\text{ ms}$ 接触物理子步，而在 TF32 世界模型中仅是一次 3 层 2048 宽 MLP 前向矩阵乘。在实际训练使用的 <strong>2k–16k</strong> 并行环境区间内，世界模型比 MuJoCo Warp 快 <strong>11×–26×</strong>（4k 环境为 $1.68\times 10^6$ vs $1.32\times 10^5$ steps/s；16k 环境为 $6.71\times 10^6$ vs $2.61\times 10^5$ steps/s）；在 MuJoCo Warp 吞吐趋于饱和的 <strong>64k</strong> 并行规模下，差距进一步拉大至 <strong>62×</strong>（$2.00\times 10^7$ vs $3.22\times 10^5$ steps/s）。</li>
+        <li><strong>一阶解析梯度压缩样本需求（64× Fewer Imagined Steps than PPO-WM）：</strong>为了剥离“仅仅是因为神经网络跑得比物理引擎快”的替代解释，作者在 LAFAN1 走/跑/冲刺子集上设计了关键机制消融（图 5b）：让无模型 PPO 也直接在<strong>同一个学习到的世界模型想象轨迹上训练（<code>PPO-WM</code>）</strong>，横跨 <code>4k×32</code>、<code>8k×24</code>、<code>8k×32</code> 与最佳配置 <code>16k×32</code> 四组批大小。结果显示，SuperMimic 达到最佳 <code>PPO-WM</code> 峰值训练回报（<code>0.841</code>）仅需 <strong>$9.32\times 10^8$</strong> 想象步，而 <code>PPO-WM</code> 需要 <strong>$5.96\times 10^{10}$</strong> 想象步——<strong>一阶 BPTT 解析梯度单独贡献了约 $64\times$ 的想象步数效率提升</strong>。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <img src="fig/fig5_efficiency.png" alt="世界模型对比 MuJoCo Warp 吞吐加速以及 BPTT 对比世界模型上 PPO 的步数效率消融">
+        <figcaption>图 5（原文 Figure 5）：想象展开既快且可微。(a) 单张 H100 上不同并行环境数下的每秒控制步吞吐：实用区间（阴影 2k–16k）快 11×–26×，64k 时达 62×；(b) 同一世界模型内部的优化器机制消融：SuperMimic（一阶 BPTT + Critic）以约 $64\times$ 更少的想象步数达到最佳 <code>PPO-WM</code>（16k×32）的最高训练回报。</figcaption>
+      </figure>
+
+      <figure class="blog-figure viz" id="viz-factors">
+        <div class="viz-h">
+          <b>交互推演 2 · 三重效率因子与 1–264 h 规模定律交互仪表盘</b>
+          <span id="fc-badge">264 h 数据集 (仅 3.5× 算力) · 16k 并行 (26× 吞吐) · 64× 梯度步效</span>
+        </div>
+        <div class="sm-ctrl-stack">
+          <div class="sm-ctrl-row">
+            <span class="sm-ctrl-lbl">数据集时长</span>
+            <div class="seg" id="fc-seg-data" role="group" aria-label="选择 BONES-SEED 子集时长">
+              <button type="button" data-v="1">1 h</button>
+              <button type="button" data-v="7">7 h</button>
+              <button type="button" data-v="40">40 h</button>
+              <button type="button" data-v="264" aria-pressed="true">264 h (全集 264×)</button>
+            </div>
+          </div>
+          <div class="sm-ctrl-row">
+            <span class="sm-ctrl-lbl">并行环境数</span>
+            <div class="seg" id="fc-seg-envs" role="group" aria-label="选择单卡并行环境数">
+              <button type="button" data-v="512">512</button>
+              <button type="button" data-v="2048">2k</button>
+              <button type="button" data-v="8192">8k</button>
+              <button type="button" data-v="16384" aria-pressed="true">16k</button>
+              <button type="button" data-v="65536">64k</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-factors" viewBox="0 0 640 326" role="img" aria-label="1至264小时动力学摊销曲线、8步预测误差平稳带、世界模型对比MuJoCo Warp吞吐柱状图与BPTT 64倍步效仪表盘"></svg>
+        </div>
+        <div class="viz-read" id="fc-read"></div>
+        <figcaption>所有坐标点逐字核对自原文 Figure 3(b, c) 与 Figure 5(a, b) 原始绘图数据。切换“1 h → 264 h”观察达标算力如何摆脱线性膨胀并保持 8 步误差平稳；切换“512 → 64k”观察 MuJoCo Warp 吞吐饱和后世界模型如何拉开至 62 倍差距。</figcaption>
+      </figure>
+
+      <h3>两阶段可行性过滤与 129,514 条动作逐类失败审计</h3>
+      <p>为了在平地自由站立人形机器人上建立严谨的大规模评测基准，作者对公开的 G1 重定向 BONES-SEED 原始集（<strong>142,220</strong> 条片段）执行了两阶段物理清洗（Appendix E，Table A.7）：</p>
+      <ul>
+        <li><strong>第一阶段 · 语义名称过滤（剔除 12,553 条 $\to$ 剩 129,667 条）：</strong>移除文件名包含楼梯、梯子、箱子、椅子、攀爬或高台跳下等依赖外部地形/物体的片段（如 <code>stair</code>, <code>ladder</code>, <code>box</code>, <code>chair</code>, <code>sit</code>, <code>climb</code>, <code>jump_off_50cm</code>, <code>look_over_fence</code>）。</li>
+        <li><strong>第二阶段 · MuJoCo 运动学可行性过滤（剔除 153 条 $\to$ 最终 129,514 条 / 264.56 h）：</strong>通过 $50\text{ Hz}$ 正运动学与精确足底碰撞几何距离（<code>mj_geomDistance</code>，正常地面站立为 $-0.004 \pm 0.004\text{ m}$）筛除三类无名称标记的病态重定向片段：(1) <strong>悬空支撑</strong>（最低刚体高度 $z_{\min} > 0.20\text{ m}$ 持续 $\ge 0.6\text{ s}$，如隐式踏上箱子）；(2) <strong>地面穿模</strong>（$z_{\min} < -0.12\text{ m}$，或全片 $>80\%$ 时间低于 $-0.08\text{ m}$）；(3) <strong>静止双脚悬浮</strong>（骨盆直立且近乎静止时，双脚距地面均超过 $0.02\text{ m}$ 持续 $\ge 0.5\text{ s}$，弹道跳跃由静止门控排除）。</li>
+      </ul>
+      <p>在这 <strong>129,514</strong> 条共享基准上，每条动作从第 1 帧无噪声确定性播放一次（足底摩擦系数 $1.0$，零域随机化，触发 $|\bm{e}_{p,z}| > 0.25\text{ m}$ 或 $e_{\mathrm{tilt}} > 0.8$ 即判失败）。下表完整还原原文 Table A.8 的逐类失败统计：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>动作组（Table A.8）</th>
+              <th class="num">总数</th>
+              <th class="num">SONIC 公开权重</th>
+              <th class="num">SuperMimic (1 卡 3 h)</th>
+              <th class="num">SuperMimic (2 卡 9.8 h)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>侧翻滚 (side rolls)</td>
+              <td class="num">22</td>
+              <td class="num"><strong>22（100% 全败）</strong></td>
+              <td class="num">2</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>空翻 $360^\circ / 180^\circ / 90^\circ$ (flips)</td>
+              <td class="num">44</td>
+              <td class="num"><strong>44（100% 全败）</strong></td>
+              <td class="num">1</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>掩体转身 (fire-in-the-hole)</td>
+              <td class="num">20</td>
+              <td class="num">3</td>
+              <td class="num">3</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>交叉腿 (crossed legs)</td>
+              <td class="num">10</td>
+              <td class="num">9</td>
+              <td class="num">0</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>躺卧与起身 (lying &amp; stand)</td>
+              <td class="num">99</td>
+              <td class="num">28</td>
+              <td class="num">8</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>立定跳远 (broad jumps)</td>
+              <td class="num">24</td>
+              <td class="num">15</td>
+              <td class="num">0</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>舞蹈套路 (dance routine)</td>
+              <td class="num">8</td>
+              <td class="num"><strong>8（100% 全败）</strong></td>
+              <td class="num">0</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td>其余动作 (all other motions)</td>
+              <td class="num">129,287</td>
+              <td class="num">50</td>
+              <td class="num">11</td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+            <tr>
+              <td><strong>总计 (BONES-SEED)</strong></td>
+              <td class="num"><strong>129,514</strong></td>
+              <td class="num"><strong>179</strong>（v1.1 为 239）</td>
+              <td class="num"><strong>25</strong></td>
+              <td class="num"><strong>0（100% 覆盖）</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>审计数据揭示了鲜明的长尾行为差异：SONIC 在高角动量与大接触重排动作上出现了<strong>整组坍塌</strong>（44 条空翻、22 条侧翻滚、8 条舞蹈无一幸免，立定跳远失败 15/24；其更新版 v1.1 权重总失败数更升至 <strong>239</strong> 条，依旧全挂上述 44 条空翻与 8 条舞蹈，侧翻滚失败 19/22）。相比之下，单卡训练 3 小时的 SuperMimic 在任何单一类别上失败数均不超过 SONIC（总计 25 条，其中 14 条集中在前五类共 195 条极端高难动作中，空翻仅失手 1 条、侧翻滚 2 条、跳远与舞蹈 0 失败）；而在双卡 H100 上训练至 9.8 小时（Figure A.1 显示约 6.12 小时首次触零）后，<strong>129,514 条动作实现零失败全覆盖</strong>。作者同时严谨注明：这 129,514 条动作均包含在双方训练集中（且 SONIC 原生成功判据仅检查根节点与末端高度偏差 $>0.25\text{ m}$ 而不含倾角项），因此该指标度量的是<strong>大规模训练集覆盖完整度（Training-set coverage）</strong>，而非未见动作泛化。</p>
+
+      <h2 id="real-downstream">真机零样本迁移与下游接口：RL 编码器 vs 蒸馏</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig6_real_g1.jpg" alt="单一通用 SuperMimic 跟踪策略在物理 Unitree G1 真机上完成跳步、侧翻滚、90度空翻与原地360度空翻">
+        <figcaption>图 6（原文 Figure 6）：完全在学习世界模型中训练出的<strong>同一个通用全身跟踪策略</strong>，零按动作调参直接部署至真实 29 自由度 Unitree G1 硬件。(a) 跳步前进（$\Delta t = 0.2\text{ s}$）；(b) 躯干与四肢全身着地侧翻滚（$\Delta t = 0.3\text{ s}$）；(c) $90^\circ$ 空翻（$\Delta t = 0.2\text{ s}$）；(d) 原地 $360^\circ$ 空翻（$\Delta t = 0.2\text{ s}$）。</figcaption>
+      </figure>
+
+      <h3>单策略 Unitree G1 零调参高动态上机</h3>
+      <p>长期以来，模型强化学习（MBRL）在足式与人形硬件上最受质疑的一点是“策略是否会利用神经网络世界模型的虚假捷径（Model Exploitation），从而在真实物理接触中瞬间崩溃”。图 6 给出了强有力的反证：得益于 $k=8$ 自回归自我纠偏拟合、外置传感器噪声 $\bm{\eta}_t$、特权物理参数条件化 $\bm{\xi}$ 以及 GAE Critic 提供的窗口外抗扰动恢复裕度，<strong>单一权重文件</strong>无需针对特定动作微调任何 PD 增益或奖励，就能在真实 Unitree G1 上连贯执行轻快跳步、躯干与四肢大面积滚地接触的侧翻滚，以及腾空高角动量的 $90^\circ$ 空翻和原地 $360^\circ$ 空翻。</p>
+
+      <h3>共享世界模型与解码器的下游接口：任务 RL vs 参考蒸馏</h3>
+      <p>全身动作跟踪只是底层运动先验，实际部署还需要接收高层稀疏指令（如平面线速度与偏航角速度指令 $\bm{g}_t = (v_x, v_y, \omega_z)$、末端位姿或部分人体目标）。由于身体物理不变，SuperMimic 无需重新训练世界模型 $f_\omega$，而是将策略拆分为<strong>按接口独立的编码器 $\mathrm{enc}_{\theta,i}$</strong> 与<strong>跨接口共享的解码器 $\mathrm{dec}_\theta$</strong>（Appendix B &amp; G）：</p>
+      <div class="eq">
+        $$\bm{z} = \mathrm{enc}_{\theta,i}(\bm{g}) \in [-1, 1]^{32}, \qquad \bm{a}_t = \mathrm{dec}_\theta(\bm{z},\, \bm{o}_{t-9:t}), \qquad \max_\theta \;\mathbb{E}_{i \sim p(\mathcal{I})}\big[\hat{J}_i(\theta)\big]$$
+      </div>
+      <p>在走跑动作子集（取自 LAFAN1 与 BONES-SEED，共训练 100,000 步，4,096 个仿真环境与每次想象批次均由动作跟踪接口和速度接口各占一半）上，作者严格对比了两种训练下游速度编码器 $\mathrm{enc}_{\theta,\text{vel}}$ 的范式（两者在下游回传穿过 $\mathrm{dec}_\theta$ 时均对 $\mathrm{dec}_\theta$ 权重施加 <strong>Stop-gradient</strong> 以保护通用解码器）：</p>
+      <ul>
+        <li><strong>蒸馏基线（Distillation Baseline，对齐 SONIC 范式）：</strong>从参考动作中读取 25 帧中心均值速度作为指令，仍用<strong>参考动作跟踪奖励</strong>穿过世界模型训练速度编码器复现原动作。</li>
+        <li><strong>任务 RL 编码器（RL Velocity Encoder）：</strong>每回合及每 250 步（$5\text{ s}$）以 $0.5$ 概率读取参考动作速度（此时附加权重为 <strong><code>0.1</code> 的隐空间对齐 MSE 损失</strong>，将 $\bm{z}_{\text{vel}}$ 拉向 <code>stop_grad</code>($\bm{z}_{\text{motion}}$)），以 $0.5$ 概率从宽广指令空间 $v_x \in [-1.5, 2]\text{ m/s}$、$v_y \in [-1.32, 1.32]\text{ m/s}$、$\omega_z \in [-3.35, 3.35]\text{ rad/s}$（含 $0.1$ 概率置零站立）均匀采样指令，直接穿过世界模型优化<strong>速度跟踪任务专属奖励</strong>（Table A.6：线速度与偏航角速度指数核权重各 $2.0$，动作平滑 $-0.3$、关节限位 $-2$、躯干侧倾 $-4\sin^2\phi_{\mathrm{torso}}$ 但不惩罚前倾冲刺、横滚俯仰角速度 $-0.05$；仅在根高 $h_{\mathrm{root}} < 0.35\text{ m}$ 或倾角超约 $73^\circ$ 即 $1+u_z > 0.7$ 时判摔倒终止）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig7_downstream.png" alt="RL训练的速度编码器与蒸馏基线在三个速度指令平面共672个阶跃响应上的稳态误差与摔倒对比">
+        <figcaption>图 7（原文 Figure 7）：三个正交指令平面（第三维置零，每平面 $15\times 15$ 网格剔除零指令，共 $3\times 224 = 672$ 个 $5\text{ s}$ 阶跃响应，每指令重复 4 次取未摔倒中位数）上的相对稳态速度误差对比。每个圆环外圆面积正比于两者中较大的相对稳态误差，内孔面积正比于较小者，颜色标示胜出策略（蓝：RL 更优；橙：蒸馏更优；黑圈：蒸馏在全部 4 次试验中均摔倒）；绿色背景热力图表示参考动作库落在该速度格点内的数据秒数。</figcaption>
+      </figure>
+
+      <p>图 7 的 672 组阶跃响应测试清晰展现了“在可微世界模型内直接优化下游任务奖励”相对“参考动作蒸馏”的压倒性优势：</p>
+      <ul>
+        <li><strong>稳态跟踪精度提升超 3 倍：</strong>RL 编码器在 <strong>650 / 672（96.7%）</strong>个指令上取得更低稳态误差，蒸馏编码器仅赢下 <strong>15</strong> 个；全空间中位相对稳态误差从蒸馏的 <strong><code>0.49</code> 大幅压低至 <code>0.16</code></strong>。</li>
+        <li><strong>突破动捕数据分布盲区的零摔倒鲁棒性：</strong>观察图 7(b, c) 上下边缘的绿色背景可见，人类动捕库在“平移叠加 $|\omega_z| \ge 2.8\text{ rad/s}$ 高速急转”区域几乎没有参考数据（$<0.1\text{ s}$）。纯靠模仿参考动作的蒸馏基线在其中 <strong>7 个高速复合转向指令上 4 次试验全部摔倒</strong>，而直接由世界模型物理梯度与任务奖励驱动的 RL 编码器在全部 672 个指令上保持 <strong>0 摔倒</strong>。</li>
+      </ul>
+
+      <h2 id="limitations">局限性与对具身控制范式的启示</h2>
+      <p>作者在结论与附录中对当前系统的边界保持了高度克制与诚实，明确指出了三项尚未解决的局限（原文 §6）：</p>
+      <ol>
+        <li><strong>多接口并发训练尚未真正反哺共享解码器：</strong>尽管速度编码器与全身跟踪器在同一次运行中并发训练，但由于下游回传对共享解码器 $\mathrm{dec}_\theta$ 施加了 Stop-gradient，速度任务奖励并未更新解码器权重——数学上这等价于“先训完跟踪器、冻结解码器后再单独训速度编码器”，并发训练本身未必必要。若放开解码器梯度，让下游任务反向塑造底层共享运动原语是否能进一步拓宽能力边界，仍有待验证。</li>
+        <li><strong>纯仿真动力学来源（Simulator-only Dynamics）：</strong>当前世界模型 $f_\omega$ 完全拟合自 MuJoCo Warp 仿真转移，尚未吸纳真机运行日志。如何利用少量物理真机轨迹微调 $f_\omega$ 弥合残余 Sim-to-Real 间隙，乃至直接利用 $\nabla_{\bm{\xi}} f_\omega$ 的可微性做在线系统辨识（System Identification），是极自然的下一步。</li>
+        <li><strong>仅限平地自由站立，尚无复杂地形与物体交互：</strong>全部训练与数据清洗均限定于无外部物体的水平地面（楼梯、箱子、椅子等交互动作已被显式滤除）。将可微世界模型扩展至带外部高程/视觉感知的崎岖地形与富接触物体操作，仍是进行中的工作。</li>
+      </ol>
+      <p>跳出具体实现看范式演进，SuperMimic 对整个人形机器人强化学习社区传递了一个极强烈的信号：<strong>全身动作跟踪的算力壁垒本质上是“无模型黑盒采样”人为制造的假象。</strong>当物理随机源可被显式解耦（$\bm{\xi}$ 条件化 + $\bm{\eta}_t$ 外置）、刚体接触动力学被摊销进单一自回归神经网络世界模型，并用短程一阶 BPTT + GAE Critic 取代高方差策略梯度后，“探索人形全身控制的数据与模型规模定律（Scaling Laws）”第一次不再是少数拥有百卡集群机构的专利，而变成了<strong>单张 GPU 数小时即可反复迭代的常规实验</strong>。</p>
+
+      <details class="fold">
+        <summary>核心术语与符号速查表</summary>
+        <div>
+          <dl class="sm-dl">
+            <dt>Sim Context $\bm{\xi}$（特权仿真上下文）</dt>
+            <dd>每回合采样的域随机化物理参数向量（摩擦系数 $\mu$、关节标定零偏 $\Delta q_j^0$、躯干质心偏移 $\Delta x, \Delta y, \Delta z$），仅输入世界模型 $f_\omega$ 与 Critic $V_\psi$，使世界模型在包含域随机化的环境下保持纯确定性映射。</dd>
+            <dt>Observation Noise Factorization $\bm{o}_t = \bar{\bm{o}}_t + \bm{\eta}_t$（观测噪声外置分解）</dt>
+            <dd>世界模型仅预测无噪本体观测 $\hat{\bar{\bm{o}}}_t$；在想象展开每一步由外部按已知传感器噪声分布 $\rho_\eta$ 独立采样 $\bm{\eta}_t$ 后喂给策略 $\pi_\theta$，避免确定性动力学网络被迫拟合高频白噪声。</dd>
+            <dt>Soft Survival Weight $\hat{c}_t$（可微软存活权重）</dt>
+            <dd>由 $\hat{c}_0 = 1,\; \hat{c}_{t+1} = \hat{c}_t(1 - \hat{d}_{t+1})$ 递推定义的连续存活概率权重（其中 $\hat{d}_t \in [0,1]$ 为世界模型预测的单步终止概率），替代硬截断以保证跨 $H$ 步回报对早期动作的连续可导性。</dd>
+            <dt>Short-Horizon BPTT + Critic（短程时间反向传播与终端自举）</dt>
+            <dd>冻结世界模型参数 $\omega$，沿 $H=32$ 步（$0.64\text{ s}$）想象轨迹直接求取 $\nabla_\theta \hat{J}(\theta)$ 解析一阶梯度，并以 $\gamma^H \hat{c}_H V_\psi(\hat{\bm{s}}_H, \bm{g}_H, \bm{\xi})$ 自举窗口外的远期跟踪与抗扰动平衡价值。</dd>
+            <dt>Return-Based Reset Sampling（基于回报的三混合重置采样）</dt>
+            <dd>按 $1\text{ s}$ 时间桶追踪策略在线回报 $G_b$，按 50% 均匀 + 40% $\mathrm{softmax}_b(-25 G_b/G_{\max})$ 难例聚焦 + 10% 历史累计权重复习的比例采样仿真重置起点。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS(NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    }
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  /* =========================================================================
+     Interactive Viz 1: Short-Horizon Imagination BPTT + Critic (#viz-horizon)
+     Exact verified coordinates from LAFAN1 (40 clips, 2.45 h), Fig. 4(b, c) & Sec. 4.3
+     ========================================================================= */
+  const HORIZONS = [8, 16, 32, 64, 128];
+  const HZ_DATA = {
+    8:   { sec: 0.16, retC: 0.392, retNC: 0.087, hrC: null, hrNC: null },
+    16:  { sec: 0.32, retC: 0.843, retNC: 0.250, hrC: 1.19, hrNC: null },
+    32:  { sec: 0.64, retC: 0.866, retNC: 0.840, hrC: 0.88, hrNC: 1.37 },
+    64:  { sec: 1.28, retC: 0.863, retNC: 0.862, hrC: 1.70, hrNC: 1.34 },
+    128: { sec: 2.56, retC: 0.823, retNC: 0.835, hrC: 4.62, hrNC: 3.80 }
+  };
+
+  let curH = 32;
+  let criticOn = true;
+
+  const svgHz = document.getElementById('svg-horizon');
+  const hzBadge = document.getElementById('hz-badge');
+  const hzRead = document.getElementById('hz-read');
+
+  function drawArrowHead(svg, x, y, dir, color) {
+    const d = dir === 'right'
+      ? `M ${x - 5} ${y - 3.2} L ${x} ${y} L ${x - 5} ${y + 3.2} Z`
+      : `M ${x + 5} ${y - 3.2} L ${x} ${y} L ${x + 5} ${y + 3.2} Z`;
+    svg.appendChild(el('path', { d, fill: color }));
+  }
+
+  function renderHorizon() {
+    if (!svgHz) return;
+    svgHz.innerHTML = '';
+    const d = HZ_DATA[curH];
+    const retVal = criticOn ? d.retC : d.retNC;
+    const hrVal = criticOn ? d.hrC : d.hrNC;
+
+    if (hzBadge) {
+      const hrTag = hrVal === null
+        ? '未达 0.82 目标'
+        : (curH === 32 && criticOn ? `${hrVal.toFixed(2)} h 最快达标` : `${hrVal.toFixed(2)} h 达 0.82`);
+      hzBadge.textContent = `H = ${curH} (${d.sec.toFixed(2)} s) · ${criticOn ? '有 Critic' : '无 Critic'} · ${hrTag}`;
+    }
+
+    /* ---- Top Section (y: 12..152): Unroll Chain & BPTT Gradient Flow ---- */
+    svgHz.appendChild(el('text', { x: 20, y: 24, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink)' }, '短程想象展开链与反向解析梯度流'));
+    svgHz.appendChild(el('text', { x: 620, y: 24, 'text-anchor': 'end', 'font-size': 11.5, 'font-family': 'var(--f-mono)', fill: 'var(--accent)' }, `窗口时长: ${d.sec.toFixed(2)} s (${curH} × 20 ms)`));
+
+    svgHz.appendChild(el('text', { x: 238, y: 44, 'text-anchor': 'middle', 'font-size': 10.5, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, '前向确定性想象: ŝ_{t+1} = f_ω(ŝ_t, π_θ(ō̂_t + η_t, g_t), ξ)'));
+
+    /* Replay Seed Box [20..98] */
+    svgHz.appendChild(el('rect', { x: 20, y: 54, width: 78, height: 46, rx: 5, fill: 'var(--surface-2)', stroke: 'var(--line-2)', 'stroke-width': 1.2 }));
+    svgHz.appendChild(el('text', { x: 59, y: 73, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 's₀, ξ ~ B'));
+    svgHz.appendChild(el('text', { x: 59, y: 90, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, '回放池种子'));
+
+    /* Arrow Seed -> Step 1 */
+    svgHz.appendChild(el('line', { x1: 98, y1: 77, x2: 114, y2: 77, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    drawArrowHead(svgHz, 115, 77, 'right', 'var(--ink-2)');
+
+    /* Step 1 Box [116..186] */
+    const stepStroke = curH === 128 ? 'var(--c5)' : 'var(--c1)';
+    const stepFill = curH === 128 ? 'var(--warn-soft)' : 'var(--c1s)';
+    svgHz.appendChild(el('rect', { x: 116, y: 54, width: 70, height: 46, rx: 5, fill: stepFill, stroke: stepStroke, 'stroke-width': 1.2 }));
+    svgHz.appendChild(el('text', { x: 151, y: 73, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'ŝ₁'));
+    svgHz.appendChild(el('text', { x: 151, y: 90, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, 'ĉ₀ · r̂₁'));
+
+    /* Arrow Step 1 -> Step 2 */
+    svgHz.appendChild(el('line', { x1: 186, y1: 77, x2: 200, y2: 77, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    drawArrowHead(svgHz, 201, 77, 'right', 'var(--ink-2)');
+
+    /* Step 2 Box [202..272] */
+    svgHz.appendChild(el('rect', { x: 202, y: 54, width: 70, height: 46, rx: 5, fill: stepFill, stroke: stepStroke, 'stroke-width': 1.2 }));
+    svgHz.appendChild(el('text', { x: 237, y: 73, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'ŝ₂'));
+    svgHz.appendChild(el('text', { x: 237, y: 90, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, 'ĉ₁ · r̂₂'));
+
+    /* Arrow Step 2 -> Mid */
+    svgHz.appendChild(el('line', { x1: 272, y1: 77, x2: 285, y2: 77, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    drawArrowHead(svgHz, 286, 77, 'right', 'var(--ink-2)');
+
+    /* Intermediate Horizon Span Box [287..365] */
+    svgHz.appendChild(el('rect', { x: 287, y: 54, width: 78, height: 46, rx: 5, fill: 'var(--bg)', stroke: stepStroke, 'stroke-width': 1.2, 'stroke-dasharray': '4,3' }));
+    svgHz.appendChild(el('text', { x: 326, y: 73, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, `… ${curH - 3} 步 …`));
+    svgHz.appendChild(el('text', { x: 326, y: 90, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, '软存活连乘'));
+
+    /* Arrow Mid -> Step H */
+    svgHz.appendChild(el('line', { x1: 365, y1: 77, x2: 379, y2: 77, stroke: 'var(--ink-2)', 'stroke-width': 1.3 }));
+    drawArrowHead(svgHz, 380, 77, 'right', 'var(--ink-2)');
+
+    /* Step H Box [381..457] */
+    svgHz.appendChild(el('rect', { x: 381, y: 54, width: 76, height: 46, rx: 5, fill: stepFill, stroke: stepStroke, 'stroke-width': 1.3 }));
+    svgHz.appendChild(el('text', { x: 419, y: 73, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, `ŝ_${curH}`));
+    svgHz.appendChild(el('text', { x: 419, y: 90, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, `ĉ · r̂_${curH}`));
+
+    /* Arrow Step H -> Terminal Critic [457..477] */
+    svgHz.appendChild(el('line', {
+      x1: 457, y1: 77, x2: 476, y2: 77,
+      stroke: criticOn ? 'var(--c1)' : 'var(--line-2)',
+      'stroke-width': 1.4,
+      'stroke-dasharray': criticOn ? 'none' : '3,2'
+    }));
+    drawArrowHead(svgHz, 477, 77, 'right', criticOn ? 'var(--c1)' : 'var(--line-2)');
+
+    /* Terminal Value Bootstrap Box [478..620] */
+    const termFill = criticOn ? 'var(--ok-soft)' : 'var(--bad-soft)';
+    const termStroke = criticOn ? 'var(--ok)' : 'var(--bad)';
+    svgHz.appendChild(el('rect', {
+      x: 478, y: 47, width: 142, height: 60, rx: 5,
+      fill: termFill, stroke: termStroke, 'stroke-width': 1.4,
+      'stroke-dasharray': criticOn ? 'none' : '5,3'
+    }));
+    if (criticOn) {
+      svgHz.appendChild(el('text', { x: 549, y: 66, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ok)' }, `γᴴ ĉ_H V_ψ(ŝ_${curH})`));
+      svgHz.appendChild(el('text', { x: 549, y: 83, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '终端价值自举 ✓'));
+      svgHz.appendChild(el('text', { x: 549, y: 98, 'text-anchor': 'middle', 'font-size': 9.8, fill: 'var(--muted)' }, `捕获 >${d.sec.toFixed(2)}s 长期平衡`));
+    } else {
+      svgHz.appendChild(el('text', { x: 549, y: 66, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--bad)' }, '终端项 = 0'));
+      svgHz.appendChild(el('text', { x: 549, y: 83, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--bad)' }, '无 Critic 硬截断 ✗'));
+      svgHz.appendChild(el('text', { x: 549, y: 98, 'text-anchor': 'middle', 'font-size': 9.8, fill: 'var(--muted)' }, `>${d.sec.toFixed(2)}s 收益完全盲视`));
+    }
+
+    /* Backward BPTT Gradient Line (y=121) */
+    const gradStartX = criticOn ? 549 : 419;
+    const gradColor = (!criticOn && curH <= 16) ? 'var(--bad)' : (curH === 128 ? 'var(--c5)' : 'var(--c1)');
+    svgHz.appendChild(el('line', { x1: gradStartX, y1: criticOn ? 107 : 100, x2: gradStartX, y2: 121, stroke: gradColor, 'stroke-width': 1.4, 'stroke-dasharray': '3,2' }));
+    svgHz.appendChild(el('line', { x1: gradStartX, y1: 121, x2: 122, y2: 121, stroke: gradColor, 'stroke-width': 1.5, 'stroke-dasharray': '4,2.5' }));
+    drawArrowHead(svgHz, 120, 121, 'left', gradColor);
+
+    let gradMsg = '';
+    if (!criticOn && curH <= 16) {
+      gradMsg = `反向 BPTT 仅覆盖 ${d.sec.toFixed(2)} s 截断奖励和 → 视野过短，训练直接崩溃 (回报 ${retVal.toFixed(3)})`;
+    } else if (!criticOn) {
+      gradMsg = `反向 BPTT 仅覆盖 ${d.sec.toFixed(2)} s 截断奖励和 → 名义跟踪可达 ${retVal.toFixed(3)}，但缺失窗口外平衡恢复梯度`;
+    } else if (curH === 8) {
+      gradMsg = '反向 BPTT 含 V_ψ 终端自举 (0.392 vs 无 Critic 0.087)，但 8 步展开对全身跟踪仍偏短';
+    } else if (curH === 128) {
+      gradMsg = 'H = 128 触及 80GB H100 显存上限：长链 BPTT 耗时激增近 3 倍 (4.62 h)，连乘雅可比令回报降至 0.823';
+    } else {
+      gradMsg = `一阶 BPTT 解析梯度 ∇_θ Ĵ：反传 ${curH} 步软存活奖励 + V_ψ 终端雅可比 (低方差方向导数)`;
+    }
+    svgHz.appendChild(el('text', { x: 320, y: 140, 'text-anchor': 'middle', 'font-size': 10.8, 'font-weight': 500, fill: gradColor }, gradMsg));
+
+    /* Horizontal Divider */
+    svgHz.appendChild(el('line', { x1: 20, y1: 154, x2: 620, y2: 154, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Bottom Left Panel (x: 20..310): LAFAN1 Final Return Curve ---- */
+    svgHz.appendChild(el('text', { x: 20, y: 176, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'A. LAFAN1 最终训练回报 (虚线目标 0.82)'));
+
+    const x0 = 54, x1 = 304, y0 = 192, y1 = 288;
+    const ph = y1 - y0;
+    const xMap = { 8: 72, 16: 125, 32: 178, 64: 231, 128: 284 };
+    const yOfRet = (r) => y1 - Math.max(0, Math.min(1, r)) * ph;
+
+    /* Gridlines 0.0, 0.5, 1.0 + Target 0.82 */
+    [0.0, 0.5, 1.0].forEach((gv) => {
+      const yv = yOfRet(gv);
+      svgHz.appendChild(el('line', { x1: x0, y1: yv, x2: x1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+      svgHz.appendChild(el('text', { x: x0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, gv.toFixed(1)));
+    });
+    const yTarget = yOfRet(0.82);
+    svgHz.appendChild(el('line', { x1: x0, y1: yTarget, x2: x1, y2: yTarget, stroke: 'var(--ink-2)', 'stroke-width': 1, 'stroke-dasharray': '3,3' }));
+    svgHz.appendChild(el('text', { x: x0 - 6, y: yTarget + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, '0.82'));
+
+    /* Highlight band on active H */
+    const activeX = xMap[curH];
+    svgHz.appendChild(el('rect', { x: activeX - 13, y: y0, width: 26, height: ph, rx: 3, fill: 'var(--accent-soft)', opacity: 0.85 }));
+
+    /* X ticks */
+    HORIZONS.forEach((h) => {
+      const xv = xMap[h];
+      const isSel = h === curH;
+      svgHz.appendChild(el('text', {
+        x: xv, y: y1 + 15, 'text-anchor': 'middle',
+        'font-size': 10.5, 'font-weight': isSel ? 600 : 400,
+        'font-family': 'var(--f-mono)',
+        fill: isSel ? 'var(--accent)' : 'var(--muted)'
+      }, h === 32 ? '32*' : String(h)));
+    });
+    svgHz.appendChild(el('text', { x: 178, y: 320, 'text-anchor': 'middle', 'font-size': 10.5, fill: 'var(--muted)' }, '想象步数 H (*默认 H=32)'));
+
+    /* Curves: No-Critic (dashed brown) & With-Critic (solid green) */
+    const ptsNC = HORIZONS.map((h) => `${xMap[h]},${yOfRet(HZ_DATA[h].retNC).toFixed(1)}`).join(' ');
+    const ptsC = HORIZONS.map((h) => `${xMap[h]},${yOfRet(HZ_DATA[h].retC).toFixed(1)}`).join(' ');
+
+    svgHz.appendChild(el('polyline', { points: ptsNC, fill: 'none', stroke: 'var(--c2)', 'stroke-width': 1.7, 'stroke-dasharray': '4,2.5' }));
+    svgHz.appendChild(el('polyline', { points: ptsC, fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.2 }));
+
+    HORIZONS.forEach((h) => {
+      const xv = xMap[h];
+      const ync = yOfRet(HZ_DATA[h].retNC);
+      const yc = yOfRet(HZ_DATA[h].retC);
+      const selNC = (h === curH && !criticOn);
+      const selC = (h === curH && criticOn);
+
+      svgHz.appendChild(el('circle', {
+        cx: xv, cy: ync, r: selNC ? 5.2 : 3.2,
+        fill: selNC ? 'var(--c2)' : 'var(--bg)', stroke: 'var(--c2)', 'stroke-width': selNC ? 2 : 1.5
+      }));
+      svgHz.appendChild(el('circle', {
+        cx: xv, cy: yc, r: selC ? 5.5 : 3.5,
+        fill: 'var(--c1)', stroke: selC ? 'var(--bg)' : 'none', 'stroke-width': selC ? 1.5 : 0
+      }));
+    });
+
+    /* Non-overlapping Legend in empty bottom-right pocket (x=154..302, y=244..284) */
+    svgHz.appendChild(el('rect', { x: 154, y: 244, width: 146, height: 39, rx: 4, fill: 'var(--bg)', stroke: 'var(--line)', opacity: 0.95 }));
+    svgHz.appendChild(el('line', { x1: 162, y1: 256, x2: 178, y2: 256, stroke: 'var(--c1)', 'stroke-width': 2.2 }));
+    svgHz.appendChild(el('circle', { cx: 170, cy: 256, r: 3, fill: 'var(--c1)' }));
+    svgHz.appendChild(el('text', { x: 184, y: 260, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--c1)' }, `有 Critic: ${d.retC.toFixed(3)}`));
+
+    svgHz.appendChild(el('line', { x1: 162, y1: 273, x2: 178, y2: 273, stroke: 'var(--c2)', 'stroke-width': 1.7, 'stroke-dasharray': '3,2' }));
+    svgHz.appendChild(el('circle', { cx: 170, cy: 273, r: 2.8, fill: 'var(--bg)', stroke: 'var(--c2)', 'stroke-width': 1.4 }));
+    svgHz.appendChild(el('text', { x: 184, y: 277, 'font-size': 10.5, fill: 'var(--c2)' }, `无 Critic: ${d.retNC.toFixed(3)}`));
+
+    /* Vertical Divider */
+    svgHz.appendChild(el('line', { x1: 320, y1: 164, x2: 320, y2: 322, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Bottom Right Panel (x: 334..620): Time to 0.82 & Push Recovery ---- */
+    svgHz.appendChild(el('text', { x: 334, y: 176, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, `B. H = ${curH} 达 0.82 墙钟耗时与抗推恢复`));
+
+    const barX = 398, barMaxW = 132, maxHr = 5.0;
+
+    /* Row 1: With Critic */
+    svgHz.appendChild(el('text', { x: 390, y: 205, 'text-anchor': 'end', 'font-size': 11, 'font-weight': criticOn ? 600 : 400, fill: criticOn ? 'var(--ink)' : 'var(--muted)' }, '有 Critic'));
+    if (d.hrC !== null) {
+      const wC = Math.max(10, Math.round((d.hrC / maxHr) * barMaxW));
+      svgHz.appendChild(el('rect', { x: barX, y: 193, width: wC, height: 16, rx: 3, fill: 'var(--c1)', opacity: criticOn ? 0.95 : 0.45 }));
+      const tagC = curH === 32 ? `${d.hrC.toFixed(2)} h (最快)` : `${d.hrC.toFixed(2)} h`;
+      svgHz.appendChild(el('text', { x: 620, y: 205, 'text-anchor': 'end', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, tagC));
+    } else {
+      svgHz.appendChild(el('rect', { x: barX, y: 193, width: barMaxW, height: 16, rx: 3, fill: 'var(--bad-soft)', stroke: 'var(--bad)', 'stroke-dasharray': '4,2' }));
+      svgHz.appendChild(el('text', { x: 620, y: 205, 'text-anchor': 'end', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--bad)' }, '未达 0.82 (×)'));
+    }
+
+    /* Row 2: Without Critic */
+    svgHz.appendChild(el('text', { x: 390, y: 231, 'text-anchor': 'end', 'font-size': 11, 'font-weight': !criticOn ? 600 : 400, fill: !criticOn ? 'var(--ink)' : 'var(--muted)' }, '无 Critic'));
+    if (d.hrNC !== null) {
+      const wNC = Math.max(10, Math.round((d.hrNC / maxHr) * barMaxW));
+      svgHz.appendChild(el('rect', { x: barX, y: 219, width: wNC, height: 16, rx: 3, fill: 'var(--c2s)', stroke: 'var(--c2)', opacity: !criticOn ? 1 : 0.65 }));
+      svgHz.appendChild(el('text', { x: 620, y: 231, 'text-anchor': 'end', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--c2)' }, `${d.hrNC.toFixed(2)} h`));
+    } else {
+      svgHz.appendChild(el('rect', { x: barX, y: 219, width: barMaxW, height: 16, rx: 3, fill: 'var(--bad-soft)', stroke: 'var(--bad)', 'stroke-dasharray': '4,2' }));
+      svgHz.appendChild(el('text', { x: 620, y: 231, 'text-anchor': 'end', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--bad)' }, '未达 0.82 (×)'));
+    }
+
+    /* Push Recovery Card [334..620, y: 248..318] */
+    const prFill = criticOn ? 'var(--ok-soft)' : 'var(--bad-soft)';
+    const prStroke = criticOn ? 'var(--ok)' : 'var(--bad)';
+    svgHz.appendChild(el('rect', { x: 334, y: 248, width: 286, height: 70, rx: 5, fill: prFill, stroke: prStroke }));
+    svgHz.appendChild(el('text', { x: 346, y: 267, 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '静态 T-Pose 抗推测试 (0.5–4 m/s 冲击)'));
+    if (criticOn) {
+      svgHz.appendChild(el('text', { x: 346, y: 287, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ok)' }, '0.5–2.4 s 内平稳恢复静止站立 ✓'));
+      svgHz.appendChild(el('text', { x: 346, y: 306, 'font-size': 10.2, fill: 'var(--ink-2)' }, 'V_ψ 赋予跨步卸力后的窗口外平衡价值'));
+    } else {
+      svgHz.appendChild(el('text', { x: 346, y: 287, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--bad)' }, '0.5 m/s 持续踉跄，4 m/s 直接摔倒 ✗'));
+      svgHz.appendChild(el('text', { x: 346, y: 306, 'font-size': 10.2, fill: 'var(--ink-2)' }, '截断目标排斥暂态跨步误差，缺远期信号'));
+    }
+
+    if (hzRead) {
+      const hrStr = hrVal === null ? '未达标 (×)' : `${hrVal.toFixed(2)} h`;
+      const pushStr = criticOn ? '0.5–2.4 s 恢复稳定' : '0.5 m/s 踉跄 / 4 m/s 摔倒';
+      hzRead.innerHTML =
+        `<span>想象视野: <b>H = ${curH} (${d.sec.toFixed(2)} s)</b></span>` +
+        `<span>终端自举: <b>${criticOn ? '启用 V_ψ' : '关闭'}</b></span>` +
+        `<span>最终训练回报: <b>${retVal.toFixed(3)}</b></span>` +
+        `<span>达 0.82 耗时: <b>${hrStr}</b></span>` +
+        `<span>T-Pose 抗推表现: <b>${pushStr}</b></span>`;
+    }
+  }
+
+  const segHzH = document.getElementById('hz-seg-h');
+  const segHzC = document.getElementById('hz-seg-critic');
+  if (segHzH) V4U.seg(segHzH, (v) => { curH = parseInt(v, 10) || 32; renderHorizon(); });
+  if (segHzC) V4U.seg(segHzC, (v) => { criticOn = (v === 'on'); renderHorizon(); });
+
+  /* =========================================================================
+     Interactive Viz 2: Triple Efficiency Factors & Scaling Law (#viz-factors)
+     Exact verified coordinates from Fig. 3(b, c) & Fig. 5(a, b)
+     ========================================================================= */
+  const DATA_LEN_KEYS = [1, 7, 40, 264];
+  const SCALING_PTS = {
+    1:   { gpuH: 0.539, linH: 0.539,   err: 0.00679, errMilli: 6.79 },
+    7:   { gpuH: 1.350, linH: 3.773,   err: 0.00738, errMilli: 7.38 },
+    40:  { gpuH: 1.908, linH: 21.560,  err: 0.01096, errMilli: 10.96 },
+    264: { gpuH: 1.892, linH: 142.296, err: 0.00993, errMilli: 9.93 }
+  };
+
+  const ENV_TPS = {
+    512:   { lbl: '512', wm: 2.16e5, warp: 2.33e4, ratio: '9.3×' },
+    2048:  { lbl: '2k',  wm: 8.43e5, warp: 7.84e4, ratio: '11× (10.8×)' },
+    8192:  { lbl: '8k',  wm: 3.35e6, warp: 1.97e5, ratio: '17× (17.0×)' },
+    16384: { lbl: '16k', wm: 6.71e6, warp: 2.61e5, ratio: '26× (25.7×)' },
+    65536: { lbl: '64k', wm: 2.00e7, warp: 3.22e5, ratio: '62× (62.1×)' }
+  };
+
+  let curDataLen = 264;
+  let curEnvs = 16384;
+
+  const svgFc = document.getElementById('svg-factors');
+  const fcBadge = document.getElementById('fc-badge');
+  const fcRead = document.getElementById('fc-read');
+
+  function fmtSci(val) {
+    const exp = Math.floor(Math.log10(val));
+    const mant = val / Math.pow(10, exp);
+    const supMap = { '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '10': '¹⁰' };
+    return `${mant.toFixed(2)}×10${supMap[String(exp)] || '^' + exp}`;
+  }
+
+  function renderFactors() {
+    if (!svgFc) return;
+    svgFc.innerHTML = '';
+
+    const sp = SCALING_PTS[curDataLen];
+    const ep = ENV_TPS[curEnvs];
+    const costMult = (sp.gpuH / SCALING_PTS[1].gpuH).toFixed(2);
+
+    if (fcBadge) {
+      fcBadge.textContent = `${curDataLen} h 数据 (${costMult}× 算力) · ${ep.lbl} 并行 (${ep.ratio.split(' ')[0]} 吞吐) · 64× 梯度步效`;
+    }
+
+    /* ---- Left Half (x: 20..306): Factor 1 - Amortization & 8-Step Error ---- */
+    const lxMap = { 1: 68, 7: 141, 40: 213, 264: 286 };
+
+    /* 1A: Compute to Target Return (GPU-h) */
+    svgFc.appendChild(el('text', { x: 20, y: 24, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, '1A. 达目标回报算力 (GPU-h) vs 数据量'));
+
+    const cX0 = 54, cX1 = 298, cY0 = 38, cY1 = 138;
+    const cH = cY1 - cY0;
+    const yOfCost = (g) => cY1 - Math.max(0, Math.min(1, g / 4.0)) * cH;
+
+    [0, 2.0, 4.0].forEach((gv) => {
+      const yv = yOfCost(gv);
+      svgFc.appendChild(el('line', { x1: cX0, y1: yv, x2: cX1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+      svgFc.appendChild(el('text', { x: cX0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, gv.toFixed(1)));
+    });
+
+    /* Active vertical cursor across 1A & 1B */
+    const actLX = lxMap[curDataLen];
+    svgFc.appendChild(el('line', { x1: actLX, y1: cY0, x2: actLX, y2: cY1, stroke: 'var(--accent)', 'stroke-width': 1.2, 'stroke-dasharray': '3,2' }));
+
+    /* Linear proportional dashed line: (1h, 0.539) -> (7h, 3.773) -> ceiling at 4.0 */
+    const xCeil = 141 + ((4.0 - 3.773) / (21.56 - 3.773)) * (213 - 141);
+    const linPts = `${lxMap[1]},${yOfCost(0.539).toFixed(1)} ${lxMap[7]},${yOfCost(3.773).toFixed(1)} ${xCeil.toFixed(1)},${cY0}`;
+    svgFc.appendChild(el('polyline', { points: linPts, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.6, 'stroke-dasharray': '4,3' }));
+    svgFc.appendChild(el('text', { x: 150, y: 52, 'font-size': 10, fill: 'var(--muted)' }, '按数据线性正比'));
+    svgFc.appendChild(el('text', { x: 150, y: 65, 'font-size': 9.8, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, '(264h 需 142.3h ↑)'));
+
+    /* SuperMimic measured cost curve */
+    const smCostPts = DATA_LEN_KEYS.map((k) => `${lxMap[k]},${yOfCost(SCALING_PTS[k].gpuH).toFixed(1)}`).join(' ');
+    svgFc.appendChild(el('polyline', { points: smCostPts, fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.3 }));
+    DATA_LEN_KEYS.forEach((k) => {
+      const isSel = k === curDataLen;
+      svgFc.appendChild(el('circle', {
+        cx: lxMap[k], cy: yOfCost(SCALING_PTS[k].gpuH), r: isSel ? 5.5 : 3.5,
+        fill: 'var(--c1)', stroke: isSel ? 'var(--bg)' : 'none', 'stroke-width': isSel ? 1.5 : 0
+      }));
+    });
+    svgFc.appendChild(el('text', { x: 278, y: 114, 'text-anchor': 'end', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--c1)', stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke' }, `实测: ${sp.gpuH.toFixed(3)} GPU-h`));
+
+    /* 1B: Online 8-Step State Prediction Error (x 10^-3) */
+    svgFc.appendChild(el('text', { x: 20, y: 176, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, '1B. 在线 8 步状态预测误差 (×10⁻³)'));
+
+    const eY0 = 192, eY1 = 286;
+    const eH = eY1 - eY0;
+    const yOfErr = (em) => eY1 - Math.max(0, Math.min(1, em / 15.0)) * eH;
+
+    /* Stability shaded band 7..11 */
+    const yBandTop = yOfErr(11.0);
+    const yBandBot = yOfErr(7.0);
+    svgFc.appendChild(el('rect', { x: cX0, y: yBandTop, width: cX1 - cX0, height: yBandBot - yBandTop, fill: 'var(--c1s)', opacity: 0.9 }));
+    svgFc.appendChild(el('text', { x: cX0 + 4, y: yBandTop - 5, 'text-anchor': 'start', 'font-size': 9.8, fill: 'var(--c1)', stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke' }, '平稳误差带 7–11 (×10⁻³)'));
+
+    [0, 7.5, 15.0].forEach((ev) => {
+      const yv = yOfErr(ev);
+      svgFc.appendChild(el('line', { x1: cX0, y1: yv, x2: cX1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+      svgFc.appendChild(el('text', { x: cX0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, ev === 7.5 ? '7.5' : String(ev)));
+    });
+
+    svgFc.appendChild(el('line', { x1: actLX, y1: eY0, x2: actLX, y2: eY1, stroke: 'var(--accent)', 'stroke-width': 1.2, 'stroke-dasharray': '3,2' }));
+
+    const errPts = DATA_LEN_KEYS.map((k) => `${lxMap[k]},${yOfErr(SCALING_PTS[k].errMilli).toFixed(1)}`).join(' ');
+    svgFc.appendChild(el('polyline', { points: errPts, fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.2 }));
+    DATA_LEN_KEYS.forEach((k) => {
+      const isSel = k === curDataLen;
+      svgFc.appendChild(el('circle', {
+        cx: lxMap[k], cy: yOfErr(SCALING_PTS[k].errMilli), r: isSel ? 5.5 : 3.5,
+        fill: 'var(--c1)', stroke: isSel ? 'var(--bg)' : 'none', 'stroke-width': isSel ? 1.5 : 0
+      }));
+      svgFc.appendChild(el('text', {
+        x: lxMap[k], y: eY1 + 16, 'text-anchor': 'middle',
+        'font-size': 10.5, 'font-weight': isSel ? 600 : 400,
+        'font-family': 'var(--f-mono)',
+        fill: isSel ? 'var(--accent)' : 'var(--muted)'
+      }, `${k}h`));
+    });
+    svgFc.appendChild(el('text', { x: 176, y: 318, 'text-anchor': 'middle', 'font-size': 10.5, fill: 'var(--muted)' }, 'BONES-SEED 动作库时长 (对数坐标)'));
+
+    /* Vertical Divider */
+    svgFc.appendChild(el('line', { x1: 318, y1: 16, x2: 318, y2: 316, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Right Half (x: 334..620): Factor 2 (Throughput) & Factor 3 (BPTT vs PPO-WM) ---- */
+    svgFc.appendChild(el('text', { x: 334, y: 24, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, `2. 单卡 H100 推演吞吐 (${ep.lbl} 并行环境, 对数标尺)`));
+
+    /* Log10 scale from 10^4 to 3*10^7 (span = 3.4771 decades) mapped to width 112 px (x: 422..534) */
+    const bX = 422, bMaxW = 112;
+    const logMin = 4.0, logSpan = Math.log10(3e7) - logMin;
+    const wOfTps = (tps) => Math.max(6, Math.min(bMaxW, Math.round(((Math.log10(tps) - logMin) / logSpan) * bMaxW)));
+
+    const wWm = wOfTps(ep.wm);
+    const wWarp = wOfTps(ep.warp);
+
+    /* World model bar */
+    svgFc.appendChild(el('text', { x: 414, y: 58, 'text-anchor': 'end', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '世界模型'));
+    svgFc.appendChild(el('rect', { x: bX, y: 45, width: wWm, height: 18, rx: 3, fill: 'var(--c1)' }));
+    svgFc.appendChild(el('text', { x: 620, y: 58, 'text-anchor': 'end', 'font-size': 10.8, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, `${fmtSci(ep.wm)}/s`));
+
+    /* MuJoCo Warp bar */
+    svgFc.appendChild(el('text', { x: 414, y: 88, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, 'MuJoCo Warp'));
+    svgFc.appendChild(el('rect', { x: bX, y: 75, width: wWarp, height: 18, rx: 3, fill: 'var(--c2s)', stroke: 'var(--c2)' }));
+    svgFc.appendChild(el('text', { x: 620, y: 88, 'text-anchor': 'end', 'font-size': 10.8, 'font-family': 'var(--f-mono)', fill: 'var(--c2)' }, `${fmtSci(ep.warp)}/s`));
+
+    /* Log ticks */
+    svgFc.appendChild(el('line', { x1: bX, y1: 102, x2: bX + bMaxW, y2: 102, stroke: 'var(--line-2)', 'stroke-width': 1 }));
+    [
+      { exp: 4, txt: '10⁴' },
+      { exp: 5, txt: '10⁵' },
+      { exp: 6, txt: '10⁶' },
+      { exp: 7, txt: '10⁷' }
+    ].forEach((tk) => {
+      const tx = bX + ((tk.exp - logMin) / logSpan) * bMaxW;
+      svgFc.appendChild(el('line', { x1: tx, y1: 102, x2: tx, y2: 106, stroke: 'var(--line-2)' }));
+      svgFc.appendChild(el('text', { x: tx, y: 117, 'text-anchor': 'middle', 'font-size': 9.5, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, tk.txt));
+    });
+
+    /* Throughput Callout Pill */
+    svgFc.appendChild(el('rect', { x: 334, y: 127, width: 286, height: 28, rx: 4, fill: 'var(--c1s)', stroke: 'var(--c1)' }));
+    svgFc.appendChild(el('text', { x: 477, y: 145, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--c1)' }, `${ep.lbl} 并行加速比：${ep.ratio} 快于 Warp`));
+
+    /* Horizontal separator inside right half */
+    svgFc.appendChild(el('line', { x1: 334, y1: 168, x2: 620, y2: 168, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* Factor 3: BPTT vs PPO-WM (Same World Model!) */
+    svgFc.appendChild(el('text', { x: 334, y: 188, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, '3. 同一世界模型内达 0.841 回报所需想象步数'));
+
+    /* Linear bar comparison: 5.956e10 -> 112 px, 9.317e8 -> ~2 px (clamped to 4 px) */
+    svgFc.appendChild(el('text', { x: 414, y: 218, 'text-anchor': 'end', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '一阶 BPTT'));
+    svgFc.appendChild(el('rect', { x: bX, y: 205, width: 4, height: 18, rx: 1.5, fill: 'var(--c1)' }));
+    svgFc.appendChild(el('text', { x: 620, y: 218, 'text-anchor': 'end', 'font-size': 10.8, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, '9.32×10⁸ 步'));
+
+    svgFc.appendChild(el('text', { x: 414, y: 248, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, 'PPO-WM'));
+    svgFc.appendChild(el('rect', { x: bX, y: 235, width: bMaxW, height: 18, rx: 3, fill: 'var(--warn-soft)', stroke: 'var(--c5)' }));
+    svgFc.appendChild(el('text', { x: 620, y: 248, 'text-anchor': 'end', 'font-size': 10.8, 'font-family': 'var(--f-mono)', fill: 'var(--c5)' }, '5.96×10¹⁰ 步'));
+
+    svgFc.appendChild(el('rect', { x: 334, y: 266, width: 286, height: 46, rx: 4, fill: 'var(--surface-2)', stroke: 'var(--line-2)' }));
+    svgFc.appendChild(el('text', { x: 477, y: 284, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '解析梯度压缩：约 64× 更少想象步 (63.9×)'));
+    svgFc.appendChild(el('text', { x: 477, y: 301, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, '对比最佳 PPO-WM (16k×32)，非仅靠推演速度取胜'));
+
+    if (fcRead) {
+      fcRead.innerHTML =
+        `<span>动作库规模: <b>${curDataLen} h (${curDataLen}×)</b></span>` +
+        `<span>实测达标算力: <b>${sp.gpuH.toFixed(3)} GPU-h (线性需 ${sp.linH.toFixed(1)} h)</b></span>` +
+        `<span>8 步预测误差: <b>${sp.err.toFixed(5)}</b></span>` +
+        `<span>${ep.lbl} 想象吞吐: <b>${ep.ratio} 快于 Warp</b></span>` +
+        `<span>BPTT vs PPO-WM: <b>64× 步数缩减</b></span>`;
+    }
+  }
+
+  const segFcData = document.getElementById('fc-seg-data');
+  const segFcEnvs = document.getElementById('fc-seg-envs');
+  if (segFcData) V4U.seg(segFcData, (v) => { curDataLen = parseInt(v, 10) || 264; renderFactors(); });
+  if (segFcEnvs) V4U.seg(segFcEnvs, (v) => { curEnvs = parseInt(v, 10) || 16384; renderFactors(); });
+
+  renderHorizon();
+  renderFactors();
+
+  V4U.onTheme(() => {
+    renderHorizon();
+    renderFactors();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../nanoastra/"><span>较新</span>nanoAstra</a><a class="nx" href="../pyrua-lean/"><span>较早</span>PyRUA-Lean</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

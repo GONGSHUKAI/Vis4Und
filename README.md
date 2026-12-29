@@ -7,8 +7,8 @@
 
 ### LLM（7 篇）
 
-- [LLaVA-OneVision-2.5](https://gongshukai.github.io/Vis4Und/papers/llava-onevision-2.5/)（多模态大模型 / Full-Duplex（全双工） · arXiv:2612.38897）— 通过 APC 码流峰值块分词与 Fork-and-Commit 全双工架构，单权重统一离线视频理解与 30 fps 实时流交互。
-- [Full-Duplex Is the Next ReAct](https://gongshukai.github.io/Vis4Und/papers/full-duplex-2027/)（多模态大模型 / Agentic RL / Full-Duplex（全双工） · Blog · Yiwen Shao）— 80 ms 全双工前端与异步推理后台双系统收敛，拆解评测基准、垂直场景、双向编排、全双工视觉、桌面连接层与具身六大方向。
+- [LLaVA-OneVision-2.5](https://gongshukai.github.io/Vis4Und/papers/llava-onevision-2.5/)（多模态大模型 / Full-Duplex · arXiv:2612.38897）— 通过 APC 码流峰值块分词与 Fork-and-Commit 全双工架构，单权重统一离线视频理解与 30 fps 实时流交互。
+- [Full-Duplex Is the Next ReAct](https://gongshukai.github.io/Vis4Und/papers/full-duplex-2027/)（多模态大模型 / Agentic RL / Full-Duplex · Blog · Yiwen Shao）— 80 ms 全双工前端与异步推理后台双系统收敛，拆解评测基准、垂直场景、双向编排、全双工视觉、桌面连接层与具身六大方向。
 - [Frontier SFT Recipe](https://gongshukai.github.io/Vis4Und/papers/frontier-sft/)（大模型 / Agentic RL · Blog · Shuyao Xu）— 系统拆解前沿 SFT 任务覆盖（真实查询、逆向生成与可验证设计任务）与轨迹合成（教师蒸馏、拒绝采样与提示蒸馏）完整配方。
 - [A Visual Guide to Looped Transformers](https://gongshukai.github.io/Vis4Und/papers/looped-transformers/)（大模型 · Blog · Grootendorst）— 图解 Prelude-Core-Coda 深度循环架构，对比 Inkling 2 Mini 与 GLM-5.4 的跨轮稳定门控及长上下文 KV 缓存压缩。
 - [Predicting LoRA Size](https://gongshukai.github.io/Vis4Und/papers/engram-lora-size/)（大模型 · Blog · Engram）— 以香农比特统一度量数据集与适配器，从随机矩阵谱推导单层容量递减律，结合多层超加性标定在 5% 误差内预测最小 LoRA 秩。
@@ -18,10 +18,10 @@
 ### Generation（0 篇）
 
 
-### Robotics（38 篇）
+### Robotics（39 篇）
 
 - [PyRUA-Coder 1.0](https://gongshukai.github.io/Vis4Und/papers/pyrua-coder/)（Robot Harness & RUA · arXiv:2612.17172）— 以可执行 Python 代码与行级残差注释（RCR）替代冗长 CoT，纯仿真训练 27B 模型在单卡 4090 实现 0.91s/轮零样本操控。
-- [OmniRUA](https://gongshukai.github.io/Vis4Und/papers/omnirua/)（Robot Harness & RUA / Full-Duplex（全双工） · GitHub · OmniRUA）— 单张 RTX 5090 上的混合 DeltaNet+注意力基座，以三大状态不变量统一 36 Hz 监控、8.7 ms 原生双语语音唤醒与零幻觉全双工操作。
+- [OmniRUA](https://gongshukai.github.io/Vis4Und/papers/omnirua/)（Robot Harness & RUA / Full-Duplex · GitHub · OmniRUA）— 单张 RTX 5090 上的混合 DeltaNet+注意力基座，以三大状态不变量统一 36 Hz 监控、8.7 ms 原生双语语音唤醒与零幻觉全双工操作。
 - [Neso](https://gongshukai.github.io/Vis4Und/papers/neso/)（Robot Harness & RUA / Simulation · arXiv:2612.02557）— 零示教 Codex+MCP 接口下，借可验证物理进度差分 PGPO（Neso-RL）、树状课程与退火早停千卡时训出 27B 再蒸馏 4B 反超。
 - [Fast-RUA](https://gongshukai.github.io/Vis4Und/papers/fast-rua/)（Robot Harness & RUA · arXiv:2612.06021）— 用 3D Python Harness 卸载几何计算，结合关思考短文本 SFT、开思考 VQA 混训与 650h 轻量 RL 实现亚秒级本地控臂。
 - [Yuheng](https://gongshukai.github.io/Vis4Und/papers/yuheng/)（Robot Harness & RUA / VLA · arXiv:2611.38542）— 以单条示教关键帧为上下文视觉标尺，结合双线性尺度头与语义对齐数据，单次前向输出校准任务进度分。
@@ -29,6 +29,7 @@
 - [RoboUniverse-10K](https://gongshukai.github.io/Vis4Und/papers/robouniverse-10k/)（Robot Harness & RUA / Simulation · arXiv:2611.31002）— 从真实视频自动构建 10,807 个 Harbor 隔离物理环境与 Verified-500 基准，以无 IK 纯关节轨迹 SFT 激活具身编程智能体。
 - [PEAR](https://gongshukai.github.io/Vis4Und/papers/pear/)（Robot Harness & RUA / Simulation · arXiv:2611.18562）— 零示教零外部视觉工具，用三阶段纯仿真强化学习让 27B 推理模型原生输出末端位姿操控双臂真机，通用基准零退化。
 - [nanoAstra](https://gongshukai.github.io/Vis4Und/papers/nanoastra/)（Robot Harness & RUA / VLA · arXiv:2611.29338）— 将 5,310.5h 真机与 UMI 轨迹重组为并发双臂语义动作步，结合 CP-SFT、Wasserstein 数字损失与流式 Prefill 实现零样本操控。
+- [SuperMimic](https://gongshukai.github.io/Vis4Und/papers/supermimic/)（WAM / Simulation · arXiv:2610.28480）— 单可微世界模型摊销全库人形刚体动力学，短程想象 BPTT+Critic 单张 H100 3 小时反超 128 卡 SONIC、降本超 1000× 并零样本迁移 G1 真机。
 - [PyRUA-Lean](https://gongshukai.github.io/Vis4Und/papers/pyrua-lean/)（Robot Harness & RUA · arXiv:2610.01939）— 将工具调用换成可执行 Python cell，700 个仿真实例成功率 63.1% → 71.7%、输入 token 减 65%，GRPO 4B 规划器 18.8% → 44.1%。
 - [EASG](https://gongshukai.github.io/Vis4Und/papers/easg/)（Robot Harness & RUA / VLA · arXiv:2610.12832）— 将 TCP 三维坐标轴与表面深度射线投影至腕部图，配合单行 BNF 与零参数 FSM 语法约束解码打通零样本操控与 0.8B 微调。
 - [MotorMind](https://gongshukai.github.io/Vis4Und/papers/motormind/)（Robot Harness & RUA · arXiv:2609.38078）— 冻结通用 VLM 分饰规划、执行、监控、验证与记忆，输出中层动作交确定性控制器；LIBERO-PRO 零样本 66.7%。
