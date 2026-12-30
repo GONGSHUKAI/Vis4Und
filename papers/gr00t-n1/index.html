@@ -1,0 +1,1403 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=8828cb47">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>GR00T N1：面向通用人形机器人的开源双系统基础模型 · Vis4Und</title>
+<meta name="description" content="GR00T N1（arXiv:2503.14734，NVIDIA GEAR）中文深度精读：将 10 Hz 视觉语言理解（Eagle-2 VLM 第 12 层特征，System 2）与 120 Hz 流匹配扩散 Transformer 实时动作生成（System 1，单张 L40 采样 16 步动作块仅需 63.9 ms）端到端耦合，结合 VQ-VAE 隐动作与 WAN2.1-I2V-14B 合成神经轨迹贯通 8,375.7 小时异构数据金字塔，在跨本体仿真基准与 Fourier GR-1 真机双臂操作上实现显著样本效率跃升。">
+<style>
+.gn-stat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:20px 0 26px;
+}
+@media (max-width:620px){.gn-stat-grid{grid-template-columns:1fr}}
+.gn-stat-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.6 var(--f-serif);
+}
+.gn-stat-card .k{
+  display:block;
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.gn-stat-card .v{
+  display:block;
+  font:600 18px/1.3 var(--f-mono);
+  color:var(--ink);
+  margin-bottom:4px;
+  font-variant-numeric:tabular-nums;
+}
+.gn-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.gn-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+}
+.gn-ctrl-lbl{
+  font:500 12px/1.3 var(--f-sans);
+  color:var(--muted);
+  min-width:68px;
+}
+.gn-center{
+  text-align:center!important;
+}
+.gn-best{
+  color:var(--accent)!important;
+  font-weight:600;
+}
+.gn-dl{
+  margin:6px 0 0;
+  font:400 15px/1.68 var(--f-serif);
+}
+.gn-dl dt{
+  font:600 13.5px/1.4 var(--f-mono);
+  color:var(--ink);
+  margin-top:10px;
+}
+.gn-dl dt:first-child{margin-top:2px}
+.gn-dl dd{
+  margin:2px 0 0;
+  color:var(--ink-2);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2025-03</span>
+      <span>·</span>
+      <span>NVIDIA Technical Report</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2503.14734" target="_blank" rel="noopener">arXiv:2503.14734</a>
+      <span>·</span>
+      <span>NVIDIA GEAR</span>
+    </p>
+    <h1>GR00T N1：面向通用人形机器人的开源双系统基础模型</h1>
+    <p class="blog-subtitle">现实世界中不存在现成的“人形机器人动作互联网”，不同机器人的自由度、传感器与控制模态更将其割裂为一座座数据孤岛。GR00T N1 将 10 Hz 视觉语言认知（System 2）与 120 Hz 流匹配扩散动作生成（System 1）端到端耦合，并用 VQ-VAE 隐动作与视频生成神经轨迹贯通 8,375.7 小时异构数据金字塔，以单一权重统一驱动从单臂机械臂到双臂灵巧手人形机器人的高效技能习得。</p>
+    <p class="blog-byline">
+      GR00T N1: An Open Foundation Model for Generalist Humanoid Robots · NVIDIA GEAR（研究负责人：Linxi "Jim" Fan, Yuke Zhu · 产品负责人：Spencer Huang）·
+      <a href="https://arxiv.org/abs/2503.14734" target="_blank" rel="noopener">arXiv</a> ·
+      <a href="https://github.com/NVIDIA/Isaac-GR00T" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://huggingface.co/datasets/nvidia/PhysicalAI-Robotics-GR00T-X-Embodiment-Sim" target="_blank" rel="noopener">HuggingFace Datasets</a>
+    </p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig2_architecture.png" alt="GR00T N1 双系统 VLA 架构图：Eagle-2 视觉语言主干与交替交叉/自注意力流匹配 DiT">
+      <figcaption>图 1（原文 Figure 3）：GR00T N1 双系统跨本体架构。开源主力模型 <code>GR00T-N1-2B</code> 共 <strong>2.2B</strong> 参数，其中 System 2 采用 <strong>1.34B</strong> 的 Eagle-2 VLM（冻结文本词元化与语言主干，放开视觉编码器端到端微调）抽取第 12 层中间多模态词元；System 1 通过本体专属（浅绿）的状态/动作编码 MLP 与动作解码 MLP 吸收不同自由度异构性，并利用共享的交替交叉注意力与自注意力 DiT 块经 $K=4$ 步流匹配迭代输出 $H=16$ 步连续电机动作块。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>快慢耦合的端到端双系统 VLA（2.2B 参数 · 63.9 ms 动作块延迟）：</strong>借鉴人类认知快慢思考分工，System 2（<strong>Eagle-2 VLM，1.34B</strong>，基于 SmolLM2 + SigLIP-2）在单张 L40 上以 <strong>10 Hz</strong> 解析 $224\times 224$ 视觉观测与自然语言指令，并刻意截取 <strong>LLM 第 12 层中间特征</strong>以兼顾空间几何保留与推理提速；System 1（流匹配 <strong>DiT，约 0.86B 含适配器</strong>）通过交替 Cross-Attention / Self-Attention 与本体专属 MLP 投射器处理可变自由度，在 L40（bf16）上仅需 $K=4$ 步欧拉去噪、耗时 <strong>63.9 ms</strong> 即可采样 $H=16$ 步动作块（闭环控制频率可达 <strong>120 Hz</strong>）。</li>
+          <li><strong>8,375.7 小时（5.929 亿帧）三层异构数据金字塔：</strong>为打破跨本体“数据孤岛”，预训练语料按规模与具身特异度分层组织——底层为 <strong>2,517.0 h</strong> 人类第一视角视频（Ego4D 等 7 大数据集）与互联网图文先验；中层为 DexMimicGen 自动倍增的 <strong>1,742.6 h</strong> 预训练仿真轨迹（含后训练累计在 11 小时内合成 78 万条 / 6,500 h）以及微调 WAN2.1-I2V-14B 生成的 <strong>827.3 h</strong> 反事实神经轨迹（将 88.4 h 内部真机遥操扩增约 $10\times$）；顶层为 <strong>3,288.8 h</strong> 真机轨迹（Fourier GR-1、OXE、AgiBot-Alpha、RH20T-Robot），在至多 1,024 张 H100 上累计消耗约 <strong>50,000 H100 GPU-h</strong> 完成预训练。</li>
+          <li><strong>隐动作（LAPA）与逆动力学（IDM）统一无动作视频训练：</strong>在全部异构视频上联合训练 VQ-VAE 提取量化前连续隐动作嵌入，将无动作标签的人类视频与神经轨迹视作独立的“虚拟 LAPA 本体”，与真机轨迹共享完全相同的流匹配损失。后训练阶段以 1:1 比例混入神经轨迹，在 RoboCasa（30 / 100 / 300 演示）分别带来 <strong>+4.2% / +8.8% / +6.8%</strong> 增益，在真实 GR-1 低数据（10% 遥操）下带来 <strong>+5.8%</strong> 平均成功率提升。</li>
+          <li><strong>跨本体仿真与 Fourier GR-1 真机高样本效率领先：</strong>在涵盖 5 类本体的 57 个仿真任务（100 演示/任务）上平均成功率达 <strong>45.0%</strong>（超越 Diffusion Policy 的 33.4% 与 BC-Transformer 的 26.4%，其中 GR-1 Tabletop 领先 <strong>+17.3</strong> 个百分点，且 30 演示即击败基线 300 演示）；在真实 GR-1 四大类双臂与双机协作任务上，全量数据平均成功率达 <strong>76.8%</strong>（vs Diffusion Policy 46.4%），仅用 <strong>10% 真机数据（42.6%）</strong>即逼近基线全量数据表现。</li>
+        </ul>
+      </div>
+
+      <div class="gn-stat-grid">
+        <div class="gn-stat-card">
+          <span class="k">模型规模与 L40 推理</span>
+          <span class="v">2.2B · 63.9 ms</span>
+          1.34B Eagle-2 第 12 层特征 + K=4 步流匹配采样 H=16 动作块。
+        </div>
+        <div class="gn-stat-card">
+          <span class="k">预训练异构数据金字塔</span>
+          <span class="v">8,375.7 h · 592.9M</span>
+          真机 3,289 h + 人类视频 2,517 h + 仿真 1,743 h + 神经轨迹 827 h。
+        </div>
+        <div class="gn-stat-card">
+          <span class="k">Fourier GR-1 真机成功率</span>
+          <span class="v">76.8% (10%: 42.6%)</span>
+          全量领先 DP +30.4%，10% 低样本仅距 DP 全量（46.4%）3.8%。
+        </div>
+      </div>
+
+      <h2 id="architecture">双系统架构深度拆解：Eagle-2 中层表征与流匹配 DiT</h2>
+      <p>人形机器人要在非结构化人类环境中执行开放指令，必须同时解决两个时间尺度截然不同的问题：一是以开放词汇理解复杂视觉场景、抗干扰定位目标物体并拆解任务语义；二是在高频闭环中协调双臂、灵巧手五指、腰部与颈部的几十个连续自由度。若像早期自回归 VLA（如 RT-2、OpenVLA）那样直接把连续动作离散化为大语言模型的文本词元逐个解码，不仅推理频率被数十亿参数的自回归瓶颈锁死在数赫兹，离散分箱还会损失灵巧操作所需的精细运动平滑度；反之，若将预训练 VLM 当作冻结的高层黑盒规划器去调用底层固定技能库，又会切断感知语义与连续控制之间的端到端梯度闭环。</p>
+      <p>GR00T N1 给出的解法是受认知科学 Kahneman“快与慢”启发的<strong>端到端组合式双系统架构（Dual-System Compositional Architecture，原文 §1 &amp; §2.1）</strong>：由视觉语言模型充当深思熟虑的 <strong>System 2</strong>（L40 上以 <strong>10 Hz</strong> 更新环境语义词元），由条件流匹配扩散 Transformer 充当肌肉反射式的 <strong>System 1</strong>（以交叉注意力读取 System 2 词元，以高达 <strong>120 Hz</strong> 的等效闭环速率输出平滑电机指令），两者同为 Transformer 架构并在同一损失下端到端联合优化。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig5_inference.png" alt="GR00T N1 双系统推理概览：System 2 编码图像与指令词元，System 1 结合本体状态迭代去噪生成电机动作">
+        <figcaption>图 2（原文 Figure 2）：GR00T N1 双系统推理与频率解耦示意。相机图像与语言指令转化为多模态词元序列输入 System 2（VLM，10 Hz）；编码后的视觉语言表征与机器人本体感觉状态（关节位置/速度、基座位姿、末端位姿等）及带噪动作块词元一同送入 System 1（Diffusion Transformer），经流匹配去噪输出高频连续电机动作（120 Hz）。</figcaption>
+      </figure>
+
+      <h3>System 2：Eagle-2 视觉语言主干与第 12 层截断的深层动机</h3>
+      <p>GR00T N1 的 System 2 基于互联网规模图文数据预训练的 <strong>NVIDIA Eagle-2 VLM</strong>（在公开的 <code>GR00T-N1-2B</code> 总计 <strong>2.2B</strong> 参数中占 <strong>1.34B</strong>），其内部由 <strong>SigLIP-2</strong> 图像编码器与 <strong>SmolLM2</strong> 语言模型对齐微调而成。在策略前向与训练过程中，System 2 包含三项直接决定速度与精度的工程设计：</p>
+      <ul>
+        <li><strong>$224 \times 224$ 编码与 Pixel Shuffle 词元压缩：</strong>每帧输入 RGB 图像以 $224 \times 224$ 分辨率送入 SigLIP-2，随后经 <strong>Pixel Shuffle</strong> 空间重排压缩，将单帧图像严格凝练为 <strong>64 个视觉嵌入词元（Image Tokens）</strong>。即便在 RoboCasa 这类同时输入左、右、手腕三路相机视角的本体上，视觉词元总数也仅 $3 \times 64 = 192$ 个，按 VLM 预训练时的多模态对话（Chat）格式与任务指令文本词元拼接后送入 SmolLM2，大幅压低了后续交叉注意力的键值序列开销。</li>
+        <li><strong>抽取 LLM 第 12 层中间表征而非末层输出：</strong>这是论文 §2.1 披露的一项关键经验发现——在 <code>GR00T-N1-2B</code> 中，作者并非取 SmolLM2 最后一层的隐藏态，而是直接截取<strong>第 12 层（中间层）</strong>输出形状为 $(\text{Batch} \times L_{\text{seq}} \times D_{\text{hidden}})$ 的视觉语言特征 $\phi_t$ 喂给 System 1。实验表明，中层截取带来了<strong>“推理更快 + 下游策略成功率更高”的双赢</strong>：一方面直接省去了第 12 层之后的全部 LLM Transformer 层前向计算；另一方面，自回归 VLM 越靠近末层，其特征分布越向离散下一词元（Next-token）分类概率空间坍缩，反而丢失了对机械臂抓取至关重要的细粒度二维/三维空间几何特征。</li>
+        <li><strong>冻结语言主干 + 放开视觉编码器 + OWL-v2 辅助定位损失：</strong>如原文 Table 5 与 Appendix E 所示，无论在预训练还是后训练阶段，GR00T N1 始终<strong>冻结 VLM 的文本词元化器与语言组件</strong>（防止规模有限的机器人指令冲刷掉互联网预训练赋予的开放词汇组合泛化能力），同时<strong>解冻 SigLIP-2 视觉编码器</strong>与 System 1 联合训练以适应机器人第一视角与手腕近距视角。此外，为显式锚定空间注意力，训练期使用 <strong>OWL-v2</strong> 开放词汇检测器为每帧自动标出指令目标物体的边界框归一化中心坐标 $\mathbf{x}_{\text{gt}} \in [0, 1]^2$，在视觉语言嵌入词元顶部挂载线性层最小化辅助定位损失 $\mathcal{L}_{\text{det}} = \| \mathbf{x}_{\text{pred}} - \mathbf{x}_{\text{gt}} \|^2$，使总训练目标写为 $\mathcal{L} = \mathcal{L}_{\text{fm}} + \mathcal{L}_{\text{det}}$。</li>
+      </ul>
+
+      <h3>System 1：跨本体 MLP 投射器与交替注意力流匹配 DiT</h3>
+      <p>不同机器人的状态与动作向量无论在物理语义还是维度上都大相径庭：RoboCasa 中的单臂 Panda 是 7 维相对末端位姿加夹爪，而 Fourier GR-1 则是双臂、双五指灵巧手外加腰部与颈部的全身高维关节组合。GR00T N1 没有强行拼凑稀疏零填充大向量，而是效仿 Octo 的多头思路并进一步放开跨双系统端到端微调，采用<strong>“两端本体专属轻量 MLP + 中间全共享流匹配 DiT”</strong>的三明治结构：</p>
+      <ul>
+        <li><strong>本体专属编码器与解码器（Embodiment-Specific Adapters）：</strong>每个机器人本体（以及无动作视频对应的虚拟 <code>LAPA</code> 本体）各自拥有一组独立的 <code>State Encoder MLP</code>、<code>Action Encoder MLP</code> 与 <code>Action Decoder MLP</code>。其中状态编码器将当前本体感觉状态投影至共享隐藏维度的状态词元 $q_t$；动作编码器（沿用 $\pi_0$ 设计）将流匹配时间步 $\tau \in [0,1]$ 与长度 $H=16$ 的带噪动作块 $A_t^\tau = [a_t^\tau, a_{t+1}^\tau, \dots, a_{t+H-1}^\tau]$ 一并投影为 $H$ 个共享维度动作词元；在穿过共享 DiT 主干后，动作解码器仅截取末尾 $H=16$ 个词元还原回目标本体的原生控制空间。</li>
+        <li><strong>跨本体状态与动作空间标准化规范（Appendix D.2 &amp; LeRobot 扩展格式）：</strong>在接入专属 MLP 之前，作者还在数据层做了最大程度的空间统一：(1) <strong>状态中的末端旋转</strong>统一转换为无奇异点且连续的 <strong>6D 旋转表示</strong>；(2) <strong>动作中的末端旋转</strong>统一采用紧凑平滑的 <strong>轴角（Axis-Angle）表示</strong>；(3) 关节位置/动作与末端位置/旋转均施加 <strong>Min-Max 归一化</strong>；(4) 向量通道严格遵循“从左臂到右臂：<code>[末端旋转, 末端位置, 夹爪闭合度]</code>”的规范排列。底层存储则在 HuggingFace <strong>LeRobot</strong>（Parquet 表格 + MP4 视频 + JSON 元数据）之上新增强制的 <code>meta/modality.json</code> 配置文件，显式声明每个维度的语义字段、旋转参数化类型及粗/细多级任务标注。</li>
+        <li><strong>交替 Cross-Attention / Self-Attention 与 AdaLN 条件化：</strong>System 1 主干 $V_\theta$ 是通过自适应层归一化（<strong>Adaptive LayerNorm, AdaLN</strong>）注入去噪时间步条件的 Diffusion Transformer。与 $\pi_0$ 采用混合专家（Mixture-of-Experts）在共享自注意力序列中拼接图文与动作词元的架构不同（原文 §5），$V_\theta$ 借鉴 Flamingo 与 VIMA，采用<strong>交替堆叠的交叉注意力块与自注意力块</strong>：自注意力块仅在精简的内部序列 $[q_t, A_t^\tau]$ 上运算以捕获关节耦合与 16 步轨迹连续性；交叉注意力块则以 $[q_t, A_t^\tau]$ 为 Query，向已缓存的 System 2 视觉语言词元 $\phi_t$ 检索视觉场景与指令目标。这一解耦既允许自由替换任意 VLM 主干与截断层，又令 $K$ 次去噪迭代无需重复运行沉重的 VLM 前向。</li>
+      </ul>
+
+      <h3>流匹配目标函数、Beta 时间步分布与欧拉积分</h3>
+      <p>给定时间步 $t$ 的真实专家动作块 $A_t = [a_t, a_{t+1}, \dots, a_{t+H-1}]$（实现中固定动作块视野 $H = 16$）、采样自标准正态分布的高斯噪声 $\epsilon \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ 以及连续流匹配时间步 $\tau \in [0, 1]$，线性插值加噪动作块构造为：</p>
+      <div class="eq">
+        $$A_t^\tau = \tau A_t + (1 - \tau)\epsilon, \qquad \tau \in [0, 1], \qquad \epsilon \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$$
+      </div>
+      <p>DiT 网络 $V_\theta(\phi_t, A_t^\tau, q_t)$ 通过回归线性传输路径上的去噪向量场来最小化流匹配均方误差（原文 §2.1 Eq. 1），其中时间步 $\tau$ 并非均匀采样，而是沿用 $\pi_0$ 采用偏向低 $\tau$（高噪声段）的缩放 Beta 分布：</p>
+      <div class="eq">
+        $$\mathcal{L}_{\text{fm}}(\theta) = \mathbb{E}_{\tau}\Big[ \big\| V_\theta(\phi_t, A_t^\tau, q_t) - (\epsilon - A_t) \big\|^2 \Big], \qquad p(\tau) = \mathrm{Beta}\!\left(\frac{s - \tau}{s};\, 1.5,\, 1\right),\; s = 0.999$$
+      </div>
+      <p>推理阶段，先从先验分布随机采样纯高斯噪声 $A_t^0 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$，在固定单次 System 2 特征 $\phi_t$ 与当前状态 $q_t$ 的条件下，执行 $K$ 步前向欧拉（Forward Euler）积分生成完整动作块（所有本体实测仅需 <strong>$K = 4$</strong> 步即足够平滑精准）：</p>
+      <div class="eq">
+        $$A_t^{\tau + 1/K} = A_t^\tau + \frac{1}{K}\, V_\theta(\phi_t, A_t^\tau, q_t), \qquad K = 4$$
+      </div>
+      <p style="font-size:15px;color:var(--muted);">注（向量场符号约定核对）：上方严格保留原文 §2.1 印刷公式。从数学导数看，对 $A_t^\tau = \tau A_t + (1-\tau)\epsilon$ 关于 $\tau$ 求导给出从 $\tau=0$（纯噪声 $\epsilon$）流向 $\tau=1$（无噪动作 $A_t$）的正向速度场 $\frac{\mathrm{d}A_t^\tau}{\mathrm{d}\tau} = A_t - \epsilon$；原文在 Eq. (1) 中沿用了 $\pi_0$（定义反向噪声目标 $\epsilon - A_t$）的书写习惯，在实际开源仓库 <code>Isaac-GR00T</code> 中，从 $\tau=0 \to 1$ 的前向欧拉推进与训练速度场方向 $A_t - \epsilon$ 严格正负自洽。同时，$\mathrm{Beta}(\frac{0.999-\tau}{0.999}; 1.5, 1)$ 在 $\tau \to 0$ 处概率密度更高，相当于把更多训练梯度分配给决定整体抓取方向与手别选择的早期高噪去噪步。</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>架构与系统指标</th>
+              <th>预训练设定</th>
+              <th>后训练 / 推理部署规格</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>模型参数切分</td>
+              <td class="num">总计 2.2B（Eagle-2 VLM 1.34B）</td>
+              <td>System 1 DiT + 跨本体 MLP 适配器约 0.86B</td>
+            </tr>
+            <tr>
+              <td>VLM 特征与冻结策略</td>
+              <td>冻结文本词元化/LLM · 解冻视觉编码器</td>
+              <td>截取第 12 层特征 $\phi_t$ · $224^2$ Pixel Shuffle 64 词元/帧</td>
+            </tr>
+            <tr>
+              <td>动作块与采样步数</td>
+              <td class="num">$H = 16$ · $\mathrm{Beta}(\frac{0.999-\tau}{0.999}; 1.5, 1)$</td>
+              <td class="num">$K = 4$ 步前向欧拉积分 · L40 (bf16) 采样延迟 63.9 ms</td>
+            </tr>
+            <tr>
+              <td>双系统运行频率</td>
+              <td>真机 GR-1 遥操采集频率 20 Hz</td>
+              <td class="num">System 2 推理 10 Hz · System 1 闭环动作高达 120 Hz</td>
+            </tr>
+            <tr>
+              <td>优化器与调度（Table 5）</td>
+              <td class="num">AdamW · lr $1\times 10^{-4}$ · wd $1\times 10^{-5}$</td>
+              <td class="num">$\beta=(0.95, 0.999),\ \epsilon=10^{-8}$ · 余弦退火（Warmup 0.05）</td>
+            </tr>
+            <tr>
+              <td>全局批大小与步数</td>
+              <td class="num">Batch 16,384 · 200,000 步</td>
+              <td class="num">Batch 1,024（DexMG 为 128）· 20,000–60,000 步（默认 60k）</td>
+            </tr>
+            <tr>
+              <td>集群与单卡微调资源</td>
+              <td class="num">至多 1,024×H100 · ~50,000 H100 GPU-h</td>
+              <td>单张 A6000 受限微调：仅调 Adapter+DiT 批上限 200；调视觉编码器批上限 16</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="blog-figure viz" id="viz-dual-system">
+        <div class="viz-h">
+          <b>交互推演 1 · 双系统耦合拓扑与 K=4 步流匹配去噪推演器</b>
+          <span id="ds-badge">Fourier GR-1 · k = 4/4 (τ = 1.00) · L40 bf16: 63.9 ms</span>
+        </div>
+        <div class="gn-ctrl-stack">
+          <div class="gn-ctrl-row">
+            <span class="gn-ctrl-lbl">本体与模态</span>
+            <div class="seg" id="ds-seg-emb" role="group" aria-label="切换机器人本体或无动作视频隐动作模态">
+              <button type="button" data-v="gr1" aria-pressed="true">Fourier GR-1 人形</button>
+              <button type="button" data-v="robocasa">RoboCasa 单臂 Panda</button>
+              <button type="button" data-v="dexmg">DexMG 双臂套件</button>
+              <button type="button" data-v="lapa">无动作视频 (LAPA 虚拟本体)</button>
+            </div>
+          </div>
+          <div class="gn-ctrl-row">
+            <span class="gn-ctrl-lbl">欧拉去噪步</span>
+            <div class="seg" id="ds-seg-step" role="group" aria-label="切换 K=4 流匹配欧拉去噪步">
+              <button type="button" data-v="0">k=0 (τ=0.00 纯噪声)</button>
+              <button type="button" data-v="1">k=1 (τ=0.25)</button>
+              <button type="button" data-v="2">k=2 (τ=0.50)</button>
+              <button type="button" data-v="3">k=3 (τ=0.75)</button>
+              <button type="button" data-v="4" aria-pressed="true">k=4 (τ=1.00 输出动作块)</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-dual-system" viewBox="0 0 640 388" role="img" aria-label="GR00T N1 双系统架构数据流、跨本体适配器参数共享状态与 K=4 流匹配欧拉去噪轨迹演化图"></svg>
+        </div>
+        <div class="viz-read" id="ds-read"></div>
+        <figcaption>严格依据原文 §2.1–§2.3 与 Appendix D/E 构建。切换不同本体观察专属 MLP 投射器与相机视角词元数（每路 $224^2$ 图像 64 词元）如何汇入共享 DiT 主干；切换“无动作视频 (LAPA)”观察人类视频如何旁路物理状态、以 VQ-VAE 连续隐动作为虚拟本体目标参与联合预训练；切换 $k=0\dots 4$ 观察单次 System 2 缓存下 $K=4$ 步前向欧拉去噪过程。</figcaption>
+      </figure>
+
+      <h2 id="data-pyramid">数据金字塔、VQ-VAE 隐动作与视频生成神经轨迹</h2>
+      <p>大语言模型与多模态模型之所以能涌现出强大的零样本泛化与快速微调能力，根基在于数万亿词元的同构互联网语料。然而在物理具身世界，采集真机人形双臂+五指灵巧手遥操不仅极度昂贵（人类操作员产能与工时严格线性绑定），即便把学术界现有的异构机器人数据池（如 Open X-Embodiment）拼在一起，也会因为本体构型、相机机位、自由度与控制频率互不兼容而沦为碎片化的“群岛”。</p>
+      <p>为此，GR00T N1 放弃了“把数据当作扁平同质池”的做法，转而构建了一座总规模达 <strong>5.929 亿帧（592.9M Frames）、8,375.7 小时</strong>的三层<strong>异构数据金字塔（Data Pyramid，原文 §1、§2.2 &amp; §3）</strong>：自底向上，数据总量逐级收敛，而物理具身专属性与可执行精度逐级升高。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig1_data_pyramid.png" alt="GR00T N1 机器人基础模型训练的三层数据金字塔：底层 Web 与人类视频、中层合成数据、顶层真机数据">
+        <figcaption>图 3（原文 Figure 1）：机器人基础模型训练数据金字塔。底层由海量互联网图文语料与人类第一视角视频（Ego4D、EPIC-KITCHENS 等）提供广泛的视觉可供性与人类行为先验；中层由物理仿真自动倍增轨迹与视频扩散模型合成的神经轨迹低成本填充反事实操作多样性；塔尖由高保真物理真机遥操轨迹锚定真实具身动力学执行。</figcaption>
+      </figure>
+
+      <h3>三层预训练语料构成与动作扩增矩阵</h3>
+      <p>下表汇总了原文 Table 1（三种数据生成技术对三类数据源的适用矩阵）与 Appendix Table 6（预训练语料四大类别精确帧数与时长统计）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>金字塔层级与数据源</th>
+              <th class="num">帧数</th>
+              <th class="num">时长 (h)</th>
+              <th>核心子集构成</th>
+              <th>训练监督与扩增策略</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>顶层 · 真机机器人数据</td>
+              <td class="num">262.3M</td>
+              <td class="num">3,288.8</td>
+              <td>内部 GR-1 遥操 (88.4 h) · AgiBot-Alpha (1,979.4 h, 100 机 14 万条) · OXE 7 子集 (1,158.5 h) · RH20T-Robot (62.5 h)</td>
+              <td>真实电机动作 <strong>GT</strong> + <strong>LAPA</strong> 隐动作（并作为中层神经/仿真扩增种子）</td>
+            </tr>
+            <tr>
+              <td>中层 A · 物理仿真合成</td>
+              <td class="num">125.5M</td>
+              <td class="num">1,742.6</td>
+              <td>基于 RoboCasa 构建 54 种源-目标容器组合 × 10k = <strong>54 万条</strong> GR-1 带干扰物桌面重排（含后训练累计 <strong>11 h 合成 78 万条 / 6,500 h</strong>）</td>
+              <td>DexMimicGen 对象中心分段变换与 <code>mink</code> 全身 IK 回放校验：<strong>GT</strong> + <strong>LAPA</strong></td>
+            </tr>
+            <tr>
+              <td>中层 B · 合成神经轨迹</td>
+              <td class="num">23.8M</td>
+              <td class="num">827.3</td>
+              <td>LoRA 微调 WAN2.1-I2V-14B 将 88.4 h 内部真机遥操扩增约 <strong>$10\times$</strong>（约 30 万条反事实视频，消耗 ~105k L40 GPU-h）</td>
+              <td><strong>LAPA</strong> 隐动作 + 真机训练的 <strong>IDM</strong> 逆动力学伪动作</td>
+            </tr>
+            <tr>
+              <td>底层 · 人类第一视角视频</td>
+              <td class="num">181.3M</td>
+              <td class="num">2,517.0</td>
+              <td>Ego4D (2,144.7 h) · HoloAssist (169.6 h) · Ego-Exo4D (123.0 h) · EPIC-KITCHENS (31.7 h) · Assembly-101 · RH20T-Human · HOI4D</td>
+              <td>无物理动作标签，统一抽取 <strong>LAPA</strong> 连续隐动作作为流匹配目标（外加 Web VLM 基座）</td>
+            </tr>
+            <tr>
+              <td><strong>预训练语料总计</strong></td>
+              <td class="num"><strong>592.9M</strong></td>
+              <td class="num"><strong>8,375.7</strong></td>
+              <td>横跨单臂、双臂、人形灵巧手与人类手物交互共 19 个数据集</td>
+              <td>跨全金字塔异构混合采样，端到端优化 $\mathcal{L}_{\text{fm}} + \mathcal{L}_{\text{det}}$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>在塔尖的内部 <code>GR-1 Humanoid Pre-Training Dataset</code>（<strong>88.4 h / 6.4M 帧，20 Hz</strong>）采集中，操作员佩戴 <strong>VIVE Ultimate Tracker</strong> 捕捉双腕 6-DoF 位姿、佩戴 <strong>Xsens Metagloves</strong> 追踪五指关节（采集栈同时兼容 Apple Vision Pro 与 Leap Motion），经逆运动学实时重定向至 Fourier GR-1 并同步记录头戴第一视角相机画面与低维本体状态；标注同时包含“抓取、移动、放置”<strong>细粒度原子动作注释</strong>与聚合后的<strong>粗粒度高层任务注释</strong>。而在中层仿真侧，作者仅用 Leap Motion 采集了<strong>数十条</strong>人类源演示，便借助 <strong>DexMimicGen</strong> 自动切分以单个物体为中心的子任务片段，在随机摆放且混有干扰物与干扰容器（迫使模型关注语言指令）的新场景中保持末端与物体相对位姿不变地插值拼接，并仅保留仿真验证成功的轨迹，以极低人力成本构建了 54 万条预训练人形操作轨迹。</p>
+
+      <details class="fold">
+        <summary>展开查看全部 19 个预训练数据集逐项统计明细（完整还原原文 Appendix Table 6）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>数据集名称</th>
+                  <th class="num">总帧数</th>
+                  <th class="num">时长 (hr)</th>
+                  <th class="num">FPS</th>
+                  <th>相机机位</th>
+                  <th>金字塔类别</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>GR-1 Teleop Pre-Training</td><td class="num">6.4M</td><td class="num">88.4</td><td class="num">20</td><td>Egocentric</td><td>Real robot</td></tr>
+                <tr><td>DROID (OXE)</td><td class="num">23.1M</td><td class="num">428.3</td><td class="num">15</td><td>Left, Right, Wrist</td><td>Real robot</td></tr>
+                <tr><td>RT-1 (OXE)</td><td class="num">3.7M</td><td class="num">338.4</td><td class="num">3</td><td>Egocentric</td><td>Real robot</td></tr>
+                <tr><td>Language Table (OXE)</td><td class="num">7.0M</td><td class="num">195.7</td><td class="num">10</td><td>Front-facing</td><td>Real robot</td></tr>
+                <tr><td>Bridge-v2 (OXE)</td><td class="num">2.0M</td><td class="num">111.1</td><td class="num">5</td><td>Shoulder, left, right, wrist</td><td>Real robot</td></tr>
+                <tr><td>MUTEX (OXE)</td><td class="num">362K</td><td class="num">5.0</td><td class="num">20</td><td>Wrist</td><td>Real robot</td></tr>
+                <tr><td>Plex (OXE)</td><td class="num">77K</td><td class="num">1.1</td><td class="num">20</td><td>Wrist</td><td>Real robot</td></tr>
+                <tr><td>RoboSet (OXE)</td><td class="num">1.4M</td><td class="num">78.9</td><td class="num">5</td><td>Left, Right, Wrist</td><td>Real robot</td></tr>
+                <tr><td>AgiBot-Alpha</td><td class="num">213.8M</td><td class="num">1,979.4</td><td class="num">30</td><td>Egocentric, left, right</td><td>Real robot</td></tr>
+                <tr><td>RH20T-Robot</td><td class="num">4.5M</td><td class="num">62.5</td><td class="num">20</td><td>Wrist</td><td>Real robot</td></tr>
+                <tr><td>Ego4D</td><td class="num">154.4M</td><td class="num">2,144.7</td><td class="num">20</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>Ego-Exo4D</td><td class="num">8.9M</td><td class="num">123.0</td><td class="num">30</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>Assembly-101</td><td class="num">1.4M</td><td class="num">19.3</td><td class="num">20</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>HOI4D</td><td class="num">892K</td><td class="num">12.4</td><td class="num">20</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>HoloAssist</td><td class="num">12.2M</td><td class="num">169.6</td><td class="num">20</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>RH20T-Human</td><td class="num">1.2M</td><td class="num">16.3</td><td class="num">20</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>EPIC-KITCHENS</td><td class="num">2.3M</td><td class="num">31.7</td><td class="num">20</td><td>Egocentric</td><td>Human</td></tr>
+                <tr><td>GR-1 Simulation Pre-Training</td><td class="num">125.5M</td><td class="num">1,742.6</td><td class="num">20</td><td>Egocentric</td><td>Simulation</td></tr>
+                <tr><td>GR-1 Neural Videos</td><td class="num">23.8M</td><td class="num">827.3</td><td class="num">8</td><td>Egocentric</td><td>Neural-generated</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>VQ-VAE 隐动作（Latent Actions）：把无标签人手视频变成“虚拟本体”</h3>
+      <p>金字塔底层的 2,517 小时人类第一视角视频与中层的 827.3 小时合成神经视频没有一行电机指令。早期工作往往只能用人类视频做对比学习或掩码重建来预训练冻结的视觉编码器，无法直接监督动作生成模块 System 1。GR00T N1 引入基于 VQ-VAE 的隐动作学习（源自 LAPA 思想，但做了面向流匹配与跨本体联合的关键改造，原文 §2.2）：</p>
+      <ol>
+        <li><strong>未来帧重建信息瓶颈：</strong>VQ-VAE 编码器接收相隔固定窗口步长 $H$ 的当前帧 $x_t$ 与未来帧 $x_{t+H}$，将其压缩并映射至离散码本中的最近邻隐向量 $z_t$；解码器仅输入<strong>当前帧 $x_t$ 与隐动作 $z_t$</strong> 来重建未来帧 $\hat{x}_{t+H}$。由于静态背景信息已包含在 $x_t$ 中，受限的码本瓶颈迫使 $z_t$ 纯粹编码“从 $x_t$ 变为 $x_{t+H}$ 所发生的运动变化”。</li>
+        <li><strong>全异构语料共享码本实现跨本体运动对齐：</strong>作者并非只在人类视频上训练 VQ-VAE，而是在<strong>所有人类视频、仿真视频与多种真机数据集上联合训练同一个 VQ-VAE 模型</strong>。图 4 直观展示了这一设计的涌现效应：用相近的隐动作向量在 8 种截然不同的本体（人手、单臂 Panda、双臂夹爪、GR-1 灵巧手等）中检索 $(x_t, x_{t+H})$ 帧对，竟高度一致地对应同一物理运动语义（左侧全部为“右臂/右手向左移动”，右侧全部为“右臂/右手向右移动”）。</li>
+        <li><strong>提取量化前连续嵌入接入统一流匹配损失：</strong>VQ-VAE 训练收敛后，其编码器即被固定为通用视觉逆动力学特征提取器。在 GR00T N1 预训练时，给定任意 $(x_t, x_{t+H})$，系统抽取编码器<strong>量化前的连续嵌入（Continuous Pre-quantized Embedding）</strong>作为监督标签，并将其注册为一个独立的<strong>虚拟“LAPA 本体”</strong>——拥有专属的 Action Encoder/Decoder MLP，却直接穿过同一个共享 DiT 主干最小化公式 (1) 的连续流匹配损失 $\mathcal{L}_{\text{fm}}$。不仅无标签人类视频借此进入端到端动作流匹配训练，连带真实动作标签的机器人数据也会同时用“真实动作 + LAPA 隐动作”双重目标训练，进一步拉近人手先验与机器人执行空间的几何结构。</li>
+      </ol>
+
+      <figure class="blog-figure">
+        <img src="fig/fig3_latent_action.png" alt="跨 8 种不同机器人与人类本体的 VQ-VAE 隐动作近邻检索结果：左为右臂左移，右为右臂右移">
+        <figcaption>图 4（原文 Figure 4）：跨本体统一的 VQ-VAE 隐动作空间。在全量异构数据上联合训练 VQ-VAE 后，按相近隐动作嵌入检索出的 $(x_t, x_{t+H})$ 帧对跨越 8 种机器人与人类第一视角本体呈现出一致的物理动作语义——左组统一对应“右臂（或右手）向左移动”，右组统一对应“右臂（或右手）向右移动”。</figcaption>
+      </figure>
+
+      <h3>神经轨迹（Neural Trajectories）：以微调视频世界模型 10 倍扩增真机反事实场景</h3>
+      <p>人类视频提供了宽广的语义先验，但存在人手与机器人手爪之间的外观鸿沟；物理仿真提供了精确标签，却难以逼真模拟柔性袋、散装螺钉倾倒或复杂铰接阻尼。GR00T N1 在金字塔中层开辟了第二条合成路径——将互联网预训练视频生成模型微调为<strong>可控机器人神经轨迹生成器（原文 §2.2、§3.2 &amp; Appendix E）</strong>，通过四步闭环将 88.4 小时的内部 GR-1 真机遥操约 <strong>$10\times$</strong> 放大为 <strong>827.3 小时（约 30 万条）</strong>反事实轨迹：</p>
+      <ul>
+        <li><strong>第一步 · 商用 MLLM 反事实指令组合扩增：</strong>提取已采集真机轨迹的初始帧（图 5 红框），调用商用多模态大模型识别桌面上所有物体与容器，自动枚举物理上可行的反事实指令模板 <code>"pick up {object} from {location A} to {location B}"</code>（例如在同一张初始桌面上改换使用左手或右手、替换待抓取的目标物体或更换放置容器）。</li>
+        <li><strong>第二步 · 图生视频模型 LoRA 微调与大规模生成：</strong>在 3,000 条带语言标注的真机样本（统一下采样为 <strong>480P 分辨率、81 帧</strong>；研究过程中探索了 Cosmos、CogVideoX 与 WAN2.1，最终流水线基于 <strong>WAN2.1-I2V-14B</strong> 配合 <strong>LoRA</strong> 微调 100 个 epoch）上适配机器人动力学外观。单张 L40 GPU 生成 1 秒视频约耗时 <strong>2 分钟</strong>，团队动用 <strong>3,600 张 L40 GPU</strong> 连续运行约 1.5 天（总计约 <strong>105,000 L40 GPU-h</strong>），生成了 827.3 小时神经视频（对于 RoboCasa 等多相机任务，还可将多路视角拼接为四宫格网格同步生成，并支持首尾相接多轮生成长程复合轨迹）。</li>
+        <li><strong>第三步 · MLLM 视觉裁判过滤与失败视频重标注回收：</strong>为抑制视频扩散模型的指令幻觉与物理失真，每段生成视频均匀抽取 <strong>8 帧</strong>送入商用多模态大模型充当裁判（Judge），筛除未精确执行文本指令的片段；被筛除的视频并非直接作废，而是下采样至 <strong>256P × 16 帧</strong>重新生成贴合实际画面的文字描述（Re-captioning）后回收利用。</li>
+        <li><strong>第四步 · LAPA + 本体专属 DiT-IDM 双重伪动作标注：</strong>除提取通用 LAPA 隐动作外，作者还复用 System 1 的 DiT + SigLIP-2 视觉特征架构，在可用真机数据上单独训练了本体专属<strong>逆动力学模型（IDM，Appendix E）</strong>——仅以首尾两帧图像 $(x_t, x_{t+H})$ 为条件（初步实验表明加入机器人状态或更多中间帧对验证集精度无显著增益），用流匹配目标训练 30K–60K 步，直接为神经轨迹打上与真实机器人动作空间对齐的伪动作块。在下游低数据后训练扩增时，视频生成模型与 IDM <strong>严格仅在下游受限演示集（例如真机 10% 数据）上微调</strong>以确保零数据泄漏，再按 <strong>1:1 采样比例</strong>与真实演示联合后训练。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig4_neural_trajectories.jpg" alt="基于视频生成模型从同一初始帧（红框）生成的反事实机器人神经轨迹示例">
+        <figcaption>图 5（原文 Figure 5）：微调视频生成模型合成的反事实神经轨迹（红框标示条件初始帧）。前 3 行从完全相同的初始桌面出发，通过切换提示词分别控制右手抓黄瓜入篮、左手抓喷雾瓶入篮、左手抓喷雾瓶入米色碗；第 4–5 行在同一初始帧上切换抓取易拉罐或青苹果放入平底锅；第 6 行生成了刚体仿真器极难高效建模的“网杯倾倒细小五金工具入透明盒”轨迹；末行则展示了从仿真初始帧出发将土豆放入微波炉并关门的长程序列。</figcaption>
+      </figure>
+
+      <h2 id="evaluation">跨本体仿真基准与 Fourier GR-1 真机评测</h2>
+      <p>为了系统检验异构预训练对不同机械构型与低样本适应的真实增益，作者在<strong>三大跨本体仿真基准（共 57 个任务）</strong>与<strong>真实 Fourier GR-1 双臂灵巧手人形平台（2 个预训练直测任务 + 4 大类共 13 个后训练任务）</strong>上对比了 <code>GR00T-N1-2B</code> 与两类代表性从头训练模仿学习基线：RoboMimic 中的 <strong>BC-Transformer</strong>（输入 10 帧历史观测，经 Transformer + 高斯混合模型 GMM 预测未来 10 步动作）与 <strong>Diffusion Policy</strong>（基于 U-Net 的动作扩散策略，输入单帧观测一次性去噪生成 16 步动作）。</p>
+
+      <h3>跨本体仿真评测：57 个任务横跨单臂、双臂与全身人形</h3>
+      <p>三大仿真基准梯次覆盖了从经典单臂厨房操作到高维双臂灵巧手协同的构型跨度（原文 §4.1）：</p>
+      <ul>
+        <li><strong>RoboCasa Kitchen（24 个任务，单臂 Franka Panda）：</strong>源自 RoboCasa 的 24 个厨房原子技能（抓放、开关单/双门与抽屉、按咖啡机按钮、旋水龙头与炉灶旋钮、拨动水槽出水口等），每任务公开数据集含 MimicGen 生成的 3,000 条演示；观测包含左、右、手腕 <strong>3 路 RGB 图像</strong>及末端/基座位姿与夹爪状态，输出相对末端位姿与夹爪动作。</li>
+        <li><strong>DexMimicGen Cross-Embodiment Suite（DexMG，9 个任务，3 类双臂本体）：</strong>每类双臂本体各含 3 个高精度双臂协同任务（每任务生成 1,000 条演示）：(1) <em>双臂 Panda + 平行夹爪</em>（穿孔 Threading、三件套组装、双臂搬运 Transport）；(2) <em>双臂 Panda + 灵巧手</em>（清理盒、清理抽屉、双臂托盘抬升）；(3) <em>GR-1 人形 + 灵巧手</em>（倾倒 Pouring、冲泡咖啡、易拉罐分拣，状态/动作涵盖双臂、双灵巧手及腰颈关节）。</li>
+        <li><strong>GR-1 Tabletop Tasks（24 个任务，Fourier GR-1 + 灵巧手）：</strong>专为镜像真实人形实验构建的数字孪生基准（每任务 1,000 条演示），采用头戴第一视角<strong>单路 RGB 相机</strong>，控制双臂、双 Fourier 灵巧手与腰颈关节；包含 <strong>18 个带干扰物与干扰容器的物体重排任务</strong>（其“源容器 → 目标容器”组合在预训练 54 组中<strong>完全未见</strong>，必须理解语言指令排除干扰）以及 <strong>6 个铰接容器操作任务</strong>（将物体放入橱柜、抽屉或微波炉并关门）。</li>
+      </ul>
+      <p>所有仿真实验遵循 RoboCasa 标准协议：后训练默认批大小 1,024（DexMG 因单本体任务少设为 128）、训练 60k 步，每 500 步保存检查点，报告<strong>最后 5 个检查点各评估 100 次试验的最大平均成功率</strong>。下表完整整合原文 Table 2（100 演示/任务主对比表）与 Appendix Table 3 / Figure 10（30 / 100 / 300 演示多数据量扩展对比）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>模型与训练数据档位</th>
+              <th class="num">RoboCasa (24)</th>
+              <th class="num">DexMG (9)</th>
+              <th class="num">GR-1 Tabletop (24)</th>
+              <th class="num">57 任务加权平均</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>BC-Transformer (100)</td>
+              <td class="num">26.3%</td>
+              <td class="num">53.9%</td>
+              <td class="num">16.1%</td>
+              <td class="num">26.4%</td>
+            </tr>
+            <tr>
+              <td>Diffusion Policy (100)</td>
+              <td class="num">25.6%</td>
+              <td class="num">56.1%</td>
+              <td class="num">32.7%</td>
+              <td class="num">33.4%</td>
+            </tr>
+            <tr>
+              <td><strong>GR00T-N1-2B (100)</strong></td>
+              <td class="num gn-best">32.1%</td>
+              <td class="num gn-best">66.5%</td>
+              <td class="num gn-best">50.0%</td>
+              <td class="num gn-best">45.0%</td>
+            </tr>
+            <tr>
+              <td>Diffusion Policy (30)</td>
+              <td class="num">14.7%</td>
+              <td class="num">23.7%</td>
+              <td class="num">21.3%</td>
+              <td class="num">18.9%</td>
+            </tr>
+            <tr>
+              <td><strong>GR00T-N1-2B (30)</strong></td>
+              <td class="num gn-best">17.4%</td>
+              <td class="num gn-best">29.6%</td>
+              <td class="num gn-best">43.2%</td>
+              <td class="num gn-best">30.2%</td>
+            </tr>
+            <tr>
+              <td>Diffusion Policy (300)</td>
+              <td class="num">43.2%</td>
+              <td class="num">68.4%</td>
+              <td class="num">40.4%</td>
+              <td class="num">46.0%</td>
+            </tr>
+            <tr>
+              <td><strong>GR00T-N1-2B (300)</strong></td>
+              <td class="num gn-best">49.6%</td>
+              <td class="num gn-best">74.2%</td>
+              <td class="num gn-best">49.3%</td>
+              <td class="num gn-best">53.4%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:14px;color:var(--muted);margin-top:-10px;">表 2（原文 Table 2 与 Appendix Table 3 汇总）：三大跨本体仿真基准平均成功率。注：原文主文 Table 2 在 100 演示档针对 DexMG 采用了小批大小（Batch 128）获得 <code>66.5%</code>（对应 DP <code>56.1%</code>，57 任务总加权平均 <code>45.0% vs 33.4%</code>）；附录 Table 3 与 Figure 10 的 30/100/300 全档位扫描中 DexMG 100 演示组为 <code>58.5% vs 46.9%</code>，此处两套原始实测值均如实列出（30/300 档 57 任务加权均值按 $\frac{24\cdot R + 9\cdot D + 24\cdot G}{57}$ 核算）。</p>
+
+      <p>两组极具说服力的现象值得特别指出：第一，<strong>自由度越高、语言语义消歧越关键，GR00T N1 的领先幅度越大</strong>——在带干扰容器的 24 个 <code>GR-1 Tabletop</code> 任务上，仅用 <strong>30 条演示</strong>微调的 <code>GR00T-N1-2B</code>（<strong>43.2%</strong>）已经超越了用 <strong>300 条演示（10 倍数据量）</strong>训练的 Diffusion Policy（<strong>40.4%</strong>）；第二，在语义方向敏感的 RoboCasa <code>Turn Sink Spout</code>（拨转水槽出水口，100 演示）任务上，从头训练的 Diffusion Policy 经常混淆语言指令中的方向语义仅获 <strong>11.8%</strong>，而继承了 Eagle-2 视觉语言对齐表征的 <code>GR00T-N1-2B</code> 达到 <strong>42.2%</strong>（300 演示进一步升至 <strong>52.9% vs 23.5%</strong>）。</p>
+
+      <h3>Fourier GR-1 真机评测：预训练开箱泛化与后训练四大任务族</h3>
+
+      <figure class="blog-figure">
+        <img src="fig/fig6_real_gr1.jpg" alt="Fourier GR-1 真机评测任务全貌：上方为预训练跨手交接与未见物体评测，下方为四大类后训练任务">
+        <figcaption>图 6（原文 Figure 8）：真实 Fourier GR-1 人形机器人策略执行实拍。<strong>上半部分（Pre-Training Evaluations）</strong>直接评测未经下游微调的预训练 <code>GR00T-N1-2B</code> 权重：左为目标放在左手外侧触发的左右手协同交接放置（成功率 <strong>76.6%</strong>，11.5/15），右为抓取未见水蜜桃放入未见黄盒（成功率 <strong>73.3%</strong>，11/15）。<strong>下半部分（Post-Training Evaluations）</strong>涵盖四大类共 13 个真实桌面操作任务：物体入容器抓放、铰接抽屉/柜门开关、工业零件装箱与网杯倾倒，以及两台 GR-1 之间的多智能体协同交接分拣。</figcaption>
+      </figure>
+
+      <p>在真实 Fourier GR-1 硬件上，研究团队首先测试了预训练基座的<strong>开箱双臂协调与新物体泛化能力（原文 §4.4 &amp; §4.5）</strong>：当指令要求“把青椒放到下层隔板”但故意把青椒摆在机器人左手更左侧（单靠右手够不到）时，预训练模型在 5 种物体 × 3 次试验中以 <strong>76.6%（11.5/15，0.5 分计成功抓取但未放入容器）</strong>的成功率自发采用“左手抓起 → 递给右手 → 放入隔板”的双臂接力策略；在新物体放入未见目标容器测试中亦取得 <strong>73.3%（11/15）</strong>成功率。更耐人寻味的是原文 §4.5 记录的一组<strong>定性对比警示</strong>：在下游任务“抓起红苹果放进篮子”中，若故意将苹果摆到左手左侧，<strong>未经后训练的预训练权重</strong>虽然轨迹略显顿挫，却能成功用左手抓起苹果递给右手入篮；而<strong>后训练完成的检查点反而在此场景彻底失败</strong>——原因在于后训练采集的人类演示全部只用了右手且不含跨手传递，窄分布微调导致策略“遗忘”了预训练阶段习得的双臂接力先验。</p>
+
+      <p>随后，作者构建了每任务采集时长 15 分钟至 3 小时不等的四类真实后训练基准（每任务测 10 次采用阶段部分计分制；<code>Machinery Packing</code> 为 30 秒限时将 5 件机械零件装入黄箱，测 5 次），并在<strong>全量数据（Full Data）</strong>与<strong>10% 极低数据子集（10% Data）</strong>两档下与 Diffusion Policy 展开正面对决（原文 Table 3）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>策略模型与数据量（Table 3）</th>
+              <th class="num">抓放 (5)</th>
+              <th class="num">铰接物体 (3)</th>
+              <th class="num">工业操作 (3)</th>
+              <th class="num">双机协作 (2)</th>
+              <th class="num">真机总平均</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Diffusion Policy (10% Data)</td>
+              <td class="num">3.0%</td>
+              <td class="num">14.3%</td>
+              <td class="num">6.7%</td>
+              <td class="num">27.5%</td>
+              <td class="num">10.2%</td>
+            </tr>
+            <tr>
+              <td>Diffusion Policy (Full Data)</td>
+              <td class="num">36.0%</td>
+              <td class="num">38.6%</td>
+              <td class="num">61.0%</td>
+              <td class="num">62.5%</td>
+              <td class="num">46.4%</td>
+            </tr>
+            <tr>
+              <td><strong>GR00T-N1-2B (10% Data)</strong></td>
+              <td class="num gn-best">35.0%</td>
+              <td class="num gn-best">62.0%</td>
+              <td class="num gn-best">31.0%</td>
+              <td class="num gn-best">50.0%</td>
+              <td class="num gn-best">42.6%</td>
+            </tr>
+            <tr>
+              <td><strong>GR00T-N1-2B (Full Data)</strong></td>
+              <td class="num gn-best">82.0%</td>
+              <td class="num gn-best">70.9%</td>
+              <td class="num gn-best">70.0%</td>
+              <td class="num gn-best">82.5%</td>
+              <td class="num gn-best">76.8%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>真机数据展现出悬殊的样本效率代差：在 10% 低数据档，从头训练的 Diffusion Policy 在初始帧频繁僵住不动或抓偏，抓放与工业操作几乎瘫痪（仅 3.0% 与 6.7%，总均 <strong>10.2%</strong>）；而 <code>GR00T-N1-2B (10% Data)</code> 一举达到 <strong>42.6%</strong>（大幅领先 <strong>+32.4 个百分点</strong>），甚至仅比吃满 100% 数据的 Diffusion Policy（46.4%）低 3.8 个百分点，在铰接柜门/抽屉开关任务上 10% 数据的 GR00T N1（<strong>62.0%</strong>）更是反超全量 Diffusion Policy（38.6%）逾 23 个百分点。在全量数据下，<code>GR00T-N1-2B</code> 总平均成功率跃升至 <strong>76.8%</strong>（领先 <strong>+30.4 个百分点</strong>），其中已见物体抓放高达 <strong>92.0%</strong>（5 个子任务中有 3 个达成 100.0% 零失误），未见物体抓放亦保持 <strong>72.0%</strong>。</p>
+
+      <details class="fold">
+        <summary>展开查看 Fourier GR-1 真机全部细项任务成功率对比（完整还原原文 Appendix Table 4）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>真机评测子任务</th>
+                  <th class="num">DP (10%)</th>
+                  <th class="num">DP (Full)</th>
+                  <th class="num">GR00T (10%)</th>
+                  <th class="num">GR00T (Full)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Tray to Plate（已见物体）</td><td class="num">0.0%</td><td class="num">20.0%</td><td class="num">40.0%</td><td class="num gn-best">100.0%</td></tr>
+                <tr><td>Cutting Board to Basket（已见物体）</td><td class="num">0.0%</td><td class="num">30.0%</td><td class="num">10.0%</td><td class="num gn-best">100.0%</td></tr>
+                <tr><td>Cutting Board to Pan（已见物体）</td><td class="num">0.0%</td><td class="num">60.0%</td><td class="num">60.0%</td><td class="num gn-best">80.0%</td></tr>
+                <tr><td>Plate to Bowl（已见物体）</td><td class="num">0.0%</td><td class="num">40.0%</td><td class="num">30.0%</td><td class="num gn-best">100.0%</td></tr>
+                <tr><td>Placemat to Basket（已见物体）</td><td class="num">10.0%</td><td class="num">60.0%</td><td class="num">40.0%</td><td class="num gn-best">80.0%</td></tr>
+                <tr><td><strong>Pick-and-Place 已见物体平均</strong></td><td class="num">2.0%</td><td class="num">42.0%</td><td class="num">36.0%</td><td class="num gn-best">92.0%</td></tr>
+                <tr><td>Tray to Plate（未见物体）</td><td class="num">0.0%</td><td class="num">20.0%</td><td class="num">30.0%</td><td class="num gn-best">80.0%</td></tr>
+                <tr><td>Cutting Board to Basket（未见物体）</td><td class="num">10.0%</td><td class="num">20.0%</td><td class="num">60.0%</td><td class="num gn-best">60.0%</td></tr>
+                <tr><td>Cutting Board to Pan（未见物体）</td><td class="num">0.0%</td><td class="num">40.0%</td><td class="num">10.0%</td><td class="num gn-best">80.0%</td></tr>
+                <tr><td>Plate to Bowl（未见物体）</td><td class="num">0.0%</td><td class="num">20.0%</td><td class="num">20.0%</td><td class="num gn-best">40.0%</td></tr>
+                <tr><td>Placemat to Basket（未见物体）</td><td class="num">10.0%</td><td class="num">50.0%</td><td class="num">50.0%</td><td class="num gn-best">100.0%</td></tr>
+                <tr><td><strong>Pick-and-Place 未见物体平均</strong></td><td class="num">4.0%</td><td class="num">30.0%</td><td class="num">34.0%</td><td class="num gn-best">72.0%</td></tr>
+                <tr><td>White Drawer（铰接白抽屉）</td><td class="num">6.6%</td><td class="num">36.4%</td><td class="num">26.4%</td><td class="num gn-best">79.9%</td></tr>
+                <tr><td>Dark Cabinet（铰接深色柜）</td><td class="num">0.0%</td><td class="num">46.2%</td><td class="num gn-best">86.6%</td><td class="num">69.7%</td></tr>
+                <tr><td>Wooden Chest（铰接木箱）</td><td class="num">36.4%</td><td class="num">33.2%</td><td class="num gn-best">72.9%</td><td class="num">63.2%</td></tr>
+                <tr><td>Machinery Packing（30s 5 件装箱）</td><td class="num">20.0%</td><td class="num">44.0%</td><td class="num">8.0%</td><td class="num gn-best">56.0%</td></tr>
+                <tr><td>Mesh Cup Pouring（网杯倾倒螺栓）</td><td class="num">0.0%</td><td class="num">62.5%</td><td class="num">65.0%</td><td class="num gn-best">67.5%</td></tr>
+                <tr><td>Cylinder Handover（圆柱跨手交接）</td><td class="num">0.0%</td><td class="num">76.5%</td><td class="num">20.0%</td><td class="num gn-best">86.6%</td></tr>
+                <tr><td>Coordination Part 1（装杯并递交邻机）</td><td class="num">45.0%</td><td class="num">65.0%</td><td class="num">70.0%</td><td class="num gn-best">80.0%</td></tr>
+                <tr><td>Coordination Part 2（接杯分拣与倾倒）</td><td class="num">10.0%</td><td class="num">60.0%</td><td class="num">30.0%</td><td class="num gn-best">85.0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h3>后训练混入神经轨迹消融：LAPA 与 IDM 的样本量交叉律</h3>
+      <p>当下游新任务只能采集极少量遥操演示时，微调视频生成模型合成的“神经轨迹”能否在不增加人工遥操的前提下进一步推高后训练上限？作者在 RoboCasa（每任务合成 3,000 条四宫格多视角神经轨迹，分别测试 30 / 100 / 300 真实演示三档）以及真实 GR-1 的 10% 低数据场景（在 5 个已见物体抓放 + 3 个工业操作共 8 个任务上，仅用 10% 真机数据微调视频模型与 IDM，每任务合成 100 条神经轨迹）中以 1:1 比例混合后训练，结果如图 7 与下表所示：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig7_dream_scaling.jpg" alt="神经轨迹后训练扩增消融：左为 RoboCasa 30/100/300 演示下 LAPA 与 IDM 对比，右为真实 GR-1 10% 低数据下 IDM 增益">
+        <figcaption>图 7（原文 Figure 9）：后训练混入合成神经轨迹的定量增益。左：RoboCasa 24 任务在不同真实演示数（30 / 100 / 300）下混入 3,000 条/任务神经轨迹后，LAPA 与 IDM 伪动作均显著优于仅用真实轨迹后训练，且在 30 → 100/300 演示间呈现出清晰的“低样本 LAPA 占优、中高样本 IDM 反超”交叉律；右：真实 GR-1 在仅用 10% 遥操数据下混入 100 条/任务 IDM 标注神经轨迹，8 个任务综合成功率从 <strong>33.78%</strong> 提升至 <strong>39.63%</strong>（+5.85%，正文记为 +5.8%）。</figcaption>
+      </figure>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>评测基准与数据档位</th>
+              <th class="num">Diffusion Policy</th>
+              <th class="num">GR00T-N1-2B</th>
+              <th class="num">+ 神经轨迹 (LAPA)</th>
+              <th class="num">+ 神经轨迹 (IDM)</th>
+              <th class="num">最优扩增净增益</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>RoboCasa · 30 Demos/任务</td>
+              <td class="num">14.7%</td>
+              <td class="num">17.4%</td>
+              <td class="num gn-best">21.6%</td>
+              <td class="num">21.2%</td>
+              <td class="num gn-best">+4.2% (LAPA)</td>
+            </tr>
+            <tr>
+              <td>RoboCasa · 100 Demos/任务</td>
+              <td class="num">25.6%</td>
+              <td class="num">32.1%</td>
+              <td class="num">39.5%</td>
+              <td class="num gn-best">40.9%</td>
+              <td class="num gn-best">+8.8% (IDM)</td>
+            </tr>
+            <tr>
+              <td>RoboCasa · 300 Demos/任务</td>
+              <td class="num">43.2%</td>
+              <td class="num">49.6%</td>
+              <td class="num">52.9%</td>
+              <td class="num gn-best">56.4%</td>
+              <td class="num gn-best">+6.8% (IDM)</td>
+            </tr>
+            <tr>
+              <td>真机 GR-1 (10% 数据) · 抓放 (5)</td>
+              <td class="num">2.0%</td>
+              <td class="num">36.0%</td>
+              <td class="num">—</td>
+              <td class="num gn-best">42.0%</td>
+              <td class="num gn-best">+6.0% (IDM)</td>
+            </tr>
+            <tr>
+              <td>真机 GR-1 (10% 数据) · 工业 (3)</td>
+              <td class="num">6.67%</td>
+              <td class="num">31.0%</td>
+              <td class="num">—</td>
+              <td class="num gn-best">36.67%</td>
+              <td class="num gn-best">+5.67% (IDM)</td>
+            </tr>
+            <tr>
+              <td>真机 GR-1 (10% 数据) · 8 任务总均</td>
+              <td class="num">4.07%</td>
+              <td class="num">33.78%</td>
+              <td class="num">—</td>
+              <td class="num gn-best">39.63%</td>
+              <td class="num gn-best">+5.85% (~+5.8%)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>图 7 左图揭示了一条极符合统计直觉的<strong>伪标签交叉规律（LAPA vs IDM Crossover）</strong>：当每任务只有 <strong>30 条</strong>演示（极度稀缺）时，单独在该本体少量数据上拟合的 IDM 存在回归偏差，此时跨全金字塔异构视频预训练出的通用 <strong>LAPA 隐动作（21.6%）微弱胜过 IDM（21.2%）</strong>；而一旦每任务拥有 <strong>100 条或 300 条</strong>演示，IDM 预测出的伪动作与目标机器人真实电机空间高度对齐，<strong>IDM（40.9% / 56.4%）便明显拉开与 LAPA（39.5% / 52.9%）的差距</strong>，实现高达 +8.8% 与 +6.8% 的成功率跃升。</p>
+
+      <figure class="blog-figure viz" id="viz-data-pyramid">
+        <div class="viz-h">
+          <b>交互推演 2 · 异构数据金字塔配方与跨本体仿真/真机基准对比器</b>
+          <span id="dp-badge">Fourier GR-1 真机 (10% vs Full) · 全金字塔 8,375.7 h 预训练</span>
+        </div>
+        <div class="gn-ctrl-stack">
+          <div class="gn-ctrl-row">
+            <span class="gn-ctrl-lbl">评测基准</span>
+            <div class="seg" id="dp-seg-bench" role="group" aria-label="选择仿真或真机评测基准视图">
+              <button type="button" data-v="sim100">跨本体仿真 (100)</button>
+              <button type="button" data-v="gr1scale">仿真样本效率 (30–300)</button>
+              <button type="button" data-v="robocasa">RoboCasa 神经扩增</button>
+              <button type="button" data-v="realfull" aria-pressed="true">真机全量 vs 10%</button>
+              <button type="button" data-v="realdream">真机 10% + 神经轨迹</button>
+            </div>
+          </div>
+          <div class="gn-ctrl-row">
+            <span class="gn-ctrl-lbl">金字塔透视</span>
+            <div class="seg" id="dp-seg-tier" role="group" aria-label="点击查看数据金字塔各层精确构成与监督机制">
+              <button type="button" data-v="all" aria-pressed="true">全金字塔 (8,375.7 h)</button>
+              <button type="button" data-v="top">顶层 · 真机 (3,288.8 h)</button>
+              <button type="button" data-v="mid">中层 · 仿真+神经 (2,569.9 h)</button>
+              <button type="button" data-v="base">底层 · 人类视频 (2,517.0 h)</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-data-pyramid" viewBox="0 0 640 356" role="img" aria-label="GR00T N1 三层训练数据金字塔规模统计与仿真真机基准定量对比交互图表"></svg>
+        </div>
+        <div class="viz-read" id="dp-read"></div>
+        <figcaption>所有数值逐字核对自原文 Table 2、Table 3、Figure 9、Appendix Table 3 与 Appendix Table 6。上方切换五大实验对比视图，下方点击金字塔各层级检视对应的帧数、小时数、代表数据集及伪动作监督信号（GT / LAPA / IDM）。</figcaption>
+      </figure>
+
+      <h2 id="evolution">演进脉络与局限性：从第一代人形 VLA 迈向全身控制与世界动作模型</h2>
+      <p>站在具身基础模型快速迭代的时间轴上回看，GR00T N1 的里程碑意义在于：它首次以<strong>完全开源的 2.2B 权重、标准化的扩展 LeRobot 跨本体数据规范与可复现仿真套件</strong>，走通了“快慢双系统架构 + 三层异构数据金字塔 + 隐动作/神经轨迹统一流匹配”的工业级工程闭环。与此同时，原文 §4.6 与定性实验也坦诚暴露了这一代纯模仿学习 VLA 范式的三道结构性边界，恰恰构成了后续技术演进的起点：</p>
+      <ol>
+        <li><strong>局限于下半身静止的短程桌面操作，尚未打通全身移动操作（Loco-Manipulation）：</strong>GR00T N1 在仿真与 Fourier GR-1 真机上的所有评测均为双足站定或固定基座下的上半身短程桌面操作（双臂 + 灵巧手 + 腰颈），尚未纳入高动态双足平衡、复杂步态行走与大空间全身协调发力。如何在百小时级全身动捕库上以强化学习规模化高鲁棒性全身运动控制基座，直接引出了后续 <a href="../sonic/">SONIC</a> 等大规模人形全身控制器的突破。</li>
+        <li><strong>视频世界模型仅停留在离线数据扩增，策略推理缺乏显式未来预测与长程自纠错：</strong>在 GR00T N1 中，微调后的 WAN2.1-I2V-14B 虽然证明了合成反事实轨迹的巨大价值，但它在单张 L40 上生成 1 秒视频需耗时 <strong>2 分钟</strong>（827 小时数据耗费 10.5 万卡时），且仍存在违反物理接触规律与指令漂移的幻觉，只能依靠外部商用 MLLM 事后筛查并经 IDM 离线蒸馏进策略。在策略在线执行时，System 2 + System 1 依然是从当前单帧观测到动作块的<strong>纯反应式映射</strong>，既没有显式的未来视觉状态推演，也容易在窄分布监督后训练中丧失预训练习得的跨手恢复先验（如 §4.5 红苹果跨手交接退化所示）。将视频世界模型的时空动力学预测与动作生成真正融为一体，正是后续向 <a href="../gr00t-2/">GR00T 2</a> 等<strong>世界动作模型（World-Action Model, WAM）</strong>范式跃迁的核心动因。</li>
+        <li><strong>VLM 空间推理深度与多视角长程记忆受限：</strong>为满足实时控制延迟预算，<code>GR00T-N1-2B</code> 选用了轻量级 1.34B Eagle-2 主干并截取第 12 层单步特征，在面对跨房间长视界规划、遮挡物体状态追踪与复杂三维几何约束时仍显吃力，亟待更强的具身空间视觉语言基座与历史记忆机制补齐。</li>
+      </ol>
+
+      <details class="fold">
+        <summary>核心术语与符号速查表</summary>
+        <div>
+          <dl class="gn-dl">
+            <dt>System 2 · Eagle-2 Layer-12 Embeddings $\phi_t$（第 12 层视觉语言表征）</dt>
+            <dd>基于 SigLIP-2（$224\times 224$ 输入经 Pixel Shuffle 压缩为每帧 64 词元，端到端解冻微调）与 SmolLM2（冻结文本组件）构建的 1.34B VLM；在 L40 上以 10 Hz 运行并截取第 12 层中间隐藏态作为交叉注意力条件，兼顾空间特征保留与更低推理延迟。</dd>
+            <dt>System 1 · Alternating Cross-/Self-Attention DiT $V_\theta$（流匹配动作模块）</dt>
+            <dd>经 AdaLN 注入流匹配时间步 $\tau \in [0,1]$ 的扩散 Transformer，自注意力作用于本体状态词元 $q_t$ 与 $H=16$ 带噪动作块词元 $A_t^\tau$，交叉注意力读取 $\phi_t$；经 $K=4$ 步欧拉积分在 L40（bf16）上以 63.9 ms 输出 16 步动作块。</dd>
+            <dt>LAPA Continuous Pre-quantized Latent Actions（连续预量化隐动作）</dt>
+            <dd>在全量异构人类与机器人视频上联合训练 VQ-VAE 重建未来帧 $x_{t+H}$，冻结编码器抽取 $(x_t, x_{t+H})$ 的量化前连续嵌入，将其作为独立的虚拟“LAPA 本体”挂载专属动作编解码 MLP，直接复用流匹配损失 $\mathcal{L}_{\text{fm}}$ 端到端预训练。</dd>
+            <dt>Neural Trajectories + DiT-IDM（反事实神经轨迹与逆动力学伪动作）</dt>
+            <dd>利用 MLLM 枚举初始帧物理可行的新指令，以 LoRA 微调 WAN2.1-I2V-14B 生成反事实机器人操作视频并经 MLLM 8 帧抽检过滤/重标注；再用仅在受限真机数据上训练的双帧条件流匹配 DiT-IDM 标注原生动作伪标签，按 1:1 比例与真实轨迹联合后训练。</dd>
+            <dt>Auxiliary Object Detection Loss $\mathcal{L}_{\text{det}}$（OWL-v2 辅助定位损失）</dt>
+            <dd>利用 OWL-v2 检测器自动提取语言指令目标物体的归一化边界框中心坐标 $\mathbf{x}_{\text{gt}}$，在 VLM 嵌入词元顶部附加线性层优化 $\|\mathbf{x}_{\text{pred}} - \mathbf{x}_{\text{gt}}\|^2$，强化视觉语言特征的空间几何锚定。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS(NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    }
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  function drawArrow(svg, x1, y1, x2, y2, color, dashed) {
+    const attrs = { x1, y1, x2, y2, stroke: color, 'stroke-width': 1.35 };
+    if (dashed) attrs['stroke-dasharray'] = '3.5,2.5';
+    svg.appendChild(el('line', attrs));
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const hl = 5.2, hw = 3.1;
+    const bx = x2 - hl * Math.cos(ang), by = y2 - hl * Math.sin(ang);
+    const px = -hw * Math.sin(ang), py = hw * Math.cos(ang);
+    svg.appendChild(el('path', {
+      d: `M ${x2.toFixed(1)} ${y2.toFixed(1)} L ${(bx + px).toFixed(1)} ${(by + py).toFixed(1)} L ${(bx - px).toFixed(1)} ${(by - py).toFixed(1)} Z`,
+      fill: color
+    }));
+  }
+
+  /* =========================================================================
+     Interactive Viz 1: Dual-System Coupling & K=4 Flow Matching (#viz-dual-system)
+     Verified specs from Sec. 2.1-2.3, Sec. 4.1 & Appendix D/E
+     ========================================================================= */
+  const EMB_SPECS = {
+    gr1: {
+      name: 'Fourier GR-1 人形',
+      visionTok: '1×224² → Shuffle 64 词元',
+      camSummary: '头戴单目 · 64 词元',
+      hasState: true,
+      stateLine: '双臂+灵巧手+腰颈',
+      stateTag: '本体专属 MLP',
+      decTag: 'GR-1 专属头',
+      outSpace: '关节/末端动作块',
+      supRule: '真机/仿真 GT + LAPA (神经用 IDM)',
+      targetWave: [0.05, 0.16, 0.31, 0.48, 0.63, 0.74, 0.80, 0.79, 0.72, 0.60, 0.45, 0.30, 0.18, 0.10, 0.06, 0.05]
+    },
+    robocasa: {
+      name: 'RoboCasa 单臂 Panda',
+      visionTok: '3×224² → Shuffle 192 词元',
+      camSummary: '左/右/腕三目 · 192 词元',
+      hasState: true,
+      stateLine: '末端 6D 旋转+位姿',
+      stateTag: 'Panda 专属 MLP',
+      decTag: 'Panda 专属头',
+      outSpace: '轴角相对位姿+夹爪',
+      supRule: 'MimicGen GT (+ 后训练 LAPA/IDM)',
+      targetWave: [-0.15, -0.10, 0.02, 0.18, 0.36, 0.52, 0.62, 0.65, 0.61, 0.50, 0.34, 0.15, -0.04, -0.18, -0.26, -0.28]
+    },
+    dexmg: {
+      name: 'DexMG 双臂异构套件',
+      visionTok: '多视角 224² → 64×N 词元',
+      camSummary: '双臂协同视角 · 64×N 词元',
+      hasState: true,
+      stateLine: '双臂位姿/灵巧手',
+      stateTag: '按本体独立 MLP',
+      decTag: '双臂专属头',
+      outSpace: '双臂夹爪或灵巧手',
+      supRule: 'DexMimicGen 1k/任务 GT 动作',
+      targetWave: [-0.42, -0.35, -0.20, 0.00, 0.22, 0.43, 0.58, 0.66, 0.64, 0.53, 0.36, 0.16, -0.03, -0.19, -0.29, -0.33]
+    },
+    lapa: {
+      name: '无动作视频 (LAPA 虚拟本体)',
+      visionTok: '1×224² → Shuffle 64 词元',
+      camSummary: '第一视角视频 · 64 词元',
+      hasState: false,
+      stateLine: '无本体传感器状态',
+      stateTag: '纯视频已旁路',
+      decTag: 'LAPA 专属头',
+      outSpace: 'VQ-VAE 连续隐动作',
+      supRule: '抽取 (x_t, x_{t+H}) 预量化连续嵌入',
+      targetWave: [-0.30, -0.18, -0.02, 0.16, 0.34, 0.49, 0.59, 0.63, 0.61, 0.54, 0.44, 0.32, 0.21, 0.12, 0.06, 0.03]
+    }
+  };
+
+  /* Fixed representative Gaussian noise sample epsilon at tau = 0 across H = 16 steps */
+  const NOISE_EPS = [0.78, -0.64, 0.52, -0.81, 0.69, -0.45, 0.84, -0.72, 0.43, -0.58, 0.76, -0.67, 0.59, -0.79, 0.48, -0.53];
+
+  let curEmb = 'gr1';
+  let curStep = 4;
+
+  const svgDs = document.getElementById('svg-dual-system');
+  const dsBadge = document.getElementById('ds-badge');
+  const dsRead = document.getElementById('ds-read');
+
+  function betaDensity(tau) {
+    /* p(tau) = Beta((s - tau)/s; 1.5, 1), s = 0.999 -> pdf(u; 1.5, 1) = 1.5 * sqrt(u), u = max(0, (s - tau)/s) */
+    const s = 0.999;
+    const u = Math.max(0, Math.min(1, (s - tau) / s));
+    return 1.5 * Math.sqrt(u);
+  }
+
+  function renderDualSystem() {
+    if (!svgDs) return;
+    svgDs.innerHTML = '';
+
+    const spec = EMB_SPECS[curEmb];
+    const tau = curStep / 4;
+    /* Breakdown of 63.9 ms L40 bf16 latency: single VLM pass + 4 DiT steps */
+    const vlmMs = 24.3;
+    const ditStepMs = (63.9 - vlmMs) / 4; /* 9.9 ms per Euler step */
+    const elapsedMs = curStep === 0 ? vlmMs : (vlmMs + curStep * ditStepMs);
+
+    if (dsBadge) {
+      dsBadge.textContent = `${spec.name} · k = ${curStep}/4 (τ = ${tau.toFixed(2)}) · 累计 ${elapsedMs.toFixed(1)} / 63.9 ms`;
+    }
+
+    /* ---- Top Header ---- */
+    svgDs.appendChild(el('text', { x: 18, y: 21, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, '双系统数据流与跨本体参数共享拓扑'));
+    svgDs.appendChild(el('text', { x: 622, y: 21, 'text-anchor': 'end', 'font-size': 10.8, 'font-family': 'var(--f-mono)', fill: 'var(--accent)' }, 'GR00T-N1-2B (2.2B) · 第 12 层截断抽取'));
+
+    /* ---- Column 1: System 2 Eagle-2 VLM [x: 18..206, y: 30..194] ---- */
+    svgDs.appendChild(el('rect', { x: 18, y: 30, width: 188, height: 164, rx: 6, fill: 'var(--surface)', stroke: 'var(--c3)', 'stroke-width': 1.3 }));
+    svgDs.appendChild(el('text', { x: 26, y: 47, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, 'Sys 2 · Eagle-2 (1.34B)'));
+    svgDs.appendChild(el('text', { x: 198, y: 47, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c3)' }, '10 Hz'));
+
+    /* Vision Encoder Box (Unfrozen) */
+    svgDs.appendChild(el('rect', { x: 26, y: 56, width: 172, height: 42, rx: 4, fill: 'var(--c1s)', stroke: 'var(--c1)', 'stroke-width': 1.1 }));
+    svgDs.appendChild(el('text', { x: 33, y: 72, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, 'SigLIP-2 视觉编码 (可微调)'));
+    svgDs.appendChild(el('text', { x: 33, y: 89, 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, spec.visionTok));
+
+    /* SmolLM2 Box (Frozen) */
+    svgDs.appendChild(el('rect', { x: 26, y: 104, width: 172, height: 40, rx: 4, fill: 'var(--c3s)', stroke: 'var(--c3)', 'stroke-width': 1.1 }));
+    svgDs.appendChild(el('text', { x: 33, y: 120, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, 'SmolLM2 文本组件 (冻结 ❄)'));
+    svgDs.appendChild(el('text', { x: 33, y: 136, 'font-size': 10, fill: 'var(--muted)' }, '对话模板对齐 · 保开放指令泛化'));
+
+    /* Layer 12 Feature Extraction Strip */
+    svgDs.appendChild(el('rect', { x: 26, y: 150, width: 172, height: 36, rx: 4, fill: 'var(--bg)', stroke: 'var(--c3)', 'stroke-width': 1.2 }));
+    svgDs.appendChild(el('text', { x: 112, y: 165, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, 'LLM 第 12 层特征 φ_t'));
+    svgDs.appendChild(el('text', { x: 112, y: 180, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c3)' }, '+ OWL-v2 定位损失 L_det'));
+
+    /* ---- Column 2: System 1 Flow-Matching DiT [x: 236..484, y: 30..194] ---- */
+    svgDs.appendChild(el('rect', { x: 236, y: 30, width: 248, height: 164, rx: 6, fill: 'var(--surface)', stroke: 'var(--c1)', 'stroke-width': 1.3 }));
+    svgDs.appendChild(el('text', { x: 245, y: 47, 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, 'System 1 · 流匹配 DiT (~0.86B)'));
+    svgDs.appendChild(el('text', { x: 476, y: 47, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, '120 Hz'));
+
+    /* State Encoder MLP [x: 245..351, y: 56..114] */
+    const stFill = spec.hasState ? 'var(--c2s)' : 'var(--surface-2)';
+    const stStroke = spec.hasState ? 'var(--c2)' : 'var(--line-2)';
+    svgDs.appendChild(el('rect', {
+      x: 245, y: 56, width: 106, height: 58, rx: 4,
+      fill: stFill, stroke: stStroke, 'stroke-width': 1.15,
+      'stroke-dasharray': spec.hasState ? 'none' : '3.5,2.5'
+    }));
+    svgDs.appendChild(el('text', { x: 298, y: 72, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: spec.hasState ? 'var(--ink)' : 'var(--muted)' }, 'State MLP'));
+    svgDs.appendChild(el('text', { x: 298, y: 89, 'text-anchor': 'middle', 'font-size': 10, fill: spec.hasState ? 'var(--ink-2)' : 'var(--muted)' }, spec.stateLine));
+    svgDs.appendChild(el('text', { x: 298, y: 105, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: spec.hasState ? 'var(--c2)' : 'var(--muted)' }, spec.stateTag));
+
+    /* Action Encoder MLP [x: 245..351, y: 124..186] */
+    const acFill = curEmb === 'lapa' ? 'var(--c4s)' : 'var(--c2s)';
+    const acStroke = curEmb === 'lapa' ? 'var(--c4)' : 'var(--c2)';
+    svgDs.appendChild(el('rect', { x: 245, y: 124, width: 106, height: 62, rx: 4, fill: acFill, stroke: acStroke, 'stroke-width': 1.15 }));
+    svgDs.appendChild(el('text', { x: 298, y: 140, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, 'Action MLP'));
+    svgDs.appendChild(el('text', { x: 298, y: 157, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, '编码 (A_t^τ, τ)'));
+    svgDs.appendChild(el('text', { x: 298, y: 174, 'text-anchor': 'middle', 'font-size': 10, fill: acStroke }, curEmb === 'lapa' ? 'LAPA 专属 MLP' : 'H=16 · 本体专属'));
+
+    /* ---- Bridge: System 2 phi_t -> DiT Cross-Attention (routed cleanly through aisle y=119) ---- */
+    svgDs.appendChild(el('path', {
+      d: 'M 206 168 L 221 168 L 221 119 L 360 119',
+      fill: 'none', stroke: 'var(--c3)', 'stroke-width': 1.4
+    }));
+    drawArrow(svgDs, 354, 119, 363, 119, 'var(--c3)', false);
+    svgDs.appendChild(el('text', {
+      x: 221, y: 111, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600,
+      'font-family': 'var(--f-mono)', fill: 'var(--c3)',
+      stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke'
+    }, 'φ_t'));
+
+    /* Arrows into DiT Core */
+    drawArrow(svgDs, 351, 104, 363, 104, spec.hasState ? 'var(--c2)' : 'var(--line-2)', !spec.hasState);
+    drawArrow(svgDs, 351, 155, 363, 155, acStroke, false);
+
+    /* Shared DiT Backbone [x: 364..476, y: 56..186] */
+    svgDs.appendChild(el('rect', { x: 364, y: 56, width: 112, height: 130, rx: 4, fill: 'var(--c1s)', stroke: 'var(--c1)', 'stroke-width': 1.35 }));
+    svgDs.appendChild(el('text', { x: 420, y: 74, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, '交替 DiT 块 ×N'));
+    svgDs.appendChild(el('text', { x: 420, y: 92, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--c3)', 'font-weight': 500 }, 'Cross-Attn (φ_t)'));
+    svgDs.appendChild(el('text', { x: 420, y: 109, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, '自注意力 (q_t, A^τ)'));
+    svgDs.appendChild(el('text', { x: 420, y: 127, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, 'AdaLN(τ) 步条件'));
+    svgDs.appendChild(el('text', { x: 420, y: 148, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: 'var(--c1)' }, '跨全体共享权重'));
+    svgDs.appendChild(el('text', { x: 420, y: 168, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', 'font-weight': 600, fill: 'var(--ink)' }, `欧拉步 k=${curStep}/4`));
+
+    /* Arrow DiT -> Decoder */
+    drawArrow(svgDs, 476, 122, 497, 122, 'var(--c1)', false);
+
+    /* ---- Column 3: Embodiment Action Decoder & Output [x: 498..622, y: 30..194] ---- */
+    svgDs.appendChild(el('rect', { x: 498, y: 30, width: 124, height: 164, rx: 6, fill: 'var(--surface)', stroke: acStroke, 'stroke-width': 1.3 }));
+    svgDs.appendChild(el('text', { x: 560, y: 47, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '动作解码输出'));
+
+    svgDs.appendChild(el('rect', { x: 506, y: 56, width: 108, height: 60, rx: 4, fill: acFill, stroke: acStroke, 'stroke-width': 1.15 }));
+    svgDs.appendChild(el('text', { x: 560, y: 73, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, 'Decoder MLP'));
+    svgDs.appendChild(el('text', { x: 560, y: 90, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, '截取末尾 H=16 词元'));
+    svgDs.appendChild(el('text', { x: 560, y: 106, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: acStroke }, spec.decTag));
+
+    const done = curStep === 4;
+    svgDs.appendChild(el('rect', {
+      x: 506, y: 124, width: 108, height: 62, rx: 4,
+      fill: done ? 'var(--ok-soft)' : 'var(--bg)',
+      stroke: done ? 'var(--ok)' : 'var(--line-2)', 'stroke-width': 1.25
+    }));
+    svgDs.appendChild(el('text', {
+      x: 560, y: 141, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600,
+      'font-family': 'var(--f-mono)', fill: done ? 'var(--ok)' : 'var(--ink)'
+    }, done ? '输出 A_t (H=16)' : `中间态 A_t^${tau.toFixed(2)}`));
+    svgDs.appendChild(el('text', { x: 560, y: 158, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, spec.outSpace));
+    svgDs.appendChild(el('text', { x: 560, y: 175, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: done ? 'var(--ok)' : 'var(--muted)' }, done ? '去噪完成 ✓' : '回环推进 +1/4'));
+
+    /* Iterative feedback loop below System 1 & Decoder (line y = 200, caption cleanly below at y = 217) */
+    const loopColor = done ? 'var(--ok)' : 'var(--c5)';
+    svgDs.appendChild(el('path', {
+      d: 'M 560 186 L 560 200 L 298 200 L 298 188',
+      fill: 'none', stroke: loopColor, 'stroke-width': 1.25, 'stroke-dasharray': done ? 'none' : '4,2.5'
+    }));
+    if (!done) drawArrow(svgDs, 298, 194, 298, 187, loopColor, false);
+    const loopTxt = done
+      ? 'K = 4 步前向欧拉积分完成（System 2 特征 φ_t 全程仅编码 1 次）'
+      : `第 ${curStep + 1} 步欧拉更新: A^(τ+0.25) = A^τ + 0.25 · V_θ(φ_t, A^τ, q_t)`;
+    svgDs.appendChild(el('text', {
+      x: 429, y: 217, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 500,
+      fill: loopColor
+    }, loopTxt));
+
+    /* Horizontal Divider */
+    svgDs.appendChild(el('line', { x1: 18, y1: 229, x2: 622, y2: 229, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Bottom Left [x: 18..336]: H=16 Action Chunk Denoising Trajectory ---- */
+    svgDs.appendChild(el('text', { x: 18, y: 247, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'A. H=16 动作块流匹配去噪轨迹演化'));
+
+    const px0 = 46, px1 = 332, py0 = 259, py1 = 345;
+    const pw = px1 - px0, ph = py1 - py0;
+    const xOfIdx = (i) => px0 + (i / 15) * pw;
+    const yOfVal = (v) => py0 + ((1.0 - Math.max(-1, Math.min(1, v))) / 2.0) * ph;
+
+    [-1, 0, 1].forEach((gv) => {
+      const yv = yOfVal(gv);
+      svgDs.appendChild(el('line', { x1: px0, y1: yv, x2: px1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+      svgDs.appendChild(el('text', { x: px0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, gv > 0 ? '+1' : String(gv)));
+    });
+
+    [0, 5, 10, 15].forEach((idx) => {
+      svgDs.appendChild(el('text', {
+        x: xOfIdx(idx), y: py1 + 14, 'text-anchor': 'middle',
+        'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)'
+      }, idx === 0 ? 't' : `t+${idx}`));
+    });
+
+    /* Pure noise polyline (faint dashed) */
+    const noisePts = NOISE_EPS.map((v, i) => `${xOfIdx(i).toFixed(1)},${yOfVal(v).toFixed(1)}`).join(' ');
+    svgDs.appendChild(el('polyline', { points: noisePts, fill: 'none', stroke: 'var(--line-2)', 'stroke-width': 1.2, 'stroke-dasharray': '2.5,2.5' }));
+
+    /* Target trajectory A_t (dashed green) */
+    const tgtPts = spec.targetWave.map((v, i) => `${xOfIdx(i).toFixed(1)},${yOfVal(v).toFixed(1)}`).join(' ');
+    svgDs.appendChild(el('polyline', { points: tgtPts, fill: 'none', stroke: 'var(--c1)', 'stroke-width': 1.5, 'stroke-dasharray': '4,2.5', opacity: 0.65 }));
+
+    /* Current interpolated chunk A_t^tau = tau * A_t + (1 - tau) * eps */
+    const curVals = spec.targetWave.map((gt, i) => tau * gt + (1 - tau) * NOISE_EPS[i]);
+    const curColor = curStep === 0 ? 'var(--c5)' : (curStep === 4 ? 'var(--c1)' : 'var(--c4)');
+
+    /* Velocity arrows for next step when k < 4 */
+    if (curStep < 4) {
+      for (let i = 0; i < 16; i += 2) {
+        const nextV = (tau + 0.25) * spec.targetWave[i] + (1 - (tau + 0.25)) * NOISE_EPS[i];
+        const x = xOfIdx(i);
+        const yNow = yOfVal(curVals[i]);
+        const yNxt = yOfVal(nextV);
+        if (Math.abs(yNxt - yNow) > 4) {
+          drawArrow(svgDs, x, yNow, x, yNxt, 'var(--c1)', false);
+        }
+      }
+    }
+
+    const curPts = curVals.map((v, i) => `${xOfIdx(i).toFixed(1)},${yOfVal(v).toFixed(1)}`).join(' ');
+    svgDs.appendChild(el('polyline', { points: curPts, fill: 'none', stroke: curColor, 'stroke-width': 2.2 }));
+    curVals.forEach((v, i) => {
+      svgDs.appendChild(el('circle', { cx: xOfIdx(i), cy: yOfVal(v), r: 2.8, fill: curColor }));
+    });
+
+    const bDens = betaDensity(tau).toFixed(2);
+    svgDs.appendChild(el('text', {
+      x: 189, y: 376, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)'
+    }, `训练采样密度 p(τ=${tau.toFixed(2)}) = ${bDens} (Beta 偏向低 τ 高噪区)`));
+
+    /* Vertical Divider */
+    svgDs.appendChild(el('line', { x1: 348, y1: 236, x2: 348, y2: 378, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Bottom Right [x: 360..622]: L40 Latency Budget & Embodiment Spec Card ---- */
+    svgDs.appendChild(el('text', { x: 360, y: 247, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'B. L40 (bf16) 时延分解与当前模态规格'));
+
+    svgDs.appendChild(el('text', { x: 360, y: 268, 'font-size': 10.5, fill: 'var(--ink-2)' }, '16 步块采样时延'));
+    svgDs.appendChild(el('text', { x: 622, y: 268, 'text-anchor': 'end', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, `${elapsedMs.toFixed(1)} / 63.9 ms`));
+
+    /* Segmented Latency Bar [x: 360..622, width: 262] */
+    const totalW = 262;
+    const vlmW = Math.round((vlmMs / 63.9) * totalW); /* ~100 px */
+    const stepW = Math.floor((totalW - vlmW - 12) / 4); /* 4 segments with 3px gaps */
+    svgDs.appendChild(el('rect', { x: 360, y: 275, width: vlmW, height: 12, rx: 2.5, fill: 'var(--c3)' }));
+    svgDs.appendChild(el('text', { x: 360 + vlmW / 2, y: 298, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c3)' }, 'VLM 编码 (1次)'));
+
+    for (let s = 1; s <= 4; s++) {
+      const sx = 360 + vlmW + 3 * s + stepW * (s - 1);
+      const active = s <= curStep;
+      svgDs.appendChild(el('rect', {
+        x: sx, y: 275, width: stepW, height: 12, rx: 2.5,
+        fill: active ? 'var(--c1)' : 'var(--surface-2)',
+        stroke: active ? 'none' : 'var(--line-2)'
+      }));
+      svgDs.appendChild(el('text', {
+        x: sx + stepW / 2, y: 298, 'text-anchor': 'middle', 'font-size': 10,
+        'font-family': 'var(--f-mono)', fill: active ? 'var(--c1)' : 'var(--muted)'
+      }, `k=${s}`));
+    }
+
+    /* Spec Card [x: 360..622, y: 306..376] */
+    svgDs.appendChild(el('rect', { x: 360, y: 306, width: 262, height: 70, rx: 5, fill: 'var(--surface)', stroke: 'var(--line-2)' }));
+    svgDs.appendChild(el('text', { x: 370, y: 324, 'font-size': 10.2, fill: 'var(--muted)' }, '视觉词元'));
+    svgDs.appendChild(el('text', { x: 612, y: 324, 'text-anchor': 'end', 'font-size': 10.2, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, spec.camSummary));
+
+    svgDs.appendChild(el('text', { x: 370, y: 344, 'font-size': 10.2, fill: 'var(--muted)' }, '输出空间'));
+    svgDs.appendChild(el('text', { x: 612, y: 344, 'text-anchor': 'end', 'font-size': 10.2, 'font-weight': 600, fill: 'var(--ink)' }, `${spec.outSpace} (H=16)`));
+
+    svgDs.appendChild(el('text', { x: 370, y: 364, 'font-size': 10.2, fill: 'var(--muted)' }, '监督信号'));
+    svgDs.appendChild(el('text', { x: 612, y: 364, 'text-anchor': 'end', 'font-size': 10.2, fill: 'var(--c1)', 'font-weight': 500 }, spec.supRule));
+
+    if (dsRead) {
+      dsRead.innerHTML =
+        `<span>当前模态: <b>${spec.name}</b></span>` +
+        `<span>欧拉步: <b>k = ${curStep}/4 (τ = ${tau.toFixed(2)})</b></span>` +
+        `<span>视觉输入: <b>${spec.camSummary}</b></span>` +
+        `<span>参数共享: <b>DiT+VLM 共享 / MLP 专属</b></span>` +
+        `<span>16 步块总延迟: <b>63.9 ms (L40 bf16)</b></span>`;
+    }
+  }
+
+  const segDsEmb = document.getElementById('ds-seg-emb');
+  const segDsStep = document.getElementById('ds-seg-step');
+  if (segDsEmb) V4U.seg(segDsEmb, (v) => { curEmb = v || 'gr1'; renderDualSystem(); });
+  if (segDsStep) V4U.seg(segDsStep, (v) => { curStep = parseInt(v, 10); if (Number.isNaN(curStep)) curStep = 4; renderDualSystem(); });
+
+  /* =========================================================================
+     Interactive Viz 2: Data Pyramid & Benchmark Quantitative Explorer (#viz-data-pyramid)
+     Exact verified figures from Tables 2, 3, Fig. 9, Appendix Tables 3 & 6
+     ========================================================================= */
+  const TIER_INFO = {
+    all: {
+      badge: '全金字塔 8,375.7 h',
+      title: '全金字塔端到端异构混训',
+      l1: '总计: 8,375.7 h · 592.9M 帧',
+      l2: '算力: 1,024×H100 (~50k GPU-h)',
+      l3: '监督: 真实 GT + LAPA + IDM',
+      l4: '目标: 流匹配 L_fm + 定位 L_det'
+    },
+    top: {
+      badge: '顶层真机 3,288.8 h',
+      title: '顶层 · 物理真机遥操与跨本体库',
+      l1: '规模: 3,288.8 h · 262.3M 帧',
+      l2: 'GR-1 遥操: 88.4 h (6.4M, 20Hz)',
+      l3: '开源: AgiBot 1979h + OXE 1159h',
+      l4: '监督: 原生 GT 动作 + LAPA'
+    },
+    mid: {
+      badge: '中层合成 2,569.9 h',
+      title: '中层 · 仿真倍增 + 神经轨迹',
+      l1: '仿真: 1,742.6 h (54万条轨迹)',
+      l2: '神经: 827.3 h (10× 扩增真机)',
+      l3: '生成: WAN2.1 LoRA (~105k L40h)',
+      l4: '监督: 仿真 GT / 神经 IDM+LAPA'
+    },
+    base: {
+      badge: '底层视频 2,517.0 h',
+      title: '底层 · 人类第一视角视频 + Web',
+      l1: '规模: 2,517.0 h · 181.3M 帧',
+      l2: '主力: Ego4D (2,144.7 h) 等 7 库',
+      l3: '难点: 零物理电机标签、人机差异',
+      l4: '突破: VQ-VAE 连续 LAPA 虚拟本体'
+    }
+  };
+
+  const BENCH_CONFIGS = {
+    sim100: {
+      title: '跨本体仿真主基准 (100 Demos/任务, Table 2)',
+      maxY: 80,
+      yTicks: [0, 20, 40, 60, 80],
+      groups: ['RoboCasa(24)', 'DexMG(9)', 'GR-1(24)', '57任务总均'],
+      series: [
+        { name: 'BC-Trans.', color: 'var(--c3)', fill: 'var(--c3s)', vals: [26.3, 53.9, 16.1, 26.4] },
+        { name: 'Diff. Policy', color: 'var(--c2)', fill: 'var(--c2s)', vals: [25.6, 56.1, 32.7, 33.4] },
+        { name: 'GR00T-N1-2B', color: 'var(--c1)', fill: 'var(--c1)', solid: true, vals: [32.1, 66.5, 50.0, 45.0] }
+      ],
+      note1: '57 任务加权均 45.0% vs DP 33.4% (+11.6%) vs BC 26.4%',
+      note2: 'GR-1 Tabletop 优势最大：50.0% vs DP 32.7% (+17.3%)'
+    },
+    gr1scale: {
+      title: 'DexMG 与 GR-1 样本效率扫描 (30/100/300 Demos, App. Tab 3)',
+      maxY: 85,
+      yTicks: [0, 20, 40, 60, 80],
+      groups: ['30 Demos/任务', '100 Demos/任务', '300 Demos/任务'],
+      series: [
+        { name: 'DexMG DP', color: 'var(--c3)', fill: 'var(--c3s)', vals: [23.7, 46.9, 68.4] },
+        { name: 'DexMG GR00T', color: 'var(--c4)', fill: 'var(--c4)', solid: true, vals: [29.6, 58.5, 74.2] },
+        { name: 'GR-1 DP', color: 'var(--c2)', fill: 'var(--c2s)', vals: [21.3, 32.7, 40.4] },
+        { name: 'GR-1 GR00T', color: 'var(--c1)', fill: 'var(--c1)', solid: true, vals: [43.2, 50.0, 49.3] }
+      ],
+      note1: 'GR-1 仅 30 演示 (43.2%) 即超越 300 演示的 DP (40.4%)',
+      note2: '跨 10 倍数据区间全程领先，显著降低人形演示采集门槛'
+    },
+    robocasa: {
+      title: 'RoboCasa 后训练混入 3k/任务 神经轨迹消融 (Fig. 9 左)',
+      maxY: 65,
+      yTicks: [0, 15, 30, 45, 60],
+      groups: ['30 Demos', '100 Demos', '300 Demos'],
+      series: [
+        { name: 'DP', color: 'var(--muted)', fill: 'var(--surface-2)', vals: [14.7, 25.6, 43.2] },
+        { name: 'GR00T', color: 'var(--c2)', fill: 'var(--c2s)', vals: [17.4, 32.1, 49.6] },
+        { name: '+LAPA', color: 'var(--c5)', fill: 'var(--c5s)', vals: [21.6, 39.5, 52.9] },
+        { name: '+IDM', color: 'var(--c1)', fill: 'var(--c1)', solid: true, vals: [21.2, 40.9, 56.4] }
+      ],
+      note1: '神经轨迹净增：30 档 +4.2%，100 档 +8.8%，300 档 +6.8%',
+      note2: '交叉律：30 演示低样本 LAPA 略优，100/300 演示 IDM 反超'
+    },
+    realfull: {
+      title: 'Fourier GR-1 真机评测：全量数据 vs 10% 低样本 (Table 3)',
+      maxY: 100,
+      yTicks: [0, 25, 50, 75, 100],
+      groups: ['抓放(5)', '铰接(3)', '工业(3)', '双机(2)', '总平均'],
+      series: [
+        { name: 'DP (Full)', color: 'var(--c2)', fill: 'var(--c2s)', vals: [36.0, 38.6, 61.0, 62.5, 46.4] },
+        { name: 'GR00T (Full)', color: 'var(--c1)', fill: 'var(--c1)', solid: true, vals: [82.0, 70.9, 70.0, 82.5, 76.8] }
+      ],
+      markers10: {
+        dp10: [3.0, 14.3, 6.7, 27.5, 10.2],
+        gr10: [35.0, 62.0, 31.0, 50.0, 42.6]
+      },
+      note1: '全量总均 76.8% vs DP 46.4% (+30.4%)；菱形为 10% 数据档',
+      note2: '10% 数据 GR00T (42.6%) 逼近全量 DP，铰接 62.0% 直接反超'
+    },
+    realdream: {
+      title: '真实 GR-1 低数据 (10%) + 100条/任务 神经轨迹 (Fig. 9 右)',
+      maxY: 50,
+      yTicks: [0, 15, 30, 45],
+      groups: ['已见抓放 (5 任务)', '工业操作 (3 任务)', '8 任务综合平均'],
+      series: [
+        { name: 'DP (10%)', color: 'var(--muted)', fill: 'var(--surface-2)', vals: [2.0, 6.7, 4.1] },
+        { name: 'GR00T (10%)', color: 'var(--c2)', fill: 'var(--c2s)', vals: [36.0, 31.0, 33.8] },
+        { name: 'GR00T + IDM 神经轨迹', color: 'var(--c1)', fill: 'var(--c1)', solid: true, vals: [42.0, 36.7, 39.6] }
+      ],
+      exactLabels: [
+        ['2.0', '6.67', '4.07'],
+        ['36.0', '31.0', '33.78'],
+        ['42.0', '36.67', '39.63']
+      ],
+      note1: '仅用 10% 真机演示微调 WAN2.1 与 IDM，1:1 混训零泄漏',
+      note2: '8 任务总均 33.78% → 39.63% (+5.85%)，零额外人工采集'
+    }
+  };
+
+  let curBench = 'realfull';
+  let curTier = 'all';
+
+  const svgDp = document.getElementById('svg-data-pyramid');
+  const dpBadge = document.getElementById('dp-badge');
+  const dpRead = document.getElementById('dp-read');
+
+  function renderDataPyramid() {
+    if (!svgDp) return;
+    svgDp.innerHTML = '';
+
+    const ti = TIER_INFO[curTier];
+    const bc = BENCH_CONFIGS[curBench];
+
+    if (dpBadge) {
+      dpBadge.textContent = `${bc.title.split(' (')[0]} · ${ti.badge}`;
+    }
+
+    /* ---- Left Panel [x: 18..236]: Interactive 3-Tier Data Pyramid ---- */
+    svgDp.appendChild(el('text', { x: 18, y: 22, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, '异构训练数据金字塔 (8,375.7 h)'));
+
+    /* Top Tier: Real-World Robot (y: 36..88) */
+    const onTop = curTier === 'all' || curTier === 'top';
+    svgDp.appendChild(el('polygon', {
+      points: '93,36 161,36 185,88 69,88',
+      fill: onTop ? 'var(--c2s)' : 'var(--surface-2)',
+      stroke: onTop ? 'var(--c2)' : 'var(--line-2)',
+      'stroke-width': curTier === 'top' ? 2.0 : 1.3,
+      opacity: onTop ? 1 : 0.48
+    }));
+    svgDp.appendChild(el('text', { x: 127, y: 58, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, '真机轨迹'));
+    svgDp.appendChild(el('text', { x: 127, y: 76, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c2)', 'font-weight': 600 }, '3,288.8 h'));
+
+    /* Middle Tier: Sim + Neural (y: 94..152) */
+    const onMid = curTier === 'all' || curTier === 'mid';
+    svgDp.appendChild(el('polygon', {
+      points: '65,94 189,94 213,152 41,152',
+      fill: onMid ? 'var(--c1s)' : 'var(--surface-2)',
+      stroke: onMid ? 'var(--c1)' : 'var(--line-2)',
+      'stroke-width': curTier === 'mid' ? 2.0 : 1.3,
+      opacity: onMid ? 1 : 0.48
+    }));
+    svgDp.appendChild(el('text', { x: 127, y: 114, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, '仿真 + 神经轨迹'));
+    svgDp.appendChild(el('text', { x: 127, y: 130, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c1)', 'font-weight': 600 }, '1,742.6 + 827.3 h'));
+    svgDp.appendChild(el('text', { x: 127, y: 145, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, 'DexMG · WAN2.1'));
+
+    /* Base Tier: Human Videos + Web (y: 158..216) */
+    const onBase = curTier === 'all' || curTier === 'base';
+    svgDp.appendChild(el('polygon', {
+      points: '37,158 217,158 236,216 18,216',
+      fill: onBase ? 'var(--c3s)' : 'var(--surface-2)',
+      stroke: onBase ? 'var(--c3)' : 'var(--line-2)',
+      'stroke-width': curTier === 'base' ? 2.0 : 1.3,
+      opacity: onBase ? 1 : 0.48
+    }));
+    svgDp.appendChild(el('text', { x: 127, y: 178, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)' }, '人类第一视角视频 + Web'));
+    svgDp.appendChild(el('text', { x: 127, y: 194, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c3)', 'font-weight': 600 }, '2,517.0 h (181.3M 帧)'));
+    svgDp.appendChild(el('text', { x: 127, y: 209, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, 'Ego4D 等 7 库 · LAPA'));
+
+    /* Tier Inspector Card [x: 18..236, y: 228..344] */
+    svgDp.appendChild(el('rect', { x: 18, y: 228, width: 218, height: 116, rx: 5, fill: 'var(--surface)', stroke: 'var(--line-2)' }));
+    svgDp.appendChild(el('text', { x: 28, y: 247, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--accent)' }, ti.title));
+    svgDp.appendChild(el('text', { x: 28, y: 268, 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, ti.l1));
+    svgDp.appendChild(el('text', { x: 28, y: 288, 'font-size': 10, fill: 'var(--ink-2)' }, ti.l2));
+    svgDp.appendChild(el('text', { x: 28, y: 308, 'font-size': 10, fill: 'var(--ink-2)' }, ti.l3));
+    svgDp.appendChild(el('text', { x: 28, y: 328, 'font-size': 10, fill: 'var(--c1)', 'font-weight': 500 }, ti.l4));
+
+    /* Vertical Divider */
+    svgDp.appendChild(el('line', { x1: 248, y1: 14, x2: 248, y2: 344, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Right Panel [x: 262..622]: Quantitative Benchmark Comparison ---- */
+    svgDp.appendChild(el('text', { x: 262, y: 22, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)' }, bc.title));
+
+    /* Legend strip (y = 39) */
+    let legX = 262;
+    bc.series.forEach((s) => {
+      svgDp.appendChild(el('rect', {
+        x: legX, y: 30, width: 10, height: 10, rx: 2,
+        fill: s.solid ? s.color : s.fill,
+        stroke: s.color, 'stroke-width': 1.2
+      }));
+      svgDp.appendChild(el('text', { x: legX + 14, y: 39, 'font-size': 10, fill: 'var(--ink-2)' }, s.name));
+      legX += 14 + s.name.length * 6.4 + 14;
+    });
+    if (bc.markers10) {
+      /* Diamond marker legend for GR00T (10% Data) */
+      const dx = legX + 5, dy = 35;
+      svgDp.appendChild(el('polygon', {
+        points: `${dx},${dy - 4.5} ${dx + 4.5},${dy} ${dx},${dy + 4.5} ${dx - 4.5},${dy}`,
+        fill: 'var(--c4)', stroke: 'var(--bg)', 'stroke-width': 1
+      }));
+      svgDp.appendChild(el('text', { x: dx + 9, y: 39, 'font-size': 10, 'font-weight': 600, fill: 'var(--c4)' }, 'GR00T (10% 数据)'));
+    }
+
+    /* Chart Axes [x: 292..618, y: 58..268] */
+    const cx0 = 292, cx1 = 618, cy0 = 58, cy1 = 268;
+    const cw = cx1 - cx0, ch = cy1 - cy0;
+    const yOfPct = (p) => cy1 - Math.max(0, Math.min(1, p / bc.maxY)) * ch;
+
+    bc.yTicks.forEach((tv) => {
+      const yv = yOfPct(tv);
+      svgDp.appendChild(el('line', { x1: cx0, y1: yv, x2: cx1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+      svgDp.appendChild(el('text', { x: cx0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, `${tv}%`));
+    });
+
+    const nGroups = bc.groups.length;
+    const nSeries = bc.series.length;
+    const gSpan = cw / nGroups;
+    const barGap = nSeries >= 4 ? 3 : 4;
+    const barW = Math.min(24, Math.floor((gSpan - 18 - (nSeries - 1) * barGap) / nSeries));
+    const clusterW = nSeries * barW + (nSeries - 1) * barGap;
+
+    bc.groups.forEach((gName, gi) => {
+      const gCenter = cx0 + (gi + 0.5) * gSpan;
+      const startX = gCenter - clusterW / 2;
+
+      /* Track placed label boxes within group to eliminate any vertical collision */
+      const placedLabels = [];
+
+      bc.series.forEach((s, si) => {
+        const val = s.vals[gi];
+        const bx = startX + si * (barW + barGap);
+        const by = yOfPct(val);
+        const bh = Math.max(2, cy1 - by);
+
+        svgDp.appendChild(el('rect', {
+          x: bx, y: by, width: barW, height: bh, rx: 2.5,
+          fill: s.solid ? s.color : s.fill,
+          stroke: s.color, 'stroke-width': s.solid ? 0 : 1.2
+        }));
+
+        const lblTxt = (bc.exactLabels && bc.exactLabels[si]) ? bc.exactLabels[si][gi] : val.toFixed(1);
+        const lx = bx + barW / 2;
+        let ly = by - 5;
+
+        /* Collision check against previous labels in this group */
+        for (const prev of placedLabels) {
+          if (Math.abs(lx - prev.x) < 25 && Math.abs(ly - prev.y) < 11) {
+            ly = prev.y - 11.5;
+          }
+        }
+        ly = Math.max(49, ly);
+        placedLabels.push({ x: lx, y: ly });
+
+        svgDp.appendChild(el('text', {
+          x: lx, y: ly, 'text-anchor': 'middle', 'font-size': 10,
+          'font-weight': s.solid ? 600 : 500,
+          'font-family': 'var(--f-mono)',
+          fill: s.solid ? s.color : 'var(--ink-2)',
+          stroke: 'var(--bg)', 'stroke-width': 2.5, 'paint-order': 'stroke'
+        }, lblTxt));
+      });
+
+      /* Overlay 10%-data markers on realfull mode */
+      if (bc.markers10) {
+        const gr10Val = bc.markers10.gr10[gi];
+        const grBarCenter = startX + 1 * (barW + barGap) + barW / 2;
+        const my = yOfPct(gr10Val);
+        svgDp.appendChild(el('polygon', {
+          points: `${grBarCenter},${my - 5} ${grBarCenter + 5},${my} ${grBarCenter},${my + 5} ${grBarCenter - 5},${my}`,
+          fill: 'var(--c4)', stroke: 'var(--bg)', 'stroke-width': 1.3
+        }));
+      }
+
+      svgDp.appendChild(el('text', {
+        x: gCenter, y: cy1 + 16, 'text-anchor': 'middle',
+        'font-size': 10.2, 'font-weight': gi === nGroups - 1 ? 600 : 400,
+        fill: gi === nGroups - 1 ? 'var(--ink)' : 'var(--ink-2)'
+      }, gName));
+    });
+
+    /* Summary Takeaway Strip [x: 262..622, y: 296..344] */
+    svgDp.appendChild(el('rect', { x: 262, y: 296, width: 360, height: 48, rx: 5, fill: 'var(--c1s)', stroke: 'var(--c1)' }));
+    svgDp.appendChild(el('text', { x: 272, y: 315, 'font-size': 10.3, 'font-weight': 600, fill: 'var(--ink)' }, bc.note1));
+    svgDp.appendChild(el('text', { x: 272, y: 333, 'font-size': 10, fill: 'var(--c1)', 'font-weight': 500 }, bc.note2));
+
+    if (dpRead) {
+      dpRead.innerHTML =
+        `<span>当前视图: <b>${bc.title.split(' (')[0]}</b></span>` +
+        `<span>金字塔透视: <b>${ti.badge}</b></span>` +
+        `<span>预训练总算力: <b>~50,000 H100 GPU-h</b></span>` +
+        `<span>神经轨迹扩增: <b>88.4 h → 827.3 h (~10×)</b></span>`;
+    }
+  }
+
+  const segDpBench = document.getElementById('dp-seg-bench');
+  const segDpTier = document.getElementById('dp-seg-tier');
+  if (segDpBench) V4U.seg(segDpBench, (v) => { curBench = v || 'realfull'; renderDataPyramid(); });
+  if (segDpTier) V4U.seg(segDpTier, (v) => { curTier = v || 'all'; renderDataPyramid(); });
+
+  renderDualSystem();
+  renderDataPyramid();
+
+  V4U.onTheme(() => {
+    renderDualSystem();
+    renderDataPyramid();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../doorbot/"><span>较新</span>DoorBot</a><a class="nx" href="../adaptive-door-control/"><span>较早</span>Adaptive Door Control</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

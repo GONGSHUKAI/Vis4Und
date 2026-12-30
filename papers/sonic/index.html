@@ -1,0 +1,1682 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=8828cb47">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>SONIC：三轴规模化全身运动跟踪驱动通用人形机器人自然控制 · Vis4Und</title>
+<meta name="description" content="SONIC（Science Robotics 2026 / arXiv:2511.07820，NVIDIA GEAR）中文深度精读：将密集逐帧监督的全身运动跟踪确立为免手工奖励工程的可扩展人形控制基础任务，沿模型容量（1.2M → 42M）、动捕数据（700h 源数据 / 611h 训练集 / 1亿+帧）与算力（128卡 / 21k GPU-h）三轴规模化，通过多编码器 FSQ 统一量化词元空间与 10Hz 实时生成式运动学规划器，以单一 42M 策略统一手柄交互、视频/文本/音乐多模态驱动、VR 遥操作与 GR00T VLA 自主手脚协同移动操作。">
+<style>
+.sn-stat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:20px 0 24px;
+}
+@media (max-width:620px){.sn-stat-grid{grid-template-columns:1fr}}
+.sn-stat-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.6 var(--f-serif);
+}
+.sn-stat-card .k{
+  display:block;
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.sn-stat-card .v{
+  display:block;
+  font:600 18px/1.3 var(--f-mono);
+  color:var(--ink);
+  margin-bottom:4px;
+  font-variant-numeric:tabular-nums;
+}
+.sn-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.sn-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+}
+.sn-ctrl-lbl{
+  font:500 12px/1.3 var(--f-sans);
+  color:var(--muted);
+  min-width:68px;
+}
+.sn-sec-row td{
+  background:var(--surface);
+  font-weight:600;
+  color:var(--ink);
+  font-size:12.5px;
+  letter-spacing:.02em;
+}
+.sn-center{
+  text-align:center!important;
+}
+.sn-dl{
+  margin:6px 0 0;
+  font:400 15px/1.68 var(--f-serif);
+}
+.sn-dl dt{
+  font:600 13.5px/1.4 var(--f-mono);
+  color:var(--ink);
+  margin-top:10px;
+}
+.sn-dl dt:first-child{margin-top:2px}
+.sn-dl dd{
+  margin:2px 0 0;
+  color:var(--ink-2);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2025-11</span>
+      <span>·</span>
+      <span>Science Robotics (v4 2026-08)</span>
+      <span>·</span>
+      <a href="https://arxiv.org/abs/2511.07820" target="_blank" rel="noopener">arXiv:2511.07820</a>
+      <span>·</span>
+      <span>NVIDIA GEAR</span>
+    </p>
+    <h1>SONIC：三轴规模化全身运动跟踪驱动通用人形机器人自然控制</h1>
+    <p class="blog-subtitle">人形机器人控制长期受困于百万参数小网络与逐行为手工奖励设计，迟迟未能复现视觉与语言大模型的规模效应。SONIC 将密集逐帧监督的“全身运动跟踪”确立为可扩展基础任务，沿模型容量（1.2M → 42M）、动捕数据（1 亿+ 帧）与算力（21k GPU-h）三轴规模化，并以统一量化词元空间与实时运动学规划器让一套策略通吃交互导航、多模态控制、VR 遥操作与 VLA 自主全身移动操作。</p>
+    <p class="blog-byline">
+      SONIC: Supersizing Motion Tracking for Natural Humanoid Whole-Body Control · Zhengyi Luo†, Ye Yuan†, Tingwu Wang†, Chenran Li†, Fernando Castañeda†, Sirui Chen*, Zi-Ang Cao*, Jiefeng Li*, David Minor*, Qingwei Ben*, Jinhyung Park*, David Sami*, Zi Wang*, Xingye Da*, et al., Linxi "Jim" Fan‡, Yuke Zhu‡ ·
+      <a href="https://arxiv.org/abs/2511.07820" target="_blank" rel="noopener">arXiv</a> ·
+      <a href="https://doi.org/10.1126/scirobotics.aed4592" target="_blank" rel="noopener">DOI</a> ·
+      <a href="https://nvlabs.github.io/GEAR-SONIC/" target="_blank" rel="noopener">Project Page</a> ·
+      <a href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">Code</a>
+    </p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig1_teaser.jpg" alt="SONIC 单一通用全身控制策略在真实 Unitree G1 人形机器人上执行跨场景日常劳动、跑跳爬行与 VLA 手脚协同移动操作">
+      <figcaption>图 1（原文 Figure 1）：单一 42M 参数通用控制策略在物理 29 自由度 Unitree G1 上支撑跨模态人形任务。无需针对具体任务重新设计奖励或重训底层控制器，同一套机载权重即可执行户外推割草机、耙落叶、奔跑跳跃、按电梯、钻桌爬行、视频/语音/VR 遥操作，以及接入 GR00T N1.5 VLA 后的自主单脚踩踏板开垃圾桶并投掷易拉罐、双手搬运电钻收纳箱等全身移动操作。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>确立可规模化的人形控制基础任务：</strong>逐场景手工奖励（如单任务步态控制器）无法跨行为迁移且在 8 卡算力后迅速饱和，而判别器对抗模仿（AMP / ASE）在动作库扩大后极易模式坍塌。SONIC 证明<strong>基于物理的全身运动跟踪（Motion Tracking）</strong>凭借每帧显式姿态的密集监督，在<strong>网络参数（1.2M → 42M）、数据规模（700 h 源动捕 / 611 h 训练集 / 1 亿+ 帧）与算力（128 GPU / 21k GPU-h）</strong>三轴上均呈现单调显著的性能与泛化跃升（$P \le 0.011$）。</li>
+          <li><strong>跨未见类别、跨重定向管线与真机的零样本泛化：</strong>在完全未见子类的 <code>Test-Content (OOD)</code>（7,016 条）上达成 <strong>99.6%</strong> 成功率与 <strong>23.8 mm</strong> 局部关节误差（MPJPE-L）；在跨仿真器 MuJoCo 统一评测中，于外部视频姿态重定向集 <code>PHUMA</code>（68,326 条）上保持 <strong>97.2%</strong> 成功率（大幅领先 BeyondMimic 73.8%、Any2Track 78.5%、GMT 35.0%）；在 0–5 m/s 速度跟踪上以 <strong>98.5% vs 43.0%</strong> 存活率击败专职步态基线 OpenHomie；物理 G1 真机 124 条动作达成 <strong>99.2%（123/124）</strong>成功率（MPJPE-L <strong>25.7 mm</strong>），并能无恢复模块硬抗头顶 <strong>11 kg</strong> 重物坠落冲击。</li>
+          <li><strong>多编码器 + FSQ 统一量化词元空间（Universal Token Space）：</strong>通过机器人编码器 $\mathcal{E}_r$、混合遥操编码器 $\mathcal{E}_m$ 与人类 SMPL 编码器 $\mathcal{E}_h$ 将异构指令映射至 <strong>FSQ-32-32（2 × 32 维 = 64 维离散词元）</strong>，辅以重构、词元对齐与循环一致性损失单阶段端到端训练。$\mathcal{E}_h$ 免除运行时显式重定向即可达到与 $\mathcal{E}_r$ 仅差 <strong>+0.6 mm</strong> 的跟踪精度；FSQ 避免了 VQ-VAE 的码本坍塌，OOD 误差降低 <strong>8.7 mm</strong>。</li>
+          <li><strong>实时运动学规划器与 VLA 手脚协同全身移动操作：</strong>机载 10 Hz 掩码词元生成式运动学规划器（Orin 推理 ~12 ms）免重训统一 25+ 种走跑、0.3–0.8 m 蹲跪、爬行与拳击技能；GR00T N1.5 VLA 直接预测 <strong>78 维动作（64 维通用词元 + 14 维灵巧手）</strong>，在五项真机全身移动操作上取得 <strong>75%</strong> 平均成功率，较直接预测显式 SMPL 姿态暴涨 <strong>+42 个百分点</strong>（其中单脚踩踏板开桶投易拉罐从 <strong>0% 跃升至 60%</strong>）。</li>
+        </ul>
+      </div>
+
+      <div class="sn-stat-grid">
+        <div class="sn-stat-card">
+          <span class="k">三轴规模化预算</span>
+          <span class="v">42M · 100M+ 帧 · 21k h</span>
+          611 h 训练动捕（317,189 条片段），128 张 GPU 分布式训练 7 天（50k 迭代）。
+        </div>
+        <div class="sn-stat-card">
+          <span class="k">OOD 与真机跟踪精度</span>
+          <span class="v">99.6% · 99.2% 真机</span>
+          未见动作子类 MPJPE-L 23.8 mm；物理 G1 真机 123/124 成功（25.7 mm）。
+        </div>
+        <div class="sn-stat-card">
+          <span class="k">VLA 词元接口增益</span>
+          <span class="v">75% 均值 · +42 pp</span>
+          FSQ 通用词元较显式 SMPL 姿态提升 42 个百分点，手脚协同开桶投罐 60% vs 0%。
+        </div>
+      </div>
+
+      <h2 id="paradigm">为什么人形控制此前未能规模化？任务选择与数据集构建</h2>
+      <p>过去十年间，以 GPT 系列（25,000+ GPU、万亿词元）与大规模视频生成模型为代表的基础模型反复印证了同一条规律：算力、数据与模型容量的协同放大能够解锁小模型无法企及的涌现泛化与鲁棒性。然而在基于物理的真机人形全身控制领域，主流策略却长期停留在三层 MLP 级别的小网络、单任务几张 GPU 的训练预算上，甚至常常需要早停（Early Stopping）以防过拟合。</p>
+      <p>作者指出，阻碍人形控制规模化的根本症结并非硬件瓶颈，而是<strong>基础任务的选择（Task Selection）</strong>与<strong>下游接口的割裂</strong>：</p>
+      <ul>
+        <li><strong>手工奖励工程无法跨行为泛化且算力迅速饱和：</strong>在传统步态或单项技能训练中，向前行走的奖励函数对跳舞、从地面爬起、钻桌爬行或双臂遥操作几乎不提供任何有效梯度，每新增一项能力都必须重新拼凑十几项启发式奖励。更关键的是，原文补充实验（Supplementary Fig. S6）对专职速度跟踪控制器 OpenHomie 进行了 1 至 32 张 GPU 的算力扩展测试：其在 <strong>8 张 GPU</strong> 时即触顶（平均速度误差 <code>0.18 m/s</code>，存活率 <code>95.0%</code>），继续扩展至 <strong>32 张 GPU</strong> 时不仅毫无增益，反而退化至 <code>0.29 m/s</code> 与 <code>91.2%</code>——狭窄的任务特定奖励一旦被策略吃透，额外算力便彻底失去抓手。</li>
+        <li><strong>对抗式生成模仿（AMP / ASE / CALM）随数据多样性扩张而模式坍塌：</strong>将判别器分布匹配与简单任务奖励结合看似绕开了逐帧对齐，但当动捕库从单一走跑扩展至数千种姿态风格迥异的行为时，判别器需要同时在极宽分布上分辨真伪，其反馈信号会迅速退化并诱发严重的<strong>模式坍塌（Mode Collapse）</strong>。</li>
+        <li><strong>现有动作跟踪器止步于“复现训练集”：</strong>此前 PHC、OmniH2O、GMT、Any2Track、BeyondMimic 等工作虽已探索动作跟踪，但大多仅在训练分布内或百余条小规模片段上展示模仿效果，缺乏将底层跟踪器转化为导航交互、无重定向跨构型控制与自主 VLA 移动操作的统一系统接口。</li>
+      </ul>
+      <p>SONIC（<em><strong>S</strong>upersizing m<strong>O</strong>tion tracking for <strong>N</strong>atural humano<strong>I</strong>d <strong>C</strong>ontrol</em>）的核心洞察极为直接：<strong>物理全身运动跟踪本身就是人形控制最理想的规模化基础任务。</strong>数十年动捕研究积累的海量人类运动数据为每一帧（50 Hz）都提供了显式、密集的目标姿态监督——数据集越庞大、动作类别越丰富，监督信号的信息量就越充沛，天然免除了逐行为奖励调参。在此之上，只需配齐<strong>实时生成式运动学规划器</strong>（将稀疏高层意图转化为短程参考轨迹）与<strong>统一量化词元空间</strong>（对齐机器人、人类与混合控制模态），单一全身跟踪器就能升格为通用人形控制基座。</p>
+
+      <h3>700 小时大规模动捕清洗与双维度严格留出测试集</h3>
+      <p>为支撑三轴规模化，团队构建了迄今最大规模的人形机器人动捕语料库：源数据集包含约 <strong>700 小时</strong>男女演员均衡演出的全身动捕（单条时长 1–180 s，多数动作由多名演员多次演绎并进行左右镜像增强）。使用 General Motion Retargeting（GMR）与 PyRoki 重定向至 29 自由度 Unitree G1 后，作者滤除了目标硬件在平地无支撑条件下物理不可行的片段（如爬楼梯、坐椅子等），最终得到 <strong>611 小时、317,189 条训练序列（50 Hz 下超过 1 亿帧）</strong>，横跨 <strong>33 个主类、8,447 个运动子类</strong>。其中相当一部分已作为开源数据集 <strong>BONES-SEED</strong>（142,220 条标注序列、288 小时、522 名演员，含 SOMA 与 Unitree G1 双格式、自然语言描述及时序分段标签）公开发布于 Hugging Face。</p>
+      <p>为了彻底剥离“训练集记忆”与“真实泛化”，SONIC 设计了两个严格无片段重叠的内部留出测试集（下表完整还原原文 Table 1），并额外引入跨重定向管线的外部公开数据集 <strong>PHUMA</strong>（68,326 条源自视频姿态估计且采用不同重定向管线的动作）作为强分布外基准：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>划分统计与主类分布（Table 1）</th>
+              <th class="num">Train（训练集）</th>
+              <th class="num">Test-Content（未见内容 OOD）</th>
+              <th class="num">Test-Rep.（未见演绎）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sn-sec-row">
+              <td colspan="4">数据集划分核心统计（Split statistics）</td>
+            </tr>
+            <tr>
+              <td>片段总数 (Clips)</td>
+              <td class="num">317,189</td>
+              <td class="num">7,016</td>
+              <td class="num">9,395</td>
+            </tr>
+            <tr>
+              <td>总时长 (Duration, hours)</td>
+              <td class="num">611</td>
+              <td class="num">15</td>
+              <td class="num">12</td>
+            </tr>
+            <tr>
+              <td>唯一运动子类数 (Unique sub-cat.)</td>
+              <td class="num">8,447</td>
+              <td class="num">182</td>
+              <td class="num">1,088</td>
+            </tr>
+            <tr>
+              <td>与训练集子类重叠率</td>
+              <td class="num">—</td>
+              <td class="num"><strong>0%（纯未见动作类型）</strong></td>
+              <td class="num">100%（已知类型新演员/场次）</td>
+            </tr>
+            <tr>
+              <td>与训练集片段重叠率</td>
+              <td class="num">—</td>
+              <td class="num">0%</td>
+              <td class="num">0%</td>
+            </tr>
+            <tr class="sn-sec-row">
+              <td colspan="4">33 个主类代表性分布（Main categories, clips）</td>
+            </tr>
+            <tr>
+              <td>基础与高阶移动 (Locomotion)</td>
+              <td class="num">53,255</td>
+              <td class="num">2,481</td>
+              <td class="num">2,683</td>
+            </tr>
+            <tr>
+              <td>手势与肢体表达 (Gestures)</td>
+              <td class="num">37,939</td>
+              <td class="num">1,488</td>
+              <td class="num">1,125</td>
+            </tr>
+            <tr>
+              <td>表演与角色扮演 (Acting / Roleplay)</td>
+              <td class="num">68,742</td>
+              <td class="num">—</td>
+              <td class="num">20</td>
+            </tr>
+            <tr>
+              <td>格斗（剑术、武术等, Combat）</td>
+              <td class="num">50,162</td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+            </tr>
+            <tr>
+              <td>道具与物体操作 (Props / Object manip.)</td>
+              <td class="num">14,513</td>
+              <td class="num">701</td>
+              <td class="num">253</td>
+            </tr>
+            <tr>
+              <td>舞蹈（街舞、拉丁、Vogue 等, Dance）</td>
+              <td class="num">9,689</td>
+              <td class="num">504</td>
+              <td class="num">485</td>
+            </tr>
+            <tr>
+              <td>受伤与异常步态 (Injured)</td>
+              <td class="num">9,386</td>
+              <td class="num">1,167</td>
+              <td class="num">528</td>
+            </tr>
+            <tr>
+              <td>工具使用（阀门、电锯、扫帚等, Tool use）</td>
+              <td class="num">9,920</td>
+              <td class="num">228</td>
+              <td class="num">322</td>
+            </tr>
+            <tr>
+              <td>其余 10+ 主类 (Others)</td>
+              <td class="num">63,583</td>
+              <td class="num">429</td>
+              <td class="num">890</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="architecture">统一潜在词元架构与单阶段协同训练体系</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2_method_overview.png" alt="SONIC 统一全身控制策略架构：多模态上游生成器经三路专职编码器与 FSQ 量化器汇聚为统一词元，驱动运动重构解码器与机器人控制解码器">
+        <figcaption>图 2（原文 Figure 6）：SONIC 统一全身控制框架。上游交互手柄（经运动学规划器）、PICO VR 三点/全身遥操作套件以及 GEM 多模态人类运动生成器（视频/文本/音乐）分别产生机器人运动 $\boldsymbol{g}_r$、混合运动 $\boldsymbol{g}_m$（VR 上肢关键点 + 机器人下肢轨迹）与人类 SMPL 运动 $\boldsymbol{g}_h$。三路专职 MLP 编码器将异构指令映射至共享潜在空间并经 FSQ 量化为<strong>统一词元（Universal Token $\boldsymbol{z}$）</strong>；控制解码器 $\mathcal{D}_c$ 融合 $\boldsymbol{z}$ 与本体历史输出 50 Hz 关节控制指令，辅助运动解码器 $\mathcal{D}_r$ 仅在训练期重构 $\boldsymbol{g}_r$ 并充当隐式跨构型重定向模块。</figcaption>
+      </figure>
+
+      <h3>局部旋转不变 MDP 表征与异构三编码器-双解码器设计</h3>
+      <p>SONIC 将全身运动跟踪建模为马尔可夫决策过程 $\mathcal{M} = \langle \mathcal{S}, \mathcal{A}, \mathcal{T}, \mathcal{R}, \gamma \rangle$。策略在每步接收局部坐标系（全程采用连续 6D 旋转表征以保证朝向旋转不变性）下的两部分状态：本体感觉历史 $\boldsymbol{s}_t^p$ 与目标运动指令 $\boldsymbol{s}_t^g$。其中本体感觉拼接了过去 <strong>10 帧历史</strong>（50 Hz 下覆盖 0.2 s）：</p>
+      <div class="eq">
+        $$\boldsymbol{s}_t^p \triangleq \big(\boldsymbol{q}_t,\ \dot{\boldsymbol{q}}_t,\ \boldsymbol{\omega}_t,\ \boldsymbol{g}_t,\ \boldsymbol{a}_{t-1}\big)_{t-9:t} \in \mathbb{R}^{10 \times 93}$$
+      </div>
+      <p>单帧包含 29 维关节位置 $\boldsymbol{q}_t$、29 维关节角速度 $\dot{\boldsymbol{q}}_t$、3 维根部角速度 $\boldsymbol{\omega}_t$、3 维根系重力投影向量 $\boldsymbol{g}_t$ 以及 29 维上一时刻动作 $\boldsymbol{a}_{t-1}$（共 93 维 $\times$ 10 帧 $= 930$ 维），在仿真训练与真机部署中完全一致。核心网络由<strong>三路异构编码器 + 有限标量量化器（FSQ）+ 双解码器</strong>构成：</p>
+      <ul>
+        <li><strong>三路专职运动编码器（$\mathcal{E}_r, \mathcal{E}_m, \mathcal{E}_h$，均为 4 层 MLP <code>[2048, 1024, 512, 512]</code>）：</strong>针对不同输入构型与实时性需求采用差异化的未来前瞻时间跨度（皆取 $F=10$ 帧）：
+          <br>1. <strong>机器人运动编码器 $\mathcal{E}_r$</strong>：编码未来 $F_r = 10$ 帧、步长 $\Delta t_r = 0.1\text{ s}$（即前瞻 <strong>$1.0\text{ s}$</strong>）的机器人关节位置与速度参考 $\boldsymbol{g}_r$，服务于离线动捕回放与 10 Hz 运动学规划器；
+          <br>2. <strong>混合遥操编码器 $\mathcal{E}_m$</strong>：编码<strong>当前帧</strong>稀疏上肢 VR 关键点（头部与双腕 SE(3) 位姿，保证上肢零延迟响应）与未来 $F_m = 10$ 帧、步长 $\Delta t_m = 0.1\text{ s}$（前瞻 <strong>$1.0\text{ s}$</strong>）的下肢机器人参考运动 $\boldsymbol{g}_m$，服务于无踝追踪器的轻量 VR 三点遥操作与三点 VLA；
+          <br>3. <strong>人类运动编码器 $\mathcal{E}_h$</strong>：直接编码未来 $F_h = 10$ 帧、步长 $\Delta t_h = 0.02\text{ s}$（50 Hz 密集前瞻 <strong>$0.2\text{ s}$</strong>）的 SMPL 3D 人体关节位置序列 $\boldsymbol{g}_h$，使策略能够<strong>免除运行时显式骨骼重定向（Runtime Retargeting）</strong>，直接吞吐 PICO 全身 VR 流与 GEM 生成的人体动作。</li>
+        <li><strong>有限标量量化器（FSQ-32-32，零码本坍塌瓶颈）：</strong>编码特征被量化为<strong>两个词元</strong>，每个词元维度 $D_z = 32$、每维标量量化级数 $L_z = 32$，拼接成 <strong>64 维离散统一运动词元 $\boldsymbol{z}$</strong>。相比 VQ-VAE 在 33 大类宽分布及在线 RL 非平稳特征下极易发生码本坍塌（大量码字闲置），FSQ 无需承诺损失（Commitment Loss）或指数滑动平均（EMA）码本维护，仅凭直通梯度估计（Straight-Through Estimator, STE）即可让 PPO 策略梯度平滑穿透量化层。</li>
+        <li><strong>双解码器（42M 主体容量集中的 8 层深宽控制主干 $\mathcal{D}_c$ + 辅助重构头 $\mathcal{D}_r$）：</strong>
+          <br>1. <strong>机器人控制解码器 $\mathcal{D}_c$</strong>：采用 8 层深宽 MLP <code>[4096, 4096, 2048, 2048, 1024, 1024, 512, 512]</code>，输入拼接后的 $(\boldsymbol{z}, \boldsymbol{s}_t^p)$，以 50 Hz 输出 29 维目标关节角 $\boldsymbol{a}_t = \mathcal{D}_c(\boldsymbol{z}, \boldsymbol{s}_t^p)$ 交底层关节 PD 控制器执行；
+          <br>2. <strong>辅助机器人运动解码器 $\mathcal{D}_r$</strong>：4 层 MLP <code>[2048, 1024, 512, 512]</code>，<strong>仅以统一词元 $\boldsymbol{z}$ 为输入</strong>重构机器人运动指令 $\hat{\boldsymbol{g}}_r = \mathcal{D}_r(\boldsymbol{z})$。当输入源为人类动作 $\boldsymbol{g}_h$ 时，$\mathcal{E}_h \to \text{FSQ} \to \mathcal{D}_r$ 实际上构成了一条内嵌于潜在空间的<strong>隐式人体到机器人运动重定向管线</strong>。</li>
+      </ul>
+
+      <h3>单阶段四损失联合优化与分桶自适应难例采样</h3>
+      <p>与许多先训专家再做 DAgger 多阶段蒸馏的系统不同，SONIC 准备了时间同步的三模态配对数据 $(\boldsymbol{g}_r, \boldsymbol{g}_h, \boldsymbol{g}_m)$，分别编码量化得到 $(\boldsymbol{z}_r, \boldsymbol{z}_h, \boldsymbol{z}_m)$，在<strong>单一端到端训练循环</strong>中同步优化四项损失（原文 Eqs. 1–4）：</p>
+      <div class="eq">
+        $$\begin{aligned}
+        \mathcal{L} &= \mathcal{L}_{\text{ppo}} + \mathcal{L}_{\text{recon}} + \mathcal{L}_{\text{token}} + \mathcal{L}_{\text{cycle}} \\
+        \mathcal{L}_{\text{recon}} &= \big\| \mathcal{D}_r(\boldsymbol{z}_r) - \boldsymbol{g}_r \big\|^2 + \big\| \mathcal{D}_r(\boldsymbol{z}_h) - \boldsymbol{g}_r \big\|^2 + \big\| \mathcal{D}_r(\boldsymbol{z}_m) - \boldsymbol{g}_r \big\|^2 \\
+        \mathcal{L}_{\text{token}} &= \big\| \boldsymbol{z}_r - \boldsymbol{z}_h \big\|^2 + \big\| \boldsymbol{z}_r - \boldsymbol{z}_m \big\|^2 + \big\| \boldsymbol{z}_m - \boldsymbol{z}_h \big\|^2 \\
+        \mathcal{L}_{\text{cycle}} &= \big\| \mathcal{E}_r\big(\mathcal{D}_r(\boldsymbol{z}_h)\big) - \boldsymbol{z}_r \big\|^2
+        \end{aligned}$$
+      </div>
+      <p>这套联合目标的梯度分工非常清晰：(1) <strong>非对称 Actor-Critic PPO 损失 $\mathcal{L}_{\text{ppo}}$</strong>（Critic 同为 8 层 <code>[4096..512]</code> MLP，训练时读取基座线速度、全刚体位姿及无噪状态等特权仿真信息）经 STE 更新三路编码器、FSQ、控制解码器 $\mathcal{D}_c$ 与 Critic；(2) <strong>跨模态重构损失 $\mathcal{L}_{\text{recon}}$</strong>、<strong>成对词元对齐损失 $\mathcal{L}_{\text{token}}$</strong> 与<strong>跨构型循环一致性损失 $\mathcal{L}_{\text{cycle}}$</strong>（将人类词元解码出的机器人参考动作再次送入 $\mathcal{E}_r$ 并要求对齐 $\boldsymbol{z}_r$）共同约束三路编码器与 $\mathcal{D}_r$。实验表明，这三项辅助损失不仅没有干扰 RL 优化，反而充当了强有力的潜在空间正则化器：若移除一致性损失，三路编码器输出在同一爬行动作上的跨模态 L2 分歧度会<strong>暴涨 $8\times$</strong>（Supplementary Fig. S7），导致下游 VLA 无法在混合遥操数据上学习一致的动作分布。</p>
+      <p>此外，面对 611 小时难度极不均匀的语料，SONIC 采用<strong>基于 1 秒时间桶的自适应难例采样（Bin-based Adaptive Motion Sampling）</strong>：按 $1\text{ s}$ 切片统计各桶历史失败率并以 $\beta = 200$ 截断上限，再以 $\alpha = 0.1$ 的均匀分布混合权重防止简单基础动作被遗忘，在 Isaac Lab 多节点分布式环境下稳定推进 50,000 次迭代。</p>
+
+      <figure class="blog-figure viz" id="viz-token-space">
+        <div class="viz-h">
+          <b>交互推演 1 · 统一潜在词元空间（FSQ-32-32）多模态路由推演器</b>
+          <span id="ts-badge">交互手柄 + 规划器 → ℰ_r → 64D FSQ 词元 → 𝒟_c (50Hz)</span>
+        </div>
+        <div class="sn-ctrl-stack">
+          <div class="sn-ctrl-row">
+            <span class="sn-ctrl-lbl">下游控制模态</span>
+            <div class="seg" id="ts-seg-mode" role="group" aria-label="选择下游控制模态">
+              <button type="button" data-v="gamepad" aria-pressed="true">交互手柄 + 运动学规划器</button>
+              <button type="button" data-v="vr">VR 三点 / 全身遥操</button>
+              <button type="button" data-v="gem">GEM 视频 / 文本 / 音乐</button>
+              <button type="button" data-v="vla">VLA 自主全身移动操作</button>
+            </div>
+          </div>
+          <div class="sn-ctrl-row" id="ts-sub-row" hidden>
+            <span class="sn-ctrl-lbl">接口子模式</span>
+            <div class="seg" id="ts-seg-sub" role="group" aria-label="选择三点或全身子接口">
+              <button type="button" data-v="wb" aria-pressed="true">Whole-Body 全身接口</button>
+              <button type="button" data-v="3pt">3-Point 轻量混合接口</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-token-space" viewBox="0 0 640 348" role="img" aria-label="SONIC 统一潜在词元空间跨四种下游模态的编码器路由、维度频率与单一 50Hz 控制解码器链路图"></svg>
+        </div>
+        <div class="viz-read" id="ts-read"></div>
+        <figcaption>严格对应原文 Figure 6、Table S1 及 Supplementary §1.2 / §1.4。切换四种下游模态（在 VR 与 VLA 模式下还可切换 Whole-Body 与 3-Point 接口），观察异构指令如何经由不同编码器（或 Token-Only 旁路直注）汇聚至同一 64 维 FSQ-32-32 词元瓶颈，并由同一套 50 Hz 控制解码器 $\mathcal{D}_c$ 驱动物理 Unitree G1。</figcaption>
+      </figure>
+
+      <h3>完整网络架构、通用奖励函数与域随机化配置</h3>
+      <p>以下两张主表完整还原原文 Table S1（网络架构与指令窗口）与 Table S3（免逐任务修改的通用跟踪奖励与惩罚项）；分布式 PPO 训练超参（Table S2）与三层域随机化分布（Table S4）完整收纳于下方折叠面板中：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>模块名称（Table S1）</th>
+              <th>结构类型</th>
+              <th>隐藏层维度与关键参数配置</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>量化器 (Quantizer)</td>
+              <td>FSQ</td>
+              <td>默认 <code>FSQ-32-32</code>：2 个词元，单词元维度 $D_z = 32$，量化级数 $L_z = 32$（总计 64 维）</td>
+            </tr>
+            <tr>
+              <td>机器人编码器 $\mathcal{E}_r$ (g1)</td>
+              <td>4 层 MLP</td>
+              <td><code>hidden = [2048, 1024, 512, 512]</code>；前瞻 $F_r = 10$ 帧，间隔 $\Delta t_r = 0.1\text{ s}$（覆盖 $1.0\text{ s}$）</td>
+            </tr>
+            <tr>
+              <td>混合编码器 $\mathcal{E}_m$ (teleop)</td>
+              <td>4 层 MLP</td>
+              <td><code>hidden = [2048, 1024, 512, 512]</code>；当前帧头手关键点 + 下肢 $F_m = 10$ 帧（$\Delta t_m = 0.1\text{ s}$）</td>
+            </tr>
+            <tr>
+              <td>人类编码器 $\mathcal{E}_h$ (smpl)</td>
+              <td>4 层 MLP</td>
+              <td><code>hidden = [2048, 1024, 512, 512]</code>；SMPL 3D 关节 $F_h = 10$ 帧，间隔 $\Delta t_h = 0.02\text{ s}$（$0.2\text{ s}$）</td>
+            </tr>
+            <tr>
+              <td>控制解码器 $\mathcal{D}_c$ (actions)</td>
+              <td>8 层 MLP</td>
+              <td><code>hidden = [4096, 4096, 2048, 2048, 1024, 1024, 512, 512]</code>；输出 29 维对角高斯关节目标</td>
+            </tr>
+            <tr>
+              <td>运动解码器 $\mathcal{D}_r$ (refs)</td>
+              <td>4 层 MLP</td>
+              <td><code>hidden = [2048, 1024, 512, 512]</code>；仅训练期由 $\boldsymbol{z}$ 重构机器人运动指令 $\hat{\boldsymbol{g}}_r$</td>
+            </tr>
+            <tr>
+              <td>非对称特权 Critic</td>
+              <td>8 层 MLP</td>
+              <td><code>hidden = [4096, 4096, 2048, 2048, 1024, 1024, 512, 512]</code>；输入特权无噪全局刚体状态</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>奖励 / 惩罚项（Table S3）</th>
+              <th>数学定义（上标 $p$ 为当前状态，$g$ 为目标，$\mathcal{B}$ 为跟踪刚体集，$\mathcal{K}$ 为头/双腕/双踝 5 关键点）</th>
+              <th class="num">权重</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sn-sec-row">
+              <td colspan="3">跟踪奖励项 $\mathcal{R}(\boldsymbol{s}_t^p, \boldsymbol{s}_t^g)$</td>
+            </tr>
+            <tr>
+              <td>根节点位置 (Root pos)</td>
+              <td>$\exp\!\big(-\|\boldsymbol{p}_{t,r}^p - \boldsymbol{p}_{t,r}^g\|_2^2 \,/\, 0.3^2\big)$</td>
+              <td class="num">0.5</td>
+            </tr>
+            <tr>
+              <td>根节点朝向 (Root ori)</td>
+              <td>$\exp\!\big(-\|\boldsymbol{o}_{t,r}^p - \boldsymbol{o}_{t,r}^g\|_2^2 \,/\, 0.4^2\big)$</td>
+              <td class="num">0.5</td>
+            </tr>
+            <tr>
+              <td>刚体相对位置 (Body pos)</td>
+              <td>$\exp\!\Big(-\tfrac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\|\boldsymbol{p}_{t,b}^{p,\text{rel}} - \boldsymbol{p}_{t,b}^{g,\text{rel}}\|_2^2 \,/\, 0.3^2\Big)$</td>
+              <td class="num">1.0</td>
+            </tr>
+            <tr>
+              <td>刚体相对朝向 (Body ori)</td>
+              <td>$\exp\!\Big(-\tfrac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\|\boldsymbol{o}_{t,b}^{p,\text{rel}} - \boldsymbol{o}_{t,b}^{g,\text{rel}}\|_2^2 \,/\, 0.4^2\Big)$</td>
+              <td class="num">1.0</td>
+            </tr>
+            <tr>
+              <td>刚体线速度 (Body lin. vel)</td>
+              <td>$\exp\!\Big(-\tfrac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\|\boldsymbol{v}_{t,b}^p - \boldsymbol{v}_{t,b}^g\|_2^2 \,/\, 1.0^2\Big)$</td>
+              <td class="num">1.0</td>
+            </tr>
+            <tr>
+              <td>刚体角速度 (Body ang. vel)</td>
+              <td>$\exp\!\Big(-\tfrac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\|\boldsymbol{\omega}_{t,b}^p - \boldsymbol{\omega}_{t,b}^g\|_2^2 \,/\, 3.14^2\Big)$</td>
+              <td class="num">1.0</td>
+            </tr>
+            <tr>
+              <td>五点末端位置 (End-effector)</td>
+              <td>$\exp\!\Big(-\tfrac{1}{5}\sum_{k\in\mathcal{K}}\|\boldsymbol{p}_{t,k}^p - \boldsymbol{p}_{t,k}^g\|_2^2 \,/\, 0.1^2\Big)$（$\mathcal{K}=\{\text{头, 双腕, 双踝}\}$，高权紧核）</td>
+              <td class="num"><strong>2.0</strong></td>
+            </tr>
+            <tr class="sn-sec-row">
+              <td colspan="3">正则惩罚项 $\mathcal{P}(\boldsymbol{s}_t^p, \boldsymbol{a}_t)$</td>
+            </tr>
+            <tr>
+              <td>动作平滑度 (Action rate)</td>
+              <td>$\|\boldsymbol{a}_t - \boldsymbol{a}_{t-1}\|_2^2$</td>
+              <td class="num">-0.1</td>
+            </tr>
+            <tr>
+              <td>关节限位越界 (Joint limit)</td>
+              <td>$\sum_j \mathbf{1}\big[\boldsymbol{q}_{t,j} \notin [\boldsymbol{q}_{t,j}^{\min},\ \boldsymbol{q}_{t,j}^{\max}]\big]$</td>
+              <td class="num">-10.0</td>
+            </tr>
+            <tr>
+              <td>非期望接触 (Undesired contact)</td>
+              <td>$\sum_{c \notin \{\text{ankles, wrists}\}} \mathbf{1}\big[\|\boldsymbol{F}_c\| > 1.0\text{ N}\big]$</td>
+              <td class="num">-0.1</td>
+            </tr>
+            <tr>
+              <td>头腕防抖 (Anti-shake)</td>
+              <td>$\sum_{k \in \{\text{wrists, head}\}} \|\boldsymbol{\omega}_{t,k}\|_2^2 \cdot \mathbf{1}\big[\|\boldsymbol{\omega}_{t,k}\| > 1.5\big]$</td>
+              <td class="num">-5e-3</td>
+            </tr>
+            <tr>
+              <td>足部角加速度 (Feet accel.)</td>
+              <td>$\sum_{k \in \{\text{ankles}\}} \|\ddot{\boldsymbol{q}}_{t,k}\|_2^2$</td>
+              <td class="num">-2.5e-6</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details class="fold">
+        <summary>展开查看分布式 PPO 训练超参数（Table S2，19 项完整配置）与三层域随机化范围（Table S4）</summary>
+        <div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>PPO 与采样超参数（Table S2）</th>
+                  <th class="num">设定值</th>
+                  <th>自适应优化与分桶超参数</th>
+                  <th class="num">设定值</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>单卡并行环境数 (Envs / GPU)</td>
+                  <td class="num">4,096</td>
+                  <td>Actor / Critic 初始学习率</td>
+                  <td class="num">$2\times 10^{-5}$ / $1\times 10^{-3}$</td>
+                </tr>
+                <tr>
+                  <td>每环境采样步数 (Steps / env)</td>
+                  <td class="num">24</td>
+                  <td>目标 KL 与自适应 LR 范围</td>
+                  <td class="num">$0.01$ · $[1\times 10^{-5},\ 2\times 10^{-4}]$</td>
+                </tr>
+                <tr>
+                  <td>每次迭代更新轮数 × 小批数</td>
+                  <td class="num">5 epochs × 4 mini-batches</td>
+                  <td>最大梯度范数裁剪 (Max grad norm)</td>
+                  <td class="num">0.1</td>
+                </tr>
+                <tr>
+                  <td>折扣因子 $\gamma$ / GAE $\lambda$</td>
+                  <td class="num">0.99 / 0.95</td>
+                  <td>动作初始标准差 / 截断上下限</td>
+                  <td class="num">0.05 · $[0.001,\ 0.5]$</td>
+                </tr>
+                <tr>
+                  <td>PPO 裁剪 $\epsilon$ / 熵系数 / 价值系数</td>
+                  <td class="num">0.2 / 0.013 / 1.0</td>
+                  <td>自适应采样桶长 / 失败率上限 $\beta$ / 混合 $\alpha$</td>
+                  <td class="num">$1\text{ s}$ · $\beta = 200$ · $\alpha = 0.1$</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>域随机化项（Table S4）</th>
+                  <th>均匀分布采样范围（含外力推搡与参考动作指令抖动）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="sn-sec-row">
+                  <td colspan="2">1. 物理接触与质量参数（Physical parameters）</td>
+                </tr>
+                <tr>
+                  <td>静摩擦 / 动摩擦 / 恢复系数</td>
+                  <td class="num">$\mu_s \sim \mathcal{U}[0.3,\ 1.6]$ · $\mu_d \sim \mathcal{U}[0.3,\ 1.2]$ · $e \sim \mathcal{U}[0,\ 0.5]$</td>
+                </tr>
+                <tr>
+                  <td>首帧关节偏置 / 基座质心偏移</td>
+                  <td class="num">$\boldsymbol{q}_0 + \mathcal{U}[-0.01, 0.01]$ · $\Delta x \sim \mathcal{U}[-0.075, 0.075],\ \Delta y, \Delta z \sim \mathcal{U}[-0.1, 0.1]\text{ m}$</td>
+                </tr>
+                <tr class="sn-sec-row">
+                  <td colspan="2">2. 周期性根速度外力推搡（Root velocity perturbations）</td>
+                </tr>
+                <tr>
+                  <td>根线速度脉冲与持续时长</td>
+                  <td class="num">$v_x, v_y \sim \mathcal{U}[-0.5, 0.5],\ v_z \sim \mathcal{U}[-0.2, 0.2]\text{ m/s}$ · 持续 $\Delta t \sim \mathcal{U}[1, 3]\text{ s}$</td>
+                </tr>
+                <tr>
+                  <td>根角速度脉冲 (roll, pitch, yaw)</td>
+                  <td class="num">$\omega_{\text{roll}}, \omega_{\text{pitch}} \sim \mathcal{U}[-0.52, 0.52]$ · $\omega_{\text{yaw}} \sim \mathcal{U}[-0.78, 0.78]\text{ rad/s}$</td>
+                </tr>
+                <tr class="sn-sec-row">
+                  <td colspan="2">3. 目标运动指令噪声注入（Target motion perturbations $\boldsymbol{s}_t^g$，提升对上游规划器噪声鲁棒性）</td>
+                </tr>
+                <tr>
+                  <td>目标位置 / 目标朝向抖动</td>
+                  <td class="num">$\Delta p_{x,y}^g \pm 0.05,\ \Delta p_z^g \pm 0.01\text{ m}$ · $\Delta\phi_{\text{roll,pitch}} \sim \mathcal{U}[-0.1, 0.1],\ \Delta\phi_{\text{yaw}} \sim \mathcal{U}[-0.2, 0.2]$</td>
+                </tr>
+                <tr>
+                  <td>目标线速度 / 角速度 / 关节抖动</td>
+                  <td class="num">$\Delta v_{x,y}^g \pm 0.5,\ \Delta v_z^g \pm 0.2$ · $\Delta\omega_{\text{r,p}} \pm 0.52,\ \Delta\omega_{\text{y}} \pm 0.78$ · $\Delta\boldsymbol{q}_t^g \sim \mathcal{U}[-0.1, 0.1]$</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <h2 id="scaling">三轴规模化规律、跨跟踪器基准与核心消融实验</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig3_scaling_benchmark.png" alt="SONIC 三轴规模化曲线、四大动作跟踪器跨仿真器对比、对比 OpenHomie 速度跟踪专职基线与 124 序列物理真机迁移结果">
+        <figcaption>图 3（原文 Figure 2）：通用全身运动跟踪的规模化规律与系统基准评测。<strong>(A–C)</strong> 在 Isaac Lab 中分别沿数据量（4M→100M 帧）、模型参数（1.2M→42M）与算力（2k→21k GPU-h，对应 16/32/128 卡跑满 50k 迭代）扩展时，<code>Test-Content (OOD)</code> 与 <code>Test-Repetition</code> 成功率均显著上升（$n=6$ 个评测检查点均值 $\pm 1\text{ s.d.}$，Welch's $t$-test 全部 $P \le 0.011$），图中斜体标注为对应 14 刚体局部误差 MPJPE-L。<strong>(D–G)</strong> 在 MuJoCo 统一协议下跨三大测试集（7,016 / 9,395 / 68,326 条动作）全面超越 GMT、BeyondMimic 与 Any2Track（成功率 $P < 0.001$）。<strong>(H–J)</strong> 0–5 m/s 速度跟踪以 197/200（98.5%）对 86/200（43.0%）存活率击败专职步态控制器 OpenHomie。<strong>(K–L)</strong> 物理 G1 真机 124 条动作评测达成 123/124（99.2%）成功率，整体 MPJPE-L 仅由仿真 22.3 mm 增至 25.7 mm。</figcaption>
+      </figure>
+
+      <h3>数据、模型容量与算力三轴规模化剖析</h3>
+      <p>首先厘清原文严谨的<strong>局部跟踪评测协议</strong>：与早期 PHC 采用全局根节点位移超过 $0.5\text{ m}$ 判败不同，SONIC 执行的是<strong>机器人局部坐标系跟踪</strong>（避免长序列累积航向漂移掩盖真实平衡质量），当且仅当根节点高度或末端执行器高度偏离参考轨迹超过 <strong>$0.25\text{ m}$</strong> 时判定动作失败（精准捕获跌倒、跪塌等物理失稳）；在成功完成的序列上统计 14 个核心刚体连杆（骨盆、双膝、双踝、躯干、双肘、双腕）的根系局部平均位置误差 <strong>MPJPE-L（mm）</strong>、速度距离（mm/frame）与加速度距离（mm/frame²）。图 3(A–C) 揭示了清晰的三轴缩放特性：</p>
+      <ul>
+        <li><strong>模型容量轴（1.2M → 16M → 42M 参数）对 OOD 泛化撬动最大：</strong>当网络从传统百万级小模型（1.2M）扩增 35 倍至 42M 时，<code>Test-Content (OOD)</code> 未见动作类别成功率从 <strong><code>98.03%</code>（MPJPE-L <code>27.7 mm</code>）跃升至 <code>99.15%</code>（<code>24.6 mm</code>）再到 <code>99.63%</code>（<code>23.8 mm</code>）</strong>，失败率直接砍掉超五分之四，关节误差削减 <code>3.9 mm</code>；<code>Test-Repetition</code> 同样从 <code>98.65%</code>（<code>26.5 mm</code>）稳步升至 <code>99.77%</code>（<code>22.5 mm</code>），且 6 个检查点间的方差带显著收敛。</li>
+        <li><strong>数据规模轴（4M → 10M → 22M → 100M 帧，即 20k → 50k → 110k → 317k 片段）：</strong>即使各小规模子集均按运动子类均匀抽样以保留类别覆盖度，持续扩充帧数与演员演绎多样性依然使 <code>Test-Content (OOD)</code> 成功率从 <code>98.83%</code>（<code>24.4 mm</code>）单调提升至 <code>99.24%</code>（<code>24.2 mm</code>）、<code>99.38%</code>（<code>23.9 mm</code>）与 <strong><code>99.63%</code>（<code>23.8 mm</code>）</strong>。</li>
+        <li><strong>算力与全局批大小轴（16 → 32 → 128 张 GPU，即 2 / 4 / 16 节点同跑 50k 迭代，约 2k → 9k → 21k GPU-h）：</strong>在固定相同迭代步数（50k 步通常已进入平台期）的前提下，将分布式并行规模从 16 卡扩至 128 卡（单次收集全局环境数从 6.55 万扩至 52.4 万），凭借更大批大小带来的多模态策略梯度稳定性提升，将 OOD 渐近上限从 <code>98.90%</code>（<code>26.6 mm</code>）推高至 <code>99.09%</code>（<code>25.3 mm</code>）与 <strong><code>99.63%</code>（<code>23.8 mm</code>）</strong>。</li>
+      </ul>
+
+      <figure class="blog-figure viz" id="viz-scaling">
+        <div class="viz-h">
+          <b>交互推演 2 · 三轴规模化规律与跨仿真器基准交互探索器</b>
+          <span id="sc-badge">模型参数轴 (1.2M → 42M) · OOD 成功率 98.0% → 99.6% · 误差 -3.9 mm</span>
+        </div>
+        <div class="sn-ctrl-stack">
+          <div class="sn-ctrl-row">
+            <span class="sn-ctrl-lbl">评测维度</span>
+            <div class="seg" id="sc-seg-axis" role="group" aria-label="选择规模化维度或跨基线对比">
+              <button type="button" data-v="model" aria-pressed="true">模型参数 (1.2M → 42M)</button>
+              <button type="button" data-v="data">数据规模 (4M → 100M 帧)</button>
+              <button type="button" data-v="compute">训练算力 (2k → 21k GPU-h)</button>
+              <button type="button" data-v="baseline">跨基线对决 (MuJoCo 三基准)</button>
+            </div>
+          </div>
+          <div class="sn-ctrl-row" id="sc-sub-row" hidden>
+            <span class="sn-ctrl-lbl">焦点测试集</span>
+            <div class="seg" id="sc-seg-split" role="group" aria-label="选择高亮基准数据集">
+              <button type="button" data-v="0">Test-Content (7,016)</button>
+              <button type="button" data-v="1">Test-Repetition (9,395)</button>
+              <button type="button" data-v="2" aria-pressed="true">外部 PHUMA (68,326)</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-scaling" viewBox="0 0 640 336" role="img" aria-label="SONIC 三轴规模化成功率及标准差误差带、局部关节误差 MPJPE-L 下降趋势与四大跟踪器基准对比图"></svg>
+        </div>
+        <div class="viz-read" id="sc-read"></div>
+        <figcaption>全部坐标与误差带直接提取自原文 Figure 2(A–G) 矢量绘图数据。注意前三轴（模型/数据/算力）在训练原生仿真器 <strong>Isaac Lab</strong> 中评测（$n=6$ 检查点均值 $\pm 1\text{ s.d.}$），而“跨基线对决”为保证协议一致统一迁移至 <strong>MuJoCo</strong>（Sim-to-Sim）评测。</figcaption>
+      </figure>
+
+      <h3>跨仿真器（MuJoCo）基线对决、击败专职步态控制器与真机验证</h3>
+      <p>为了与在不同物理引擎和源数据集上训练的前沿全身跟踪器公平对照——包括在 AMASS 上训练的 <strong>GMT</strong>，以及在 LaFAN 上训练的 <strong>Any2Track</strong> 与多动作重训版 <strong>BeyondMimic</strong>——作者将所有策略统一放入<strong>未参与 SONIC 训练的第三方仿真器 MuJoCo</strong> 中按相同 $0.25\text{ m}$ 终止判据开展 Sim-to-Sim 评测（作者同时客观注明：由于各基线源训练集与重定向管线不同，该对比主要反映跨数据集泛化与规模化综合效应，而非同数据受控对比）。下表完整汇总原文 Figure 2(D–G) 的四项核心指标：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>方法与源数据</th>
+              <th>评测集（MuJoCo Sim-to-Sim）</th>
+              <th class="num">成功率 SR (%) ↑</th>
+              <th class="num">MPJPE-L (mm) ↓</th>
+              <th class="num">速度距离 (mm/f) ↓</th>
+              <th class="num">加速度距离 (mm/f²) ↓</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>SONIC（本文, 611h）</strong></td>
+              <td>Test-Content / Test-Rep. / <strong>PHUMA</strong></td>
+              <td class="num"><strong>98.5 / 99.2 / 97.2</strong></td>
+              <td class="num"><strong>23.7 / 23.0 / 33.8</strong></td>
+              <td class="num"><strong>3.28 / 3.47 / 6.11</strong></td>
+              <td class="num"><strong>1.32 / 1.39 / 1.61</strong></td>
+            </tr>
+            <tr>
+              <td>BeyondMimic（LaFAN 多动作）</td>
+              <td>Test-Content / Test-Rep. / PHUMA</td>
+              <td class="num">82.0 / 85.4 / 73.8</td>
+              <td class="num">40.9 / 39.4 / 42.8</td>
+              <td class="num">7.54 / 7.19 / 8.91</td>
+              <td class="num">1.95 / 1.90 / 1.97</td>
+            </tr>
+            <tr>
+              <td>Any2Track（LaFAN）</td>
+              <td>Test-Content / Test-Rep. / PHUMA</td>
+              <td class="num">61.6 / 69.4 / 78.5</td>
+              <td class="num">104.4 / 97.4 / 64.0</td>
+              <td class="num">10.07 / 10.07 / 6.75</td>
+              <td class="num">2.74 / 2.65 / <strong>1.55</strong></td>
+            </tr>
+            <tr>
+              <td>GMT（AMASS）</td>
+              <td>Test-Content / Test-Rep. / PHUMA</td>
+              <td class="num">53.1 / 63.1 / 35.0</td>
+              <td class="num">61.3 / 54.5 / 52.3</td>
+              <td class="num">13.40 / 14.88 / 11.54</td>
+              <td class="num">6.02 / 6.81 / 5.26</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>三组跨界实测进一步锚定了 SONIC 作为基础模型的含金量：</p>
+      <ol>
+        <li><strong>异源视频重定向集 PHUMA（68,326 条动作）97.2% 零样本通过率：</strong>PHUMA 来自单目视频人体姿态估计且使用完全独立的重定向管线，带有显著估计噪声与形态分布偏移。SONIC 仍取得 <strong>97.2%</strong> 成功率，在 Test-Content 上更将 MPJPE-L 较 BeyondMimic 压低 <strong>42%</strong>（<code>23.7 mm vs 40.9 mm</code>）。</li>
+        <li><strong>通用跟踪器 + 运动学规划器反超单任务专职步态基线 OpenHomie：</strong>在 MuJoCo <code>0–5 m/s</code> 全向速度指令测试（200 次运行）中，专为下肢速度跟踪与上肢 IK 优化的 OpenHomie 在指令超过 <code>~2 m/s</code> 后迅速失稳（<code>&gt;2.5 m/s</code> 存活率跌破 20%，总存活率仅 <strong>43.0%，86/200</strong>，高速区间甚至出现负向倒退速度）；而从未针对速度奖励专门训练的 SONIC 直到 <code>~4 m/s</code> 仍保持近 100% 存活（总存活率 <strong>98.5%，197/200</strong>，$P &lt; 0.001$）——证明<strong>广泛动作分布赋予的全身平衡先验比窄域特化更具外推韧性</strong>。</li>
+        <li><strong>124 条物理真机序列 99.2% 成功率与 11 kg 重物高空坠落抗扰：</strong>在真实 Unitree G1 上逐条单次测试 124 条高跨度动作（涵盖街舞、舞台鞠躬、跳高、踢腿、蹲走与匍匐），真机完成 <strong>123 / 124（99.2%，仿真为 100.0%）</strong>，整体 MPJPE-L 仅微增 <code>3.4 mm</code>（真机 <strong><code>25.7 mm</code></strong> vs 仿真 <code>22.3 mm</code>）。按部位拆解，上肢 Sim-to-Real 差距微乎其微（<code>22.2 vs 21.8 mm</code>），下肢次之（<code>32.1 vs 24.8 mm</code>），足部最大（<code>53.7 vs 29.0 mm</code>），如实反映了真实地面接触冲击下精确落足的物理难度。在抗扰测试（Supplementary Fig. S5）中，实验人员将一个约 <strong>11 kg（25 lb）重物从头顶上方直接砸向正在跟踪动作的 G1</strong>，机器人在无任何独立恢复模块的情况下瞬间卸力稳住重心并继续完成原动作。</li>
+      </ol>
+
+      <h3>核心架构消融：FSQ vs VQ-VAE、词元维度与跨编码器对齐</h3>
+      <p>下表完整还原原文 Table 3，定量验证了统一量化潜在空间的三个核心架构决断：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>消融配置（Table 3）</th>
+              <th class="num">OOD SR (%)</th>
+              <th class="num">OOD MPJPE-L</th>
+              <th class="num">OOD Vel.</th>
+              <th class="num">OOD Accel.</th>
+              <th class="num">Rep. SR (%)</th>
+              <th class="num">Rep. MPJPE-L</th>
+              <th class="num">Rep. Vel.</th>
+              <th class="num">Rep. Accel.</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sn-sec-row">
+              <td colspan="9">(A) 量化器机制对比（128 GPUs，对比等容量 4 头 × 512 码本 × 2 词元 VQ-VAE）</td>
+            </tr>
+            <tr>
+              <td><strong>FSQ（本文）</strong></td>
+              <td class="num"><strong>99.3</strong></td>
+              <td class="num"><strong>26.6</strong></td>
+              <td class="num"><strong>3.14</strong></td>
+              <td class="num"><strong>1.17</strong></td>
+              <td class="num"><strong>99.6</strong></td>
+              <td class="num"><strong>25.5</strong></td>
+              <td class="num"><strong>3.22</strong></td>
+              <td class="num"><strong>1.23</strong></td>
+            </tr>
+            <tr>
+              <td>Multi-head VQ-VAE</td>
+              <td class="num">98.7</td>
+              <td class="num">35.3</td>
+              <td class="num">3.76</td>
+              <td class="num">1.37</td>
+              <td class="num">99.3</td>
+              <td class="num">32.2</td>
+              <td class="num">3.83</td>
+              <td class="num">1.44</td>
+            </tr>
+            <tr class="sn-sec-row">
+              <td colspan="9">(B) FSQ 容量扫描：量化级数 $L_z$ vs 单词元维度 $D_z$（32 GPUs，固定 2 个词元）</td>
+            </tr>
+            <tr>
+              <td>FSQ-16-16 ($L_z{=}16, D_z{=}16$)</td>
+              <td class="num">96.9</td>
+              <td class="num">35.7</td>
+              <td class="num">3.68</td>
+              <td class="num">1.26</td>
+              <td class="num">97.5</td>
+              <td class="num">32.7</td>
+              <td class="num">3.75</td>
+              <td class="num">1.31</td>
+            </tr>
+            <tr>
+              <td>FSQ-16-32 ($L_z{=}16, D_z{=}32$)</td>
+              <td class="num">98.3</td>
+              <td class="num">29.7</td>
+              <td class="num">3.39</td>
+              <td class="num">1.21</td>
+              <td class="num">98.7</td>
+              <td class="num">28.4</td>
+              <td class="num">3.48</td>
+              <td class="num">1.27</td>
+            </tr>
+            <tr>
+              <td>FSQ-32-16 ($L_z{=}32, D_z{=}16$)</td>
+              <td class="num">98.3</td>
+              <td class="num">30.3</td>
+              <td class="num">3.44</td>
+              <td class="num">1.22</td>
+              <td class="num">98.4</td>
+              <td class="num">28.9</td>
+              <td class="num">3.52</td>
+              <td class="num">1.28</td>
+            </tr>
+            <tr>
+              <td><strong>FSQ-32-32（本文默认）</strong></td>
+              <td class="num"><strong>98.8</strong></td>
+              <td class="num"><strong>27.5</strong></td>
+              <td class="num"><strong>3.25</strong></td>
+              <td class="num"><strong>1.19</strong></td>
+              <td class="num"><strong>99.3</strong></td>
+              <td class="num"><strong>26.3</strong></td>
+              <td class="num"><strong>3.34</strong></td>
+              <td class="num"><strong>1.25</strong></td>
+            </tr>
+            <tr class="sn-sec-row">
+              <td colspan="9">(C) 同一策略内三路异构编码器独立评测（128 GPUs，42M 最终模型）</td>
+            </tr>
+            <tr>
+              <td><strong>Robot ($\mathcal{E}_r$)</strong></td>
+              <td class="num"><strong>99.6</strong></td>
+              <td class="num"><strong>23.8</strong></td>
+              <td class="num"><strong>2.89</strong></td>
+              <td class="num"><strong>1.12</strong></td>
+              <td class="num">99.8</td>
+              <td class="num"><strong>22.5</strong></td>
+              <td class="num"><strong>2.96</strong></td>
+              <td class="num"><strong>1.18</strong></td>
+            </tr>
+            <tr>
+              <td>Human ($\mathcal{E}_h$, 直输 SMPL)</td>
+              <td class="num">99.6</td>
+              <td class="num">24.4 (+0.6)</td>
+              <td class="num">3.04</td>
+              <td class="num">1.24</td>
+              <td class="num"><strong>99.8</strong></td>
+              <td class="num">23.1</td>
+              <td class="num">3.11</td>
+              <td class="num">1.30</td>
+            </tr>
+            <tr>
+              <td>Hybrid ($\mathcal{E}_m$, 稀疏上肢三点)</td>
+              <td class="num">99.2</td>
+              <td class="num">26.5 (+2.7)</td>
+              <td class="num">3.25</td>
+              <td class="num">1.22</td>
+              <td class="num">99.7</td>
+              <td class="num">25.2</td>
+              <td class="num">3.31</td>
+              <td class="num">1.28</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>消融数据揭示了两点极有价值的工程规律：第一，在 Table 3(B) 中，将单轴量化级数翻倍（<code>FSQ-16-16 → FSQ-32-16</code>，OOD 误差 <code>35.7 → 30.3 mm</code>）不如将词元向量维度翻倍（<code>FSQ-16-16 → FSQ-16-32</code>，<code>35.7 → 29.7 mm</code>）收益显著，说明对于海量多样全身动作而言，<strong>潜在表征维度（Representational Capacity）比单维离散精细度（Quantization Granularity）更关键</strong>；第二，在 Table 3(C) 中，直接吞吐未重定向 SMPL 三维人体关节的 $\mathcal{E}_h$ 与原生 G1 关节编码器 $\mathcal{E}_r$ 成功率同为 <strong>99.6%</strong>、关节误差仅相差 <strong>0.6 mm</strong>，证明单阶段端到端学习的隐式重定向几乎做到了无损对齐。</p>
+
+      <h2 id="applications">实时运动学规划、多模态控制与 VLA 全身移动操作</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig4_interactive_planner.jpg" alt="实时生成式运动学规划器驱动 Unitree G1 执行多风格全向导航、任意高度深蹲跪姿爬行以及无停顿连续拳击">
+        <figcaption>图 4（原文 Figure 3）：实时运动学规划器驱动的交互式全身控制。同一底层策略配合单个潜空间运动学规划器，免重训支持 25+ 种交互技能与风格：<strong>(A)</strong> 跨速度（指令范围 0–6.0 m/s）、全向角度（0–360°）与风格（正常行走、侧移、奔跑、欢快、潜行、受伤、醉酒步态）的导航切换；<strong>(B)</strong> 骨盆高度在 0.3–0.8 m 连续可调的深蹲、单/双膝跪地、0–0.5 m/s 全向肘膝/手膝爬行与原地起身；<strong>(C)</strong> 无专家切换卡顿的连续拳击（刺拳、勾拳、格挡与侧滑步）。</figcaption>
+      </figure>
+
+      <h3>潜空间掩码词元运动学规划器与临界阻尼弹簧模型</h3>
+      <p>要让动作跟踪器听懂手柄摇杆或导航系统的稀疏指令，传统做法要么手工规划落足点，要么在少数几个动作片段间硬切状态机（导致拳击或步态切换时出现明显僵直停顿）。SONIC 在完全相同的 611 小时动捕数据集上训练了一个<strong>潜空间自回归可变长运动补间（Motion In-betweening）生成模型</strong>：</p>
+      <ul>
+        <li><strong>全局旋转表征与 4 倍时序压缩潜词元：</strong>每次规划生成一段时长在 <strong>$0.8\text{--}2.4\text{ s}$</strong> 之间自适应决定的运动片段（机载端以 30 fps 最多生成 64 帧 $\approx 2\text{ s}$，再经位置线性插值与四元数 SLERP 重采样至 50 Hz，新旧规划间执行 8 帧 / $160\text{ ms}$ 交叉淡入淡出）。运动由骨盆相对关节位置与<strong>全局关节旋转</strong>表征——作者特别指出，放弃局部朝向规范化、保留全局旋转对深蹲和爬行至关重要，因为俯身爬行时“水平朝向角”接近奇异且定义病态。编码器以 4 倍下采样提取时序潜词元序列 $\{z_t\}_{t=1}^{T/4} = \text{enc}(\{p_t, r_t\}_{t=1}^T)$。</li>
+        <li><strong>掩码词元迭代精化（Masked Token Prediction）：</strong>给定起始 4 帧历史上下文 $\{p_t, r_t\}_{t=1}^4$ 与目标 4 帧关键帧约束 $\{p_t, r_t\}_{t=T-4}^T$，主干网络 $\mathcal{F}$（Transformer / Conv1D）从全掩码嵌入 $z_{\text{masked}}$ 出发，按推理期余弦调度比例 $1.0 - \cos\!\big(\frac{\pi}{2}\cdot\frac{L}{L_{\max}}\big)$ 逐轮固化置信度最高的词元位置：
+          <div class="eq">
+            $$h = \mathcal{F}\!\Big(\{p_t, r_t\}_{t=1}^4,\ \{p_t, r_t\}_{t=T-4}^T,\ \{z_t\}_{t=1}^{T/4}\Big), \qquad \mathrm{Prob}(z_t) = \sigma(h)$$
+          </div>
+          得益于极高的并行精化效率，单次规划在笔记本 GPU 上耗时 <strong>$&lt;5\text{ ms}$</strong>，在机载 Jetson Orin 上仅需 <strong>${\sim}12\text{ ms}$</strong>，支持最高每 100 ms（10 Hz）或在用户指令突变时立即重规划。每种新风格或技能仅需提供<strong>单条代表性参考片段</strong>即可在线抽取目标关键帧并补间生成完整过渡分布。</li>
+        <li><strong>临界阻尼弹簧根轨迹滤波器（Critically Damped Spring Model）：</strong>当操作员输入剧烈跳变指令（例如从 $+6.0\text{ m/s}$ 瞬间反推摇杆至 $-6.0\text{ m/s}$）时，系统使用解析临界阻尼弹簧方程平滑计算 $1.0\text{ s}$ 后的目标骨盆平面位置 $(x, y)$ 与投影偏航角，以放置目标关键帧 $x(1.0)$（原文 Eq. 8）：
+          <div class="eq">
+            $$x(t) = \left(x_T - x_0 + \left(v_0 + \frac{c}{2}(x_T - x_0)\right)t\right)e^{-\frac{c}{2}t}$$
+          </div>
+          其中平面位置阻尼系数取 $c_{\text{pos}} = 5\ln(2)$，朝向角阻尼系数取 $c_{\text{yaw}} = 20\ln(2)$，在不牺牲响应灵敏度的前提下为底层跟踪器滤除了违反动量守恒的病态参考跳变。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig5_multimodal_control.jpg" alt="GEM 驱动的单目视频遥操作、自由文本指令控制、音乐舞蹈生成以及 PICO 全身 VR 遥操作真机序列">
+        <figcaption>图 5（原文 Figure 4）：多模态实时控制与 VR 全身遥操作。全部模态共享同一个底层策略且无需运行时显式骨骼重定向：<strong>(A)</strong> 单目 RGB 视频/摄像头实时全身姿态估计与遥操作（$\ge 60\text{ fps}$）；<strong>(B)</strong> 自然语言自由提示实时合成与执行（如 <em>“Acts like a monkey”</em>、<em>“Punches with his left arm”</em>，$\ge 60\text{ fps}$）；<strong>(C)</strong> 依据音乐旋律与节拍实时生成编舞；<strong>(D)</strong> PICO 全身 VR 遥操作完成侧向探身抓水瓶、前探桌面、单膝跪地拾物、开门、贴地爬行与 $360^\circ$ 旋转跳跃落地。</figcaption>
+      </figure>
+
+      <h3>GEM 多模态视频/文本/音乐驱动与双模式 VR 遥操作</h3>
+      <p>凭借人类运动编码器 $\mathcal{E}_h$ 对 SMPL 姿态流的原生兼容，SONIC 直接接入了通用人体运动模型 <strong>GEM</strong>（将姿态估计视作受约束的扩散生成，统一处理视频、文本与音频条件，采用带重叠滑动窗口与 Inpainting 实现低延迟模态平滑切换）：用户既可用普通单目摄像头以 $\ge 60\text{ fps}$ 免穿戴遥操机器人跳跃深蹲，也可随时输入自由文本或播放音乐，甚至在单次连续运行中完成<strong>“视频精细接管 → 文本语义指令 → 音乐即兴热舞”</strong>的无缝交接。</p>
+      <p>面向高精度灵巧作业与 VLA 示教采集，团队构建了两套互补的 PICO VR 遥操作接口：(1) <strong>全身五点 VR 遥操</strong>（头显 + 双手柄 + 双踝追踪器）实时流式发送 <strong>87 维连续帧</strong>（$21\times 3 = 63$ 维 SMPL 全身三维关节 + 4 维根四元数 + $2\times 3 = 6$ 维手腕角 + $2\times 7 = 14$ 维灵巧手关节），直通 $\mathcal{E}_h$ 实现高动态全身协同（含跪地拾取、钻爬与 $360^\circ$ 腾空转体落地）；(2) <strong>轻量三点 VR 遥操</strong>（仅头显 + 双手柄，免穿戴踝部设备）输出头与双腕 3 个 SE(3) 位姿、手部关节、腰高、快慢步态模式及导航速度朝向，由运动学规划器补齐下肢后送入混合编码器 $\mathcal{E}_m$，极大降低了日常移动抓取的数据采集门槛。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig6_vla_loco_manipulation.jpg" alt="GR00T N1.5 VLA 通过 SONIC 统一词元接口自主完成五项真实世界全身手脚协同移动操作任务">
+        <figcaption>图 6（原文 Figure 5）：GR00T N1.5 VLA 驱动的自主全身移动操作真机序列（全程无人工干预，时间自左向右推进）。<strong>(A)</strong> 经三点接口完成走近桌面抓苹果放入随机位置餐盘（90%）；<strong>(B, C)</strong> 在 24–30 英寸（60.96–76.2 cm）随机桌高下走近抓取胡萝卜（75%）与海绵擦（95%）；<strong>(D)</strong> 走近垃圾桶并单腿平衡精准踩下脚踏板开盖（70%）；<strong>(E)</strong> 五阶段复合任务：走向桌子抓易拉罐 → 导航至垃圾桶 → 单脚踩踏板开盖同时单腿平衡 → 弯腰将易拉罐投入桶内（60%）；<strong>(F)</strong> 抓取电钻放入收纳箱并双手端箱搬运至货架（70%）。</figcaption>
+      </figure>
+
+      <h3>接入 GR00T N1.5 VLA：为什么离散 FSQ 词元是全身 VLA 的关键桥梁？</h3>
+      <p>传统人形移动操作往往把“底盘步态导航”与“上肢机械臂抓取”拆成两个解耦动作空间，导致机器人既无法大幅弯腰探取低处物体，更不可能<strong>把双脚也当作操作器（Using feet as manipulators）</strong>去踩踏板并维持单腿动态平衡。在 SONIC 中，经过遥操示教微调的 <strong>GR00T N1.5 VLA</strong> 直接预测 <strong>78 维全身动作向量（64 维 FSQ 统一运动词元 + 14 维灵巧手关节角）</strong>，注入控制解码器 $\mathcal{D}_c$ 闭环控制整条全身运动链。下表完整还原原文 Table 2 的五项真机评测与动作空间消融：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>VLA 真机任务（Table 2A）</th>
+              <th>控制接口</th>
+              <th>微调示教数据规模</th>
+              <th class="num">测试轮次</th>
+              <th class="num">严格二值成功率</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>苹果装盘 (Apple to plate)</td>
+              <td>3-point ($\mathcal{E}_m$)</td>
+              <td>300 条单物体轨迹</td>
+              <td class="num">20</td>
+              <td class="num"><strong>90%</strong></td>
+            </tr>
+            <tr>
+              <td>随机桌高抓胡萝卜 (Carrot pickup)</td>
+              <td>Whole-body (78D Token)</td>
+              <td>3,900 条多物体轨迹（13 类 × 300）</td>
+              <td class="num">20</td>
+              <td class="num"><strong>75%</strong></td>
+            </tr>
+            <tr>
+              <td>随机桌高抓海绵擦 (Scrub pickup)</td>
+              <td>Whole-body (78D Token)</td>
+              <td>3,900 条多物体轨迹（同策略）</td>
+              <td class="num">20</td>
+              <td class="num"><strong>95%</strong></td>
+            </tr>
+            <tr>
+              <td>脚踩踏板开垃圾桶 (Open trash can)</td>
+              <td>Whole-body (78D Token)</td>
+              <td>200 条轨迹</td>
+              <td class="num">10</td>
+              <td class="num"><strong>70%</strong></td>
+            </tr>
+            <tr>
+              <td>捡易拉罐并踩桶投掷 (Soda to trash)</td>
+              <td>Whole-body (78D Token)</td>
+              <td>1,000 条多物体 + 150 条单物体轨迹</td>
+              <td class="num">10</td>
+              <td class="num"><strong>60%</strong></td>
+            </tr>
+            <tr>
+              <td>电钻装箱与双臂搬运上架 (Drill &amp; box)</td>
+              <td>Whole-body (78D Token)</td>
+              <td>300 条轨迹</td>
+              <td class="num">10</td>
+              <td class="num"><strong>70%</strong></td>
+            </tr>
+            <tr>
+              <td><strong>五项任务平均（胡萝卜/海绵合并计 1 项）</strong></td>
+              <td>—</td>
+              <td>严格二值计分（无部分得分）</td>
+              <td class="num">10–20 / 项</td>
+              <td class="num"><strong>75%</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>动作空间消融（Table 2B）</th>
+              <th class="num">预测 FSQ 通用词元（78 维）</th>
+              <th class="num">直接预测显式 SMPL 姿态（81 维）</th>
+              <th class="num">净增益 $\Delta$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>抓胡萝卜 (Carrot pickup)</td>
+              <td class="num"><strong>75%</strong></td>
+              <td class="num">60%</td>
+              <td class="num">+15 pp</td>
+            </tr>
+            <tr>
+              <td>脚踩踏板开垃圾桶 (Open trash can)</td>
+              <td class="num"><strong>70%</strong></td>
+              <td class="num">20%</td>
+              <td class="num"><strong>+50 pp</strong></td>
+            </tr>
+            <tr>
+              <td>捡易拉罐踩桶投掷 (Soda can to trash)</td>
+              <td class="num"><strong>60%</strong></td>
+              <td class="num">0%（全部失败）</td>
+              <td class="num"><strong>+60 pp</strong></td>
+            </tr>
+            <tr>
+              <td><strong>三项全身任务平均</strong></td>
+              <td class="num"><strong>68%</strong></td>
+              <td class="num">27%</td>
+              <td class="num"><strong>+42 pp</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>Table 2B 的消融直击具身大模型架构设计的核心：</strong>表面上看，78 维词元动作与 81 维显式 SMPL 姿态维度几乎相同，为何成功率却相差 <strong>42 个百分点</strong>，在最复杂的“捡易拉罐 → 走过去单脚踩开垃圾桶 → 投掷”任务上更是出现 <strong>60% vs 0%</strong> 的生死鸿沟？原因在于高维连续骨骼姿态空间缺乏流形约束，VLA 回归出的微小连续误差在串联运动链上会被逐级放大，实测产生剧烈抖动（Jerky Motions）与糟糕的航向控制；而经过 1 亿帧物理跟踪锤炼的 FSQ 离散量化词元空间天然张成了一个<strong>紧致、物理合法的全身动作流形</strong>，VLA 只需在结构化先验词元上做高层决策，底层平衡与接触顺应完全由 $\mathcal{D}_c$ 兜底。</p>
+      <p>放眼具身基础模型的技术演进脉络，SONIC 在两个方向上奠定了承上启下的基石：向上，这套“FSQ 统一运动词元 + 50 Hz 全身控制解码器”构成了后续 NVIDIA <strong>GR00T 2 Lightning + SONIC</strong> 大脑-小脑分层具身基座的标准全身执行层；向下，SONIC 开源的 <strong>BONES-SEED</strong> 大规模重定向动捕集及其确立的 <strong>128×L40 · 21k GPU-h</strong> 无模型 PPO 算力标杆，又直接启发并促成了后续 <a href="../supermimic/">SuperMimic</a> 以单一在线可微世界模型摊销共享刚体动力学、在单张 H100 上用 3 小时突破两万卡时算力墙的算法跃迁。</p>
+
+      <h2 id="deployment">全机载多速率部署架构与局限性讨论</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig7_deployment.png" alt="SONIC 全机载 Jetson Orin 多速率并发部署软件架构、四线程无阻塞通信与六重硬件安全监控链路">
+        <figcaption>图 7（原文 Figure S1）：SONIC 全机载实时部署软件架构。全部神经网络推理与状态管理均在 Unitree G1 机载 Jetson Orin GPU 上本地运行：<strong>(A)</strong> 三阶段平滑初始化流程；<strong>(B)</strong> 按职责匹配频率的四个并发线程（100 Hz 输入接口、10 Hz 运动学规划器、50 Hz 策略控制主循环、500 Hz 底层电机指令写入器 + 异步硬件状态订阅回调），采用读写锁保护的“最新数据优先（Latest-data-wins）”无阻塞通信；<strong>(C)</strong> 实时安全监控层持续校验数据新鲜度、关节速度上限、电机报错与温度、流追赶及 CRC32 校验和。</figcaption>
+      </figure>
+
+      <h3>Jetson Orin 机载 CUDA Graph 推理与四速率无锁阻塞工程栈</h3>
+      <p>将 42M 参数控制策略与生成式运动学规划器同时塞进机载嵌入式算力并维持硬实时闭环，依赖一套极其扎实的机载 C++/TensorRT 系统设计（Supplementary §1.2，开源于 <code>GR00T-WholeBodyControl</code>）：</p>
+      <ul>
+        <li><strong>TensorRT + CUDA Graph 确定性低延迟推理：</strong>所有真机实验均部署最大规模的 <strong>42M 参数模型</strong>。启动预热阶段将完整 GPU 执行图录制为 CUDA Graph，后续每步直接重放执行图消除内核启动抖动，使策略单次前向稳定在 <strong>1–2 ms</strong>，运动学规划器单次生成稳定在 <strong>~12 ms</strong>。</li>
+        <li><strong>四线程多速率“最新数据优先”并发模型：</strong><code>Input Interface (100 Hz)</code> 独立采样键盘/手柄/VR/网络流；<code>Kinematic Planner (10 Hz)</code> 异步生成 30 fps 轨迹并重采样交叉淡入至 50 Hz；<code>Control Loop (50 Hz)</code> 从固定容量环形缓冲区回溯 10 帧本体历史（观测拼接顺序与偏移量完全由 YAML 配置表在启动时预编译为平坦三元组列表，切换策略架构<strong>零重编译</strong>）；<code>Command Writer (500 Hz)</code> 作为独立高频进程向 Unitree 底层 PD 接口持续下发最新目标角，绝不阻塞 50 Hz 策略推理。</li>
+        <li><strong>源无关统一 <code>MotionSequence</code> 与 Token-Only 旁路流：</strong>离线 CSV 动捕、机载规划器输出与 ZMQ/ROS2 外部实时流统一写入同一平坦数组结构 <code>MotionSequence</code>，其自身携带编码器模式字段（例如 Mode 0 对应机器人关节 $\mathcal{E}_r$，Mode 2 对应 SMPL $\mathcal{E}_h$），切换控制源仅需互斥锁下的一次<strong>原子指针交换</strong>。针对外部 VLA 进程，系统还提供专用的 <strong>Token-Only 流协议</strong>，直接越过机载编码器将预计算好的 64 维潜词元注入策略观测向量。</li>
+        <li><strong>三阶段启动、IMU 偏航自动对齐与纯阻尼安全停机：</strong>启动时先在 3 秒内线性插值至标准站姿并锁定等待操作员确认，开始新动作时捕获当前 IMU 偏航角自动旋转对齐参考轨迹朝向。运行期一旦编码器输入断流，系统自动降级回退至下一可用编码器模式；一旦关节超速看门狗、电机过温或 CRC32 校验触发停机，全机 29 个关节立即切入<strong>纯阻尼柔顺模式（$K_p = 0,\ K_d = 8\text{ Nm}\cdot\text{s/rad}$）</strong>温和顺应卸力，避免锁死倾覆或瞬间断电瘫软。</li>
+      </ul>
+
+      <h3>局限性与边界审视</h3>
+      <p>结合原文 Discussion 与补充材料中的失败案例分析（Supplementary Fig. S3），SONIC 当前仍存在三项明确的技术边界：</p>
+      <ol>
+        <li><strong>大规模无模型 PPO 的从头训练算力门槛：</strong>尽管机载推理仅需单块 Jetson Orin 1–2 ms，但使用无模型 PPO 在 1 亿帧上从头训练 42M 策略需要 <strong>128 张 GPU 连续运行 7 天（约 21,000 GPU-h）</strong>，这对缺乏百卡集群的学术机构构成了较高的复现门槛，也引出了利用可微世界模型提升样本与梯度效率的后续研究方向。</li>
+        <li><strong>极端贴地构型与复杂持续地面接触仍是盲区：</strong>在 <code>Test-Content (OOD)</code> 的定性失败审计中，<strong>僵尸贴地爬行（Zombie crawl）</strong>因超出 Unitree G1 的机械关节运动学极限而失败，<strong>静态盘腿坐（Cross-legged sit）</strong>因需要远离训练分布的复杂持续地面多点接触而失稳；在极端动态机动或超强外力下跟踪器仍可能失去平衡。</li>
+        <li><strong>底层控制器尚无外部地形几何感知与形式化能效/安全约束：</strong>底层跟踪策略完全基于盲视本体感觉运行（爬楼梯、坐椅子等依赖外部地形/物体的动捕在数据构建时已被剔除），环境感知仅在接入顶层 VLA 时才进入闭环；同时系统尚未对长时连续作业下的能量效率与形式化安全保证（Formal Safety Guarantees）做专门建模。</li>
+      </ol>
+
+      <details class="fold">
+        <summary>核心术语与符号速查表</summary>
+        <div>
+          <dl class="sn-dl">
+            <dt>Test-Content (OOD) vs Test-Repetition</dt>
+            <dd>SONIC 的双轨留出评测集：<code>Test-Content</code>（7,016 条，15 h）包含的 182 个运动子类在训练集中完全未出现（0% 子类重叠），检验分布外新动作泛化；<code>Test-Repetition</code>（9,395 条，12 h）覆盖 1,088 个已知子类但全部来自未见演员演绎与新场次（0% 片段重叠）。</dd>
+            <dt>Universal Token $\boldsymbol{z}$ (FSQ-32-32)</dt>
+            <dd>由有限标量量化（Finite Scalar Quantization）生成的共享离散潜在表征，包含 2 个词元，每个词元 32 维、每维 32 个标量量化级（合计 64 维），通过直通梯度估计（STE）与 PPO 端到端联合优化，彻底规避 VQ-VAE 的码本坍塌。</dd>
+            <dt>Multi-Encoder Alignment ($\mathcal{L}_{\text{recon}} + \mathcal{L}_{\text{token}} + \mathcal{L}_{\text{cycle}}$)</dt>
+            <dd>将机器人参考编码器 $\mathcal{E}_r$、混合三点遥操编码器 $\mathcal{E}_m$ 与人类 SMPL 编码器 $\mathcal{E}_h$ 锚定在同一词元空间的协同损失组合；其中 $\mathcal{E}_h \to \text{FSQ} \to \mathcal{D}_r$ 充当隐式跨构型重定向器，去除一致性损失会使跨编码器潜在分歧扩大 $8\times$。</dd>
+            <dt>Masked Token Kinematic In-betweening</dt>
+            <dd>机载 10 Hz 生成式运动学规划范式：在 4 倍下采样潜词元空间内，以首尾各 4 帧关键帧为边界条件，按余弦调度从全掩码状态迭代固化高置信度词元，自适应生成 $0.8\text{--}2.4\text{ s}$ 平滑过渡轨迹。</dd>
+            <dt>Critically Damped Spring Filter</dt>
+            <dd>作用于目标骨盆平面位置（$c = 5\ln 2$）与偏航角（$c = 20\ln 2$）的临界阻尼弹簧解析滤波器，取 $t = 1.0\text{ s}$ 响应放置规划器目标关键帧，防止极端突变摇杆指令破坏底层物理跟踪稳定性。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS(NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    }
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  function drawArrow(svg, x1, y1, x2, y2, color, width, dashed) {
+    const attrs = {
+      x1, y1, x2, y2,
+      stroke: color,
+      'stroke-width': width || 1.5
+    };
+    if (dashed) attrs['stroke-dasharray'] = dashed;
+    svg.appendChild(el('line', attrs));
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const L = 5.5, W = 3.2;
+    const bx = x2 - L * Math.cos(ang);
+    const by = y2 - L * Math.sin(ang);
+    const px = -W * Math.sin(ang);
+    const py = W * Math.cos(ang);
+    svg.appendChild(el('path', {
+      d: `M ${x2.toFixed(1)} ${y2.toFixed(1)} L ${(bx + px).toFixed(1)} ${(by + py).toFixed(1)} L ${(bx - px).toFixed(1)} ${(by - py).toFixed(1)} Z`,
+      fill: color
+    }));
+  }
+
+  /* =========================================================================
+     Interactive Viz 1: Universal Token Space Multi-Modal Router (#viz-token-space)
+     Verified against Fig. 6, Table S1, Table 2, Table 3 & Supplementary Sec. 1.2/1.4
+     ========================================================================= */
+  const ROUTES = {
+    gamepad: {
+      badge: '交互手柄 + 规划器 → ℰ_r → 64D FSQ 词元 → 𝒟_c (50Hz)',
+      srcIdx: 0,
+      enc: 'er',
+      hasSub: false,
+      inSpec: '100Hz 摇杆 → 弹簧滤波 + 10Hz 规划器 (0.8–2.4s, g_r: F_r=10, Δt=0.1s)',
+      encName: 'Robot Encoder ℰ_r (4层 MLP)',
+      metric: 'OOD SR 99.6% · MPJPE-L 23.8 mm',
+      eq: '手柄指令 (100Hz) → 10Hz 掩码规划器生成 g_r → ℰ_r → FSQ(z ∈ ℝ⁶⁴) → 𝒟_c(z, s_t^p) → 50Hz 关节目标'
+    },
+    vr_wb: {
+      badge: 'PICO 全身五点 VR (87D SMPL 流) → ℰ_h (免重定向) → 64D FSQ → 𝒟_c',
+      srcIdx: 1,
+      enc: 'eh',
+      hasSub: true,
+      inSpec: '87D 实时流 (63D SMPL + 4D 根四元数 + 6D 腕 + 14D 手, F_h=10, Δt=0.02s)',
+      encName: 'Human Encoder ℰ_h (隐式重定向)',
+      metric: 'OOD SR 99.6% · MPJPE-L 24.4 mm (仅 +0.6mm)',
+      eq: 'PICO 头显+双柄+双踝 (87D SMPL) → ℰ_h (免显式重定向) → FSQ(z ∈ ℝ⁶⁴) → 𝒟_c(z, s_t^p) → 50Hz 控制'
+    },
+    vr_3pt: {
+      badge: 'PICO 轻量三点 VR + 规划器下肢 → ℰ_m → 64D FSQ 词元 → 𝒟_c',
+      srcIdx: 1,
+      enc: 'em',
+      hasSub: true,
+      inSpec: '当前帧头+双腕 3×SE(3) + 规划器下肢轨迹 (F_m=10, Δt=0.1s)',
+      encName: 'Hybrid Encoder ℰ_m (上肢实时+下肢前瞻)',
+      metric: 'OOD SR 99.2% · MPJPE-L 26.5 mm',
+      eq: 'PICO 头显+双柄 (无踝追踪) + 10Hz 下肢规划 → ℰ_m → FSQ(z ∈ ℝ⁶⁴) → 𝒟_c(z, s_t^p) → 50Hz 控制'
+    },
+    gem: {
+      badge: 'GEM 视频/文本/音乐 (≥60fps SMPL) → ℰ_h → 64D FSQ 词元 → 𝒟_c',
+      srcIdx: 2,
+      enc: 'eh',
+      hasSub: false,
+      inSpec: '单目 RGB 视频 / 自由文本 / 音乐 → GEM ≥60fps SMPL (F_h=10, Δt=0.02s)',
+      encName: 'Human Encoder ℰ_h (跨模态无缝接力)',
+      metric: 'OOD SR 99.6% · MPJPE-L 24.4 mm',
+      eq: '视频 / 文本 / 音乐 → GEM 扩散生成 SMPL 序列 g_h → ℰ_h → FSQ(z ∈ ℝ⁶⁴) → 𝒟_c(z, s_t^p) → 50Hz 控制'
+    },
+    vla_wb: {
+      badge: 'GR00T N1.5 全身 VLA → Token-Only 直注 64D FSQ (+14D 手部) → 𝒟_c',
+      srcIdx: 3,
+      enc: 'bypass',
+      hasSub: true,
+      inSpec: '视觉+语言 → 直接预测 78D 动作 (64D 通用词元 + 14D 灵巧手)',
+      encName: 'Token-Only 旁路直注 (越过机载编码器)',
+      metric: '全身 VLA 均值 68% vs SMPL 27% (+42 pp)',
+      eq: 'GR00T N1.5 VLA 预测 78D (64D FSQ 词元直注 𝒟_c + 14D 手部) → 手脚协同开桶投罐 60% (SMPL 0%)'
+    },
+    vla_3pt: {
+      badge: 'GR00T N1.5 三点 VLA → 头腕位姿+导航+规划器 → ℰ_m → 𝒟_c',
+      srcIdx: 3,
+      enc: 'em',
+      hasSub: true,
+      inSpec: '3×SE(3) 头腕位姿 + 腰高 + 导航指令 → 运动学规划器 → g_m',
+      encName: 'Hybrid Encoder ℰ_m (三点移动抓取)',
+      metric: 'Apple-to-Plate 成功率 90% (18/20)',
+      eq: 'GR00T N1.5 输出三点遥操格式指令 + 10Hz 下肢规划 → ℰ_m → FSQ(z ∈ ℝ⁶⁴) → 𝒟_c(z, s_t^p) → 90% 成功'
+    }
+  };
+
+  let curMode = 'gamepad';
+  let curSub = 'wb';
+
+  const svgTs = document.getElementById('svg-token-space');
+  const tsBadge = document.getElementById('ts-badge');
+  const tsRead = document.getElementById('ts-read');
+  const tsSubRow = document.getElementById('ts-sub-row');
+
+  function getRouteKey() {
+    if (curMode === 'vr') return curSub === '3pt' ? 'vr_3pt' : 'vr_wb';
+    if (curMode === 'vla') return curSub === '3pt' ? 'vla_3pt' : 'vla_wb';
+    return curMode;
+  }
+
+  function renderTokenSpace() {
+    if (!svgTs) return;
+    svgTs.innerHTML = '';
+
+    if (tsSubRow) {
+      tsSubRow.hidden = !(curMode === 'vr' || curMode === 'vla');
+    }
+    const rk = getRouteKey();
+    const cfg = ROUTES[rk];
+    if (tsBadge) tsBadge.textContent = cfg.badge;
+
+    /* Column Headers (y = 20) */
+    const headers = [
+      { x: 87,  t: '1. 上游任务与生成器' },
+      { x: 260, t: '2. 专职编码器 / 旁路' },
+      { x: 412, t: '3. 统一量化瓶颈' },
+      { x: 560, t: '4. 解码与真机闭环' }
+    ];
+    headers.forEach((h) => {
+      svgTs.appendChild(el('text', {
+        x: h.x, y: 20, 'text-anchor': 'middle',
+        'font-size': 11, 'font-weight': 600, fill: 'var(--muted)'
+      }, h.t));
+    });
+
+    /* Column 1: 4 Upstream Source Cards [x: 16..158, w: 142] */
+    const sources = [
+      { y: 32,  h: 62, t1: '交互手柄 + 规划器', t2: '100Hz 输入 → 10Hz 补间', t3: '生成 0.8–2.4s 机器人轨迹' },
+      { y: 105, h: 62, t1: 'PICO VR 遥操作',   t2: '全身五点(87D) / 三点双柄', t3: '实时流式追踪与示教采集' },
+      { y: 178, h: 62, t1: 'GEM 多模态生成',   t2: '单目视频 / 文本 / 音乐',   t3: '≥60 fps 扩散人体动作流' },
+      { y: 251, h: 62, t1: 'GR00T N1.5 VLA',   t2: '视觉-语言自主移动操作',     t3: '78D 词元直注 或 三点指令' }
+    ];
+
+    sources.forEach((s, idx) => {
+      const active = idx === cfg.srcIdx;
+      svgTs.appendChild(el('rect', {
+        x: 16, y: s.y, width: 142, height: s.h, rx: 5,
+        fill: active ? 'var(--c1s)' : 'var(--surface)',
+        stroke: active ? 'var(--c1)' : 'var(--line-2)',
+        'stroke-width': active ? 1.7 : 1
+      }));
+      svgTs.appendChild(el('text', {
+        x: 87, y: s.y + 19, 'text-anchor': 'middle',
+        'font-size': 11.2, 'font-weight': 600,
+        fill: active ? 'var(--c1)' : 'var(--ink)'
+      }, s.t1));
+      svgTs.appendChild(el('text', {
+        x: 87, y: s.y + 36, 'text-anchor': 'middle',
+        'font-size': 10, 'font-family': 'var(--f-mono)',
+        fill: active ? 'var(--ink)' : 'var(--muted)'
+      }, s.t2));
+      svgTs.appendChild(el('text', {
+        x: 87, y: s.y + 51, 'text-anchor': 'middle',
+        'font-size': 10,
+        fill: 'var(--muted)'
+      }, s.t3));
+    });
+
+    /* Column 2: 3 Encoders + 1 Token-Only Bypass [x: 192..328, w: 136] */
+    const encoders = [
+      { id: 'er',     y: 32,  h: 64, t1: 'Robot Encoder ℰ_r',  t2: 'F_r=10, Δt=0.1s (1.0s)', t3: '4层 [2048..512] · 23.8mm', dashed: false },
+      { id: 'em',     y: 106, h: 64, t1: 'Hybrid Encoder ℰ_m', t2: '当前头腕 + F_m=10 下肢',  t3: '4层 [2048..512] · 26.5mm', dashed: false },
+      { id: 'eh',     y: 180, h: 64, t1: 'Human Encoder ℰ_h',  t2: 'SMPL F_h=10, Δt=0.02s',  t3: '免运行时重定向 · 24.4mm', dashed: false },
+      { id: 'bypass', y: 256, h: 57, t1: 'Token-Only 旁路直注', t2: '越过机载编码器直达 z',     t3: 'VLA 64D FSQ + 14D 手', dashed: true }
+    ];
+
+    const encCenters = {};
+    encoders.forEach((e) => {
+      const active = e.id === cfg.enc;
+      encCenters[e.id] = e.y + e.h / 2;
+      const attrs = {
+        x: 192, y: e.y, width: 136, height: e.h, rx: 5,
+        fill: active ? (e.id === 'bypass' ? 'var(--c4s)' : 'var(--c1s)') : 'var(--surface)',
+        stroke: active ? (e.id === 'bypass' ? 'var(--c4)' : 'var(--c1)') : 'var(--line-2)',
+        'stroke-width': active ? 1.7 : 1
+      };
+      if (e.dashed) attrs['stroke-dasharray'] = '4,2.5';
+      svgTs.appendChild(el('rect', attrs));
+      svgTs.appendChild(el('text', {
+        x: 260, y: e.y + 19, 'text-anchor': 'middle',
+        'font-size': 11, 'font-weight': 600,
+        fill: active ? (e.id === 'bypass' ? 'var(--c4)' : 'var(--c1)') : 'var(--ink)'
+      }, e.t1));
+      svgTs.appendChild(el('text', {
+        x: 260, y: e.y + 36, 'text-anchor': 'middle',
+        'font-size': 10, 'font-family': 'var(--f-mono)',
+        fill: active ? 'var(--ink)' : 'var(--muted)'
+      }, e.t2));
+      svgTs.appendChild(el('text', {
+        x: 260, y: e.y + 51, 'text-anchor': 'middle',
+        'font-size': 10,
+        fill: 'var(--muted)'
+      }, e.t3));
+    });
+
+    /* Column 3: Shared FSQ-32-32 Universal Token Bottleneck [x: 360..464, w: 104] */
+    const fsqY = 100, fsqH = 122;
+    const fsqCenterY = fsqY + fsqH / 2;
+    const fsqColor = cfg.enc === 'bypass' ? 'var(--c4)' : 'var(--c1)';
+    const fsqFill = cfg.enc === 'bypass' ? 'var(--c4s)' : 'var(--c1s)';
+    svgTs.appendChild(el('rect', {
+      x: 360, y: fsqY, width: 104, height: fsqH, rx: 6,
+      fill: fsqFill, stroke: fsqColor, 'stroke-width': 1.8
+    }));
+    svgTs.appendChild(el('text', { x: 412, y: fsqY + 21, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 600, fill: fsqColor }, 'FSQ-32-32'));
+    svgTs.appendChild(el('text', { x: 412, y: fsqY + 37, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, '2×32D · L_z=32'));
+
+    /* 4 discrete token cells inside FSQ box */
+    const cellColors = ['var(--c1)', 'var(--c3)', 'var(--c4)', 'var(--c2)'];
+    for (let c = 0; c < 4; c++) {
+      svgTs.appendChild(el('rect', {
+        x: 372 + c * 20, y: fsqY + 47, width: 18, height: 14, rx: 2,
+        fill: cellColors[c], opacity: 0.85
+      }));
+    }
+    svgTs.appendChild(el('text', { x: 412, y: fsqY + 80, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'z ∈ ℝ⁶⁴ (离散)'));
+    svgTs.appendChild(el('text', { x: 412, y: fsqY + 97, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, '统一运动词元'));
+    svgTs.appendChild(el('text', { x: 412, y: fsqY + 112, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, '零码本坍塌+STE'));
+
+    /* Consistency Losses Badge below FSQ [x: 360..464, y: 236..298] */
+    svgTs.appendChild(el('rect', {
+      x: 360, y: 236, width: 104, height: 58, rx: 5,
+      fill: 'var(--surface)', stroke: 'var(--line-2)', 'stroke-dasharray': '3,2'
+    }));
+    svgTs.appendChild(el('text', { x: 412, y: 254, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: 'var(--ink)' }, '单阶段对齐约束'));
+    svgTs.appendChild(el('text', { x: 412, y: 270, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, 'L_token+L_cycle'));
+    svgTs.appendChild(el('text', { x: 412, y: 285, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--c1)' }, '跨编码分歧 ↓8×'));
+
+    /* Column 4: Dual Decoders & 50Hz/500Hz G1 Execution [x: 496..624, w: 128] */
+    /* 4A: Auxiliary Motion Decoder D_r (Training-only dashed) */
+    svgTs.appendChild(el('rect', {
+      x: 496, y: 32, width: 128, height: 68, rx: 5,
+      fill: 'var(--surface)', stroke: 'var(--line-2)', 'stroke-dasharray': '4,2.5'
+    }));
+    svgTs.appendChild(el('text', { x: 560, y: 51, 'text-anchor': 'middle', 'font-size': 10.8, 'font-weight': 600, fill: 'var(--ink-2)' }, 'Motion Decoder 𝒟_r'));
+    svgTs.appendChild(el('text', { x: 560, y: 67, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, 'ĝ_r = 𝒟_r(z) [训练]'));
+    svgTs.appendChild(el('text', { x: 560, y: 83, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, '隐式重定向重构监督'));
+
+    /* 4B: Proprioception History Pill */
+    svgTs.appendChild(el('rect', {
+      x: 496, y: 112, width: 128, height: 42, rx: 5,
+      fill: 'var(--surface-2)', stroke: 'var(--line-2)'
+    }));
+    svgTs.appendChild(el('text', { x: 560, y: 130, 'text-anchor': 'middle', 'font-size': 10.2, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, '本体历史 s_t^p (930D)'));
+    svgTs.appendChild(el('text', { x: 560, y: 145, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, '10帧 × 93维 @ 50Hz'));
+
+    /* 4C: Shared Control Decoder D_c (Always Active!) */
+    svgTs.appendChild(el('rect', {
+      x: 496, y: 168, width: 128, height: 78, rx: 5,
+      fill: 'var(--ok-soft)', stroke: 'var(--ok)', 'stroke-width': 1.8
+    }));
+    svgTs.appendChild(el('text', { x: 560, y: 188, 'text-anchor': 'middle', 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ok)' }, 'Control Decoder 𝒟_c'));
+    svgTs.appendChild(el('text', { x: 560, y: 205, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'a_t = 𝒟_c(z, s_t^p)'));
+    svgTs.appendChild(el('text', { x: 560, y: 221, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, '8层 [4096..512]'));
+    svgTs.appendChild(el('text', { x: 560, y: 237, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: 'var(--ok)' }, 'Orin 推理 1–2 ms'));
+
+    /* 4D: Physical Robot Hardware */
+    svgTs.appendChild(el('rect', {
+      x: 496, y: 262, width: 128, height: 51, rx: 5,
+      fill: 'var(--c1s)', stroke: 'var(--c1)', 'stroke-width': 1.5
+    }));
+    svgTs.appendChild(el('text', { x: 560, y: 283, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, 'Unitree G1 (29 DoF)'));
+    svgTs.appendChild(el('text', { x: 560, y: 300, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c1)' }, '50Hz 策略 → 500Hz PD'));
+
+    /* ---- Inactive background wires first, then Active highlighted wires on top ---- */
+    const bgWire = 'var(--line-2)';
+    const allPairs = [
+      [0, 'er'], [1, 'em'], [1, 'eh'], [2, 'eh'], [3, 'em'], [3, 'bypass']
+    ];
+    allPairs.forEach(([sIdx, eId]) => {
+      if (sIdx === cfg.srcIdx && eId === cfg.enc) return;
+      const sy = sources[sIdx].y + sources[sIdx].h / 2;
+      const ey = encCenters[eId];
+      drawArrow(svgTs, 158, sy, 191, ey, bgWire, 1.1, eId === 'bypass' ? '3,2' : null);
+    });
+
+    ['er', 'em', 'eh', 'bypass'].forEach((eId) => {
+      if (eId === cfg.enc) return;
+      drawArrow(svgTs, 328, encCenters[eId], 359, fsqCenterY, bgWire, 1.1, eId === 'bypass' ? '3,2' : null);
+    });
+
+    /* Auxiliary training branch FSQ -> D_r */
+    drawArrow(svgTs, 464, fsqY + 26, 495, 66, 'var(--line-2)', 1.2, '3,2');
+
+    /* Active highlighted path! */
+    const actColor = cfg.enc === 'bypass' ? 'var(--c4)' : 'var(--c1)';
+    const actSrcY = sources[cfg.srcIdx].y + sources[cfg.srcIdx].h / 2;
+    const actEncY = encCenters[cfg.enc];
+    drawArrow(svgTs, 158, actSrcY, 191, actEncY, actColor, 2.2, cfg.enc === 'bypass' ? '4,2' : null);
+    drawArrow(svgTs, 328, actEncY, 359, fsqCenterY, actColor, 2.2, cfg.enc === 'bypass' ? '4,2' : null);
+    drawArrow(svgTs, 464, fsqCenterY + 12, 495, 207, 'var(--ok)', 2.3, null);
+    drawArrow(svgTs, 560, 154, 560, 167, 'var(--ink-2)', 1.5, null);
+    drawArrow(svgTs, 560, 246, 560, 261, 'var(--ok)', 2.0, null);
+
+    /* Bottom Routing Formula Banner (y = 336) */
+    svgTs.appendChild(el('line', { x1: 16, y1: 322, x2: 624, y2: 322, stroke: 'var(--line)', 'stroke-width': 1 }));
+    svgTs.appendChild(el('text', {
+      x: 320, y: 339, 'text-anchor': 'middle',
+      'font-size': 10.6, 'font-weight': 500, fill: actColor
+    }, cfg.eq));
+
+    if (tsRead) {
+      tsRead.innerHTML =
+        `<span>活跃通路: <b>${cfg.encName}</b></span>` +
+        `<span>输入规格: <b>${cfg.inSpec}</b></span>` +
+        `<span>共享瓶颈: <b>64D FSQ-32-32 + 同一 𝒟_c (50Hz)</b></span>` +
+        `<span>实测表现: <b>${cfg.metric}</b></span>`;
+    }
+  }
+
+  const segTsMode = document.getElementById('ts-seg-mode');
+  const segTsSub = document.getElementById('ts-seg-sub');
+  if (segTsMode) V4U.seg(segTsMode, (v) => { curMode = v; renderTokenSpace(); });
+  if (segTsSub) V4U.seg(segTsSub, (v) => { curSub = v; renderTokenSpace(); });
+
+  /* =========================================================================
+     Interactive Viz 2: 3-Axis Scaling Laws & Cross-Tracker Benchmark (#viz-scaling)
+     Exact coordinates extracted from Fig. 2(A-G) vector PDF
+     ========================================================================= */
+  const AXES_DATA = {
+    model: {
+      badge: '模型参数轴 (1.2M → 42M) · OOD 成功率 98.03% → 99.63% · 误差 -3.9 mm',
+      xTitle: '策略网络参数量 (Isaac Lab, 50k 迭代)',
+      srMin: 97.5, srMax: 100.0, srTicks: [97.5, 98.0, 98.5, 99.0, 99.5, 100.0],
+      pts: [
+        { lbl: '1.2M', xFrac: 0.08, oodSR: 98.03, oodSD: 0.32, oodErr: 27.7, repSR: 98.65, repSD: 0.58, repErr: 26.5 },
+        { lbl: '16M',  xFrac: 0.62, oodSR: 99.15, oodSD: 0.06, oodErr: 24.6, repSR: 99.63, repSD: 0.02, repErr: 23.6 },
+        { lbl: '42M',  xFrac: 0.92, oodSR: 99.63, oodSD: 0.04, oodErr: 23.8, repSR: 99.77, repSD: 0.02, repErr: 22.5 }
+      ],
+      note: '容量放大 35× 时 OOD 增益最剧烈：失败率从 1.97% 降至 0.37%，评测方差显著收敛 (Welch t-test P ≤ 0.011)'
+    },
+    data: {
+      badge: '训练数据轴 (4M → 100M 帧 / 20k → 317k 片段) · OOD 成功率 98.83% → 99.63%',
+      xTitle: '动捕帧数 (对应 20k / 50k / 110k / 317k 片段, 50Hz)',
+      srMin: 98.6, srMax: 100.0, srTicks: [98.6, 99.0, 99.4, 99.8],
+      pts: [
+        { lbl: '4M',   fullLbl: '4M (20k)',   xFrac: 0.08, oodSR: 98.83, oodSD: 0.14, oodErr: 24.4, repSR: 99.58, repSD: 0.04, repErr: 22.7 },
+        { lbl: '10M',  fullLbl: '10M (50k)',  xFrac: 0.34, oodSR: 99.24, oodSD: 0.05, oodErr: 24.2, repSR: 99.70, repSD: 0.03, repErr: 22.6 },
+        { lbl: '22M',  fullLbl: '22M (110k)', xFrac: 0.62, oodSR: 99.38, oodSD: 0.05, oodErr: 23.9, repSR: 99.77, repSD: 0.02, repErr: 22.4 },
+        { lbl: '100M', fullLbl: '100M (317k)',xFrac: 0.92, oodSR: 99.63, oodSD: 0.04, oodErr: 23.8, repSR: 99.77, repSD: 0.02, repErr: 22.5 }
+      ],
+      note: '密集逐帧监督不会随分布拓宽而模式坍塌：帧数扩增 25× 持续推高未见子类 (Test-Content) 泛化上限'
+    },
+    compute: {
+      badge: '训练算力轴 (16 → 32 → 128 GPU / 2k → 21k GPU-h) · OOD 误差 26.6 → 23.8 mm',
+      xTitle: '累计训练算力 GPU-h (对应 2 / 4 / 16 节点同跑 50k 迭代)',
+      srMin: 98.6, srMax: 100.0, srTicks: [98.6, 99.0, 99.4, 99.8],
+      pts: [
+        { lbl: '2k (16卡)',  xFrac: 0.08, oodSR: 98.90, oodSD: 0.08, oodErr: 26.6, repSR: 99.48, repSD: 0.09, repErr: 25.3 },
+        { lbl: '9k (32卡)',  xFrac: 0.54, oodSR: 99.09, oodSD: 0.03, oodErr: 25.3, repSR: 99.68, repSD: 0.04, repErr: 24.1 },
+        { lbl: '21k (128卡)',xFrac: 0.92, oodSR: 99.63, oodSD: 0.04, oodErr: 23.8, repSR: 99.77, repSD: 0.02, repErr: 22.5 }
+      ],
+      note: '对比 OpenHomie 在 8 卡即饱和退化，SONIC 在相同 50k 迭代下随分布式全局批大小扩大持续提升渐近精度'
+    }
+  };
+
+  const BENCH_SPLITS = ['Test-Content (OOD)', 'Test-Repetition', '外部 PHUMA (68,326)'];
+  const BENCH_SHORT = ['Content', 'Repetition', 'PHUMA'];
+  const BASELINES = [
+    { name: 'SONIC',       col: 'var(--c1)', sr: [98.53, 99.22, 97.23], err: [23.74, 22.97, 33.82], vel: [3.28, 3.47, 6.11],   acc: [1.32, 1.39, 1.61] },
+    { name: 'BeyondMimic', col: 'var(--c3)', sr: [81.97, 85.39, 73.77], err: [40.91, 39.44, 42.77], vel: [7.54, 7.19, 8.91],   acc: [1.95, 1.90, 1.97] },
+    { name: 'Any2Track',   col: 'var(--c2)', sr: [61.60, 69.41, 78.46], err: [104.39, 97.40, 63.96],vel: [10.07, 10.07, 6.75], acc: [2.74, 2.65, 1.55] },
+    { name: 'GMT',         col: 'var(--c4)', sr: [53.05, 63.08, 35.01], err: [61.27, 54.45, 52.33], vel: [13.40, 14.88, 11.54],acc: [6.02, 6.81, 5.26] }
+  ];
+
+  let curAxis = 'model';
+  let curSplit = 2;
+
+  const svgSc = document.getElementById('svg-scaling');
+  const scBadge = document.getElementById('sc-badge');
+  const scRead = document.getElementById('sc-read');
+  const scSubRow = document.getElementById('sc-sub-row');
+
+  function renderScaling() {
+    if (!svgSc) return;
+    svgSc.innerHTML = '';
+
+    const isBase = curAxis === 'baseline';
+    if (scSubRow) scSubRow.hidden = !isBase;
+
+    /* Vertical Center Divider */
+    svgSc.appendChild(el('line', { x1: 320, y1: 14, x2: 320, y2: 292, stroke: 'var(--line)', 'stroke-width': 1 }));
+    svgSc.appendChild(el('line', { x1: 18, y1: 296, x2: 622, y2: 296, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    if (!isBase) {
+      const cfg = AXES_DATA[curAxis];
+      if (scBadge) scBadge.textContent = cfg.badge;
+
+      /* ---- Left Panel A: Success Rate (%) with ±1 s.d. band ---- */
+      svgSc.appendChild(el('text', { x: 18, y: 24, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'A. 成功率 SR (%) ↑ · 均值 ± 1 s.d.'));
+      const lx0 = 56, lx1 = 300, ly0 = 42, ly1 = 236;
+      const lW = lx1 - lx0, lH = ly1 - ly0;
+      const yOfSR = (v) => ly1 - ((v - cfg.srMin) / (cfg.srMax - cfg.srMin)) * lH;
+
+      cfg.srTicks.forEach((tk) => {
+        const yv = yOfSR(tk);
+        svgSc.appendChild(el('line', { x1: lx0, y1: yv, x2: lx1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+        svgSc.appendChild(el('text', { x: lx0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, tk.toFixed(1)));
+      });
+
+      const xsL = cfg.pts.map((p) => lx0 + p.xFrac * lW);
+
+      /* Shaded ±1 s.d. polygons */
+      const polyBand = (upper, lower, fillCol) => {
+        const ptsStr = upper.concat(lower.slice().reverse()).map((pt) => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' ');
+        svgSc.appendChild(el('polygon', { points: ptsStr, fill: fillCol, opacity: 0.75 }));
+      };
+      polyBand(
+        cfg.pts.map((p, i) => [xsL[i], yOfSR(Math.min(100, p.repSR + p.repSD))]),
+        cfg.pts.map((p, i) => [xsL[i], yOfSR(Math.max(cfg.srMin, p.repSR - p.repSD))]),
+        'var(--c3s)'
+      );
+      polyBand(
+        cfg.pts.map((p, i) => [xsL[i], yOfSR(Math.min(100, p.oodSR + p.oodSD))]),
+        cfg.pts.map((p, i) => [xsL[i], yOfSR(Math.max(cfg.srMin, p.oodSR - p.oodSD))]),
+        'var(--c1s)'
+      );
+
+      /* Mean lines */
+      svgSc.appendChild(el('polyline', {
+        points: cfg.pts.map((p, i) => `${xsL[i].toFixed(1)},${yOfSR(p.repSR).toFixed(1)}`).join(' '),
+        fill: 'none', stroke: 'var(--c3)', 'stroke-width': 1.9, 'stroke-dasharray': '4,2.5'
+      }));
+      svgSc.appendChild(el('polyline', {
+        points: cfg.pts.map((p, i) => `${xsL[i].toFixed(1)},${yOfSR(p.oodSR).toFixed(1)}`).join(' '),
+        fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.3
+      }));
+
+      /* Points & collision-free labels */
+      cfg.pts.forEach((p, i) => {
+        const xv = xsL[i];
+        const yRep = yOfSR(p.repSR);
+        const yOod = yOfSR(p.oodSR);
+        const anchor = i === 0 ? 'start' : (i === cfg.pts.length - 1 ? 'end' : 'middle');
+        const dx = i === 0 ? -4 : (i === cfg.pts.length - 1 ? 4 : 0);
+
+        svgSc.appendChild(el('circle', { cx: xv, cy: yRep, r: 3.6, fill: 'var(--bg)', stroke: 'var(--c3)', 'stroke-width': 1.8 }));
+        svgSc.appendChild(el('circle', { cx: xv, cy: yOod, r: 4.2, fill: 'var(--c1)' }));
+
+        svgSc.appendChild(el('text', {
+          x: xv + dx, y: yRep - 8, 'text-anchor': anchor,
+          'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c3)',
+          stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke'
+        }, `${p.repSR.toFixed(1)}%`));
+
+        svgSc.appendChild(el('text', {
+          x: xv + dx, y: yOod + 15, 'text-anchor': anchor,
+          'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)',
+          stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke'
+        }, `${p.oodSR.toFixed(1)}%`));
+
+        svgSc.appendChild(el('text', {
+          x: xv, y: ly1 + 17, 'text-anchor': anchor,
+          'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)'
+        }, p.lbl));
+      });
+      svgSc.appendChild(el('text', { x: (lx0 + lx1) / 2, y: 274, 'text-anchor': 'middle', 'font-size': 10.2, fill: 'var(--muted)' }, cfg.xTitle));
+
+      /* ---- Right Panel B: Local Joint Error MPJPE-L (mm) ---- */
+      svgSc.appendChild(el('text', { x: 336, y: 24, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'B. 局部关节误差 MPJPE-L (mm) ↓'));
+      const rx0 = 372, rx1 = 616, ry0 = 42, ry1 = 236;
+      const rW = rx1 - rx0, rH = ry1 - ry0;
+      const errMin = 21.0, errMax = 29.0;
+      const yOfErr = (v) => ry1 - ((v - errMin) / (errMax - errMin)) * rH;
+
+      [21, 23, 25, 27, 29].forEach((tk) => {
+        const yv = yOfErr(tk);
+        svgSc.appendChild(el('line', { x1: rx0, y1: yv, x2: rx1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+        svgSc.appendChild(el('text', { x: rx0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, String(tk)));
+      });
+
+      const xsR = cfg.pts.map((p) => rx0 + p.xFrac * rW);
+
+      svgSc.appendChild(el('polyline', {
+        points: cfg.pts.map((p, i) => `${xsR[i].toFixed(1)},${yOfErr(p.repErr).toFixed(1)}`).join(' '),
+        fill: 'none', stroke: 'var(--c3)', 'stroke-width': 1.9, 'stroke-dasharray': '4,2.5'
+      }));
+      svgSc.appendChild(el('polyline', {
+        points: cfg.pts.map((p, i) => `${xsR[i].toFixed(1)},${yOfErr(p.oodErr).toFixed(1)}`).join(' '),
+        fill: 'none', stroke: 'var(--c1)', 'stroke-width': 2.3
+      }));
+
+      cfg.pts.forEach((p, i) => {
+        const xv = xsR[i];
+        const yOod = yOfErr(p.oodErr);
+        const yRep = yOfErr(p.repErr);
+        const anchor = i === 0 ? 'start' : (i === cfg.pts.length - 1 ? 'end' : 'middle');
+        const dx = i === 0 ? -4 : (i === cfg.pts.length - 1 ? 4 : 0);
+
+        svgSc.appendChild(el('circle', { cx: xv, cy: yRep, r: 3.6, fill: 'var(--bg)', stroke: 'var(--c3)', 'stroke-width': 1.8 }));
+        svgSc.appendChild(el('circle', { cx: xv, cy: yOod, r: 4.2, fill: 'var(--c1)' }));
+
+        /* OOD error is always >= 1.2mm (31px) higher than Rep error -> OOD label above, Rep label below */
+        svgSc.appendChild(el('text', {
+          x: xv + dx, y: yOod - 8, 'text-anchor': anchor,
+          'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)',
+          stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke'
+        }, `${p.oodErr.toFixed(1)}`));
+
+        svgSc.appendChild(el('text', {
+          x: xv + dx, y: yRep + 15, 'text-anchor': anchor,
+          'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--c3)',
+          stroke: 'var(--bg)', 'stroke-width': 3, 'paint-order': 'stroke'
+        }, `${p.repErr.toFixed(1)}`));
+
+        svgSc.appendChild(el('text', {
+          x: xv, y: ry1 + 17, 'text-anchor': anchor,
+          'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)'
+        }, p.lbl));
+      });
+      svgSc.appendChild(el('text', { x: (rx0 + rx1) / 2, y: 274, 'text-anchor': 'middle', 'font-size': 10.2, fill: 'var(--muted)' }, '14 核心连杆根系局部位置误差 (越低越准)'));
+
+      /* Bottom Legend + Summary Bar (y = 316) */
+      svgSc.appendChild(el('line', { x1: 24, y1: 314, x2: 44, y2: 314, stroke: 'var(--c1)', 'stroke-width': 2.3 }));
+      svgSc.appendChild(el('circle', { cx: 34, cy: 314, r: 3.5, fill: 'var(--c1)' }));
+      svgSc.appendChild(el('text', { x: 50, y: 318, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--c1)' }, 'Test-Content (未见子类 OOD)'));
+
+      svgSc.appendChild(el('line', { x1: 222, y1: 314, x2: 242, y2: 314, stroke: 'var(--c3)', 'stroke-width': 1.9, 'stroke-dasharray': '4,2.5' }));
+      svgSc.appendChild(el('circle', { cx: 232, cy: 314, r: 3.2, fill: 'var(--bg)', stroke: 'var(--c3)', 'stroke-width': 1.6 }));
+      svgSc.appendChild(el('text', { x: 248, y: 318, 'font-size': 10.5, fill: 'var(--c3)' }, 'Test-Repetition (未见演绎)'));
+
+      svgSc.appendChild(el('text', { x: 622, y: 318, 'text-anchor': 'end', 'font-size': 10.2, fill: 'var(--muted)' }, '阴影带: ±1 s.d. (n=6 检查点)'));
+
+      const first = cfg.pts[0], last = cfg.pts[cfg.pts.length - 1];
+      if (scRead) {
+        scRead.innerHTML =
+          `<span>起点 (${first.fullLbl || first.lbl}): <b>OOD ${first.oodSR.toFixed(2)}% / ${first.oodErr}mm</b></span>` +
+          `<span>终点 (${last.fullLbl || last.lbl}): <b>OOD ${last.oodSR.toFixed(2)}% / ${last.oodErr}mm</b></span>` +
+          `<span>OOD 净提升: <b>+${(last.oodSR - first.oodSR).toFixed(2)} pp · -${(first.oodErr - last.oodErr).toFixed(1)} mm</b></span>` +
+          `<span>Repetition 终点: <b>${last.repSR.toFixed(2)}% / ${last.repErr}mm</b></span>`;
+      }
+    } else {
+      /* ---- Baseline Comparison View (Fig. 2 D & E, MuJoCo Sim-to-Sim) ---- */
+      const spName = BENCH_SPLITS[curSplit];
+      if (scBadge) scBadge.textContent = `MuJoCo 跨基线评测 · ${spName} · SONIC 97.2%–99.2% 全面领先`;
+
+      /* Left Panel A: Success Rate Bars (0..100%) */
+      svgSc.appendChild(el('text', { x: 18, y: 24, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'A. MuJoCo 跨仿真器成功率 SR (%) ↑'));
+      const lx0 = 52, lx1 = 300, ly0 = 44, ly1 = 236;
+      const lH = ly1 - ly0;
+      const yOfPct = (v) => ly1 - (v / 100.0) * lH;
+
+      [0, 25, 50, 75, 100].forEach((tk) => {
+        const yv = yOfPct(tk);
+        svgSc.appendChild(el('line', { x1: lx0, y1: yv, x2: lx1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+        svgSc.appendChild(el('text', { x: lx0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, `${tk}%`));
+      });
+
+      const grpCentersL = [94, 176, 258];
+      const bw = 13;
+      grpCentersL.forEach((gc, sIdx) => {
+        const isSel = sIdx === curSplit;
+        if (isSel) {
+          svgSc.appendChild(el('rect', { x: gc - 32, y: ly0 - 6, width: 64, height: lH + 6, rx: 4, fill: 'var(--accent-soft)', opacity: 0.7 }));
+        }
+        BASELINES.forEach((b, mIdx) => {
+          const val = b.sr[sIdx];
+          const bx = gc - 26 + mIdx * bw;
+          const by = yOfPct(val);
+          svgSc.appendChild(el('rect', {
+            x: bx, y: by, width: bw - 1.5, height: ly1 - by, rx: 1.5,
+            fill: b.col, opacity: isSel ? 0.96 : 0.62
+          }));
+          if (mIdx === 0) {
+            svgSc.appendChild(el('text', {
+              x: bx + 6, y: by - 5, 'text-anchor': 'middle',
+              'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)'
+            }, val.toFixed(1)));
+          }
+        });
+        svgSc.appendChild(el('text', {
+          x: gc, y: ly1 + 17, 'text-anchor': 'middle',
+          'font-size': 10.2, 'font-weight': isSel ? 600 : 400,
+          fill: isSel ? 'var(--accent)' : 'var(--ink-2)'
+        }, BENCH_SHORT[sIdx]));
+      });
+      svgSc.appendChild(el('text', { x: 176, y: 274, 'text-anchor': 'middle', 'font-size': 10.2, fill: 'var(--muted)' }, '全部方法在第三方 MuJoCo 统一 0.25m 阈值评测'));
+
+      /* Right Panel B: MPJPE-L Bars (0..110 mm) */
+      svgSc.appendChild(el('text', { x: 336, y: 24, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)' }, 'B. 局部关节误差 MPJPE-L (mm) ↓'));
+      const rx0 = 372, rx1 = 618, ry0 = 44, ry1 = 236;
+      const rH = ry1 - ry0;
+      const yOfMm = (v) => ry1 - (Math.min(110, v) / 110.0) * rH;
+
+      [0, 30, 60, 90, 110].forEach((tk) => {
+        const yv = yOfMm(tk);
+        svgSc.appendChild(el('line', { x1: rx0, y1: yv, x2: rx1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+        svgSc.appendChild(el('text', { x: rx0 - 6, y: yv + 3.5, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)' }, String(tk)));
+      });
+
+      const grpCentersR = [414, 495, 576];
+      grpCentersR.forEach((gc, sIdx) => {
+        const isSel = sIdx === curSplit;
+        if (isSel) {
+          svgSc.appendChild(el('rect', { x: gc - 32, y: ry0 - 6, width: 64, height: rH + 6, rx: 4, fill: 'var(--accent-soft)', opacity: 0.7 }));
+        }
+        BASELINES.forEach((b, mIdx) => {
+          const val = b.err[sIdx];
+          const bx = gc - 26 + mIdx * bw;
+          const by = yOfMm(val);
+          svgSc.appendChild(el('rect', {
+            x: bx, y: by, width: bw - 1.5, height: ry1 - by, rx: 1.5,
+            fill: b.col, opacity: isSel ? 0.96 : 0.62
+          }));
+          if (mIdx === 0) {
+            svgSc.appendChild(el('text', {
+              x: bx + 5, y: by - 5, 'text-anchor': 'middle',
+              'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)'
+            }, val.toFixed(1)));
+          }
+        });
+        svgSc.appendChild(el('text', {
+          x: gc, y: ry1 + 17, 'text-anchor': 'middle',
+          'font-size': 10.2, 'font-weight': isSel ? 600 : 400,
+          fill: isSel ? 'var(--accent)' : 'var(--ink-2)'
+        }, BENCH_SHORT[sIdx]));
+      });
+      svgSc.appendChild(el('text', { x: 495, y: 274, 'text-anchor': 'middle', 'font-size': 10.2, fill: 'var(--muted)' }, 'Test-Content 误差较 BeyondMimic 降低 42%'));
+
+      /* Bottom 4-Method Color Legend */
+      const legX = [24, 152, 314, 464];
+      const legTxt = ['SONIC (本文)', 'BeyondMimic (LaFAN)', 'Any2Track (LaFAN)', 'GMT (AMASS)'];
+      BASELINES.forEach((b, idx) => {
+        svgSc.appendChild(el('rect', { x: legX[idx], y: 308, width: 11, height: 11, rx: 2, fill: b.col }));
+        svgSc.appendChild(el('text', {
+          x: legX[idx] + 16, y: 318,
+          'font-size': 10.4, 'font-weight': idx === 0 ? 600 : 400,
+          fill: idx === 0 ? 'var(--ink)' : 'var(--ink-2)'
+        }, legTxt[idx]));
+      });
+
+      if (scRead) {
+        scRead.innerHTML = BASELINES.map((b) =>
+          `<span>${b.name}: <b>${b.sr[curSplit].toFixed(1)}% · ${b.err[curSplit].toFixed(1)}mm · Vel ${b.vel[curSplit].toFixed(2)}</b></span>`
+        ).join('');
+      }
+    }
+  }
+
+  const segScAxis = document.getElementById('sc-seg-axis');
+  const segScSplit = document.getElementById('sc-seg-split');
+  if (segScAxis) V4U.seg(segScAxis, (v) => { curAxis = v; renderScaling(); });
+  if (segScSplit) V4U.seg(segScSplit, (v) => { curSplit = parseInt(v, 10) || 0; renderScaling(); });
+
+  renderTokenSpace();
+  renderScaling();
+
+  V4U.onTheme(() => {
+    renderTokenSpace();
+    renderScaling();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../acot-vla/"><span>较新</span>ACoT-VLA</a><a class="nx" href="../doorman/"><span>较早</span>DoorMan</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

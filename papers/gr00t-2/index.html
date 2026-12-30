@@ -1,0 +1,1532 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- v4u:head -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../../assets/v4u.css?v=8828cb47">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="../../assets/v4u.js?v=93917e3e"></script>
+<!-- /v4u:head -->
+<title>GR00T 2：面向泛化、灵巧与跨本体适应的世界-动作基础模型 · Vis4Und</title>
+<meta name="description" content="NVIDIA GEAR《GR00T 2: Scaling Robot Foundation Models for Generalization, Dexterity, and Adaptation》（2026-12，136 页白皮书）中文深度精读：从 VLA 跃迁至 2B 世界-动作模型（WAM），融合 402,730 小时 Human-1M 人类第一视角体验、UMI-10K 与跨本体遥操，实现长程精密与灵巧操作、零遥操跨本体 X-Adapt、真机/世界模型 GRPO 后训练、MCP+视觉靶点 Agentic 控制，以及机载 GR00T 2 Lightning + SONIC 人形全身移动操作。">
+<style>
+.g2-stat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:20px 0 24px;
+}
+@media (max-width:620px){.g2-stat-grid{grid-template-columns:1fr}}
+.g2-stat-card{
+  padding:13px 15px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+  font:400 14.5px/1.6 var(--f-serif);
+}
+.g2-stat-card .k{
+  display:block;
+  font:500 11.5px/1.3 var(--f-sans);
+  color:var(--muted);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-bottom:4px;
+}
+.g2-stat-card .v{
+  display:block;
+  font:600 18px/1.3 var(--f-mono);
+  color:var(--ink);
+  margin-bottom:4px;
+  font-variant-numeric:tabular-nums;
+}
+.g2-ctrl-stack{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:12px 16px;
+  border-top:1px solid var(--line);
+  background:var(--bg);
+  font-family:var(--f-sans);
+}
+.g2-ctrl-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+}
+.g2-ctrl-lbl{
+  font:500 12px/1.3 var(--f-sans);
+  color:var(--muted);
+  min-width:68px;
+}
+.g2-center{
+  text-align:center!important;
+}
+.g2-right{
+  text-align:right!important;
+}
+.g2-hi{
+  background:var(--accent-soft);
+  color:var(--ink);
+  font-weight:600;
+}
+.g2-dl{
+  margin:6px 0 0;
+  font:400 15px/1.68 var(--f-serif);
+}
+.g2-dl dt{
+  font:600 13.5px/1.4 var(--f-mono);
+  color:var(--ink);
+  margin-top:10px;
+}
+.g2-dl dt:first-child{margin-top:2px}
+.g2-dl dd{
+  margin:2px 0 0;
+  color:var(--ink-2);
+}
+</style>
+</head>
+<body>
+<!-- v4u:nav -->
+<nav class="v4u-nav" aria-label="站点导航"><div class="v4u-nav-in"><span class="v4u-crumb"><a class="v4u-brand" href="../../"><svg class="v4u-mark" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="15.6" height="15.6" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 7 10 13.5 13.8 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Vis4Und</span></a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../#papers">论文</a><span class="v4u-sep" aria-hidden="true">/</span><a href="../../sections/robotics/">Robotics</a></span><span class="v4u-links"><a href="../../#papers" aria-current="page">论文</a><a href="../../#fundamentals">基础知识</a><button type="button" class="v4u-theme" aria-label="切换深浅色">深色</button></span></div></nav>
+<!-- /v4u:nav -->
+
+<article class="blog-post">
+  <header class="blog-hero">
+    <p class="blog-meta">
+      <span>2026-12</span>
+      <span>·</span>
+      <span>NVIDIA Technical Whitepaper (136 pp.)</span>
+      <span>·</span>
+      <a href="https://research.nvidia.com/labs/gear/gr00t-2/assets/gr00t2_whitepaper.pdf" target="_blank" rel="noopener">Whitepaper PDF</a>
+      <span>·</span>
+      <span>NVIDIA GEAR Lab</span>
+    </p>
+    <h1>GR00T 2：面向泛化、灵巧与跨本体适应的世界-动作基础模型</h1>
+    <p class="blog-subtitle">视觉-语言-动作模型（VLA）把物理交互简化为“当前观测到电机指令”的单步静态映射，无法直接消化没有机器人动作标签的浩瀚人类视频。GR00T 2 将“多视角未来视频生成”与“具身动作去噪”统一进单一 2B 扩散 Transformer，由此打通 40.3 万小时人类体验预训练、零遥操跨本体技能迁移（X-Adapt）、真机/神经世界模型 RL 后训练与机载人形全身移动操作。</p>
+    <p class="blog-byline">
+      GR00T 2: Scaling Robot Foundation Models for Generalization, Dexterity, and Adaptation · NVIDIA GEAR Team ·
+      <a href="https://research.nvidia.com/labs/gear/gr00t-2" target="_blank" rel="noopener">Project Page</a> ·
+      <a href="https://research.nvidia.com/labs/gear/gr00t-2/assets/gr00t2_whitepaper.pdf" target="_blank" rel="noopener">Whitepaper PDF</a>
+    </p>
+  </header>
+
+  <div class="blog-lead-figure">
+    <figure>
+      <img src="fig/fig1_overview.jpg" alt="GR00T 2 世界-动作模型全景图：预训练异构数据、多视角未来视频与动作联合预测、X-Adapt 零遥操跨本体迁移、RL 后训练、Agentic 控制与人形全身移动操作">
+      <figcaption>图 1（原文 Figure 1）：GR00T 2 通用机器人世界-动作模型（WAM）总览。顶层：在人类第一视角视频、手持 UMI 与多本体机器人遥操数据上联合预训练；第二行：给定语言目标、多视角相机历史（头戴/主视角 + 左右腕部）与本体状态，单一 2B 模型联合预测多视角未来视频与未来动作块；第三行：借助 <strong>X-Adapt</strong>，模型无需目标任务遥操即可从传感器化人类演示（Human → Dexter）、穿戴/手持采集器（UMI → YAM、DexUMI → XHAND / Dexter）以及单段人类视频或真机轨迹仿真扩展（Human video → Dexter、G1 real → sim → real）习得新技能；底层：真机与神经世界模型 RL 后训练突破演示上限（左），前沿多模态 Agent 通过 MCP 与 WAM 视觉靶点运行并引导策略（中），轻量变体 GR00T 2 Lightning 在机载边缘算力上驱动 SONIC 完成人形全身移动操作（右）。</figcaption>
+    </figure>
+  </div>
+
+  <div class="blog-content">
+    <aside class="blog-sidebar" aria-label="目录">
+      <div class="blog-sidebar-inner">
+        <p class="sidebar-label">目录</p>
+        <nav id="blog-toc"></nav>
+      </div>
+    </aside>
+
+    <div class="blog-body">
+      <div class="blog-tldr">
+        <p class="blog-tldr-h">TLDR</p>
+        <ul>
+          <li><strong>从 VLA 到 WAM（World-Action Model）的范式跃迁：</strong>基于 <code>Cosmos-Predict2.5-2B</code> 构建，单一 2B 参数扩散 Transformer 将多视角视频隐变量（冻结 Wan 2.1 VAE，每视角每隐帧 280 tokens）与动作块拼入同一序列联合做 Flow Matching，令动作 Token 直接对<strong>正在生成的未来视觉帧</strong>做自注意力。轻量版 <strong>GR00T 2 Lightning</strong> 换用 Wan 2.2 VAE（空间压缩 $8\times \to 16\times$，空间隐格缩小 $4\times$），配合 TensorRT + CUDA Graph + FP8 + 去噪步数调优（<code>2v4a → 1v2a</code>），在 RTX 5090 上将预测延迟压至 <strong>38.40 ms</strong>，在机载 120 W Jetson AGX Thor 上压至 <strong>123.97 ms</strong>。</li>
+          <li><strong>40.3 万小时人类体验规模化与长程灵巧碾压：</strong>在 1,024 张 GB300 GPU 上融合 <strong>Human-1M</strong>（清洗后 <strong>402,730 h</strong> / 1,375 万片段，含 3,000 h 严格对齐实验室人手数据）、<strong>UMI-10K</strong>（10,184 h / 94.2 万片段）与 6 源遥操（23.5k h / 116 万片段）分三阶段预训练。在 YAM 6 项长程精密基准（含 24 步玩具车装配）与 Dexter 7 项 22-DoF 灵巧手基准上，GR00T 2 平均成功率分别达 <strong>71.7%</strong> 与 <strong>68.6%</strong>，而 $\pi_{0.5}$、GR00T 1.7、FastWAM 等基线最高仅 <strong>12.5%</strong> 与 <strong>0.7%</strong>；在 50 项从未见过的 Dexter-50 跨本体任务上实现 <strong>0-shot 40% → 1-shot 71% → 5-shot 95%</strong>。</li>
+          <li><strong>X-Adapt 零遥操跨本体技能迁移：</strong>WAM 天然将物理技能解耦为“场景应当如何演化”（由非机器人演示指定）与“目标本体如何实现该演化”（由任务无关的目标机器人 Play 数据指定）。横跨动捕手套 → Sharpa、DexUMI 触觉力外骨骼 → XHAND/Sharpa、手持 Gripper UMI → YAM、单段人类立体视频 → 4D 仿真 RL → Sharpa 四条零遥操通道共 13 项任务，GR00T 2 最高达 <strong>86%–90%</strong> 成功率（含遥操无法演示的高速传送带抛投 50%、锤子敲钉 90%），而同数据微调的 VLA 或无跨本体预训练基线几乎全军覆没。</li>
+          <li><strong>真机/神经仿真 RL、Agentic 编排与人形全身三层栈：</strong>(1) 仅向动作去噪注入 CPS 探索噪声，结合 AutoRL 历时 35 天自主发现的<strong>带持久化上下文记忆基线 GRPO</strong> 与<strong>自模仿提纯</strong>，将 4 项真机毫米级接触插入成功率从 SFT 的 40%–76% 推升至 <strong>88%–98%</strong>，DreamDojo 神经世界模型离线 RL 亦带来 <strong>+29.2 pp</strong> 真机增益；(2) System 2 通过 MCP 调度 CaP 恢复与图像空间抓放靶点（WAM API），将随机倾倒零件的百次长程装配推至 <strong>97%–98%</strong> 并登顶 RoboCasa365（<strong>88.0%</strong>）与 RoboDojo（<strong>75.8%</strong>）；(3) <code>S2 → GR00T 2 Lightning (1 Hz) → SONIC (50 Hz) → G1 (1000 Hz)</code> 全机载栈在 4 项全身移动操作上达 <strong>80.8%</strong> 均值（盛爆米花 48/48 满分），且消化 Real-to-Sim 合成数据使出分布抓放从 <strong>6.7% 跃升至 63.3%</strong>（超越 VLA 基线 23.3 pp）。</li>
+        </ul>
+      </div>
+
+      <div class="g2-stat-grid">
+        <div class="g2-stat-card">
+          <span class="k">长程精密与灵巧手基准</span>
+          <span class="v">71.7% · 68.6%</span>
+          YAM 6 项长程（最强基线 12.5%）与 Dexter 7 项 22-DoF 灵巧手（最强基线 0.7%）。
+        </div>
+        <div class="g2-stat-card">
+          <span class="k">异构预训练语料总时长</span>
+          <span class="v">402.7k + 33.7k h</span>
+          Human-1M 人类第一视角 402,730 h + UMI-10K 10,184 h + 6 源遥操 23.5k h。
+        </div>
+        <div class="g2-stat-card">
+          <span class="k">RL 精插 · Agent 装配 · 机载延迟</span>
+          <span class="v">98% · 98% · 124ms</span>
+          GRPO 自模仿最高 98%，百次杂乱装配最高 98%，Jetson Thor 机载推理 123.97 ms。
+        </div>
+      </div>
+
+      <p><strong>为什么机器人基础模型必须从 VLA 走向 WAM？</strong>近两年的视觉-语言-动作模型（VLA，如 $\pi_{0.5}$、GR00T 1.7）依托预训练 VLM 主干挂载动作头，证明了模仿学习在单本体数据规模化上的潜力。但站在构建跨本体通用具身智能的第一性原理审视，纯条件动作映射 $p(\mathbf{a}_{t:t+H} \mid \mathbf{o}_{\le t}, \ell)$ 存在三道结构性壁垒：</p>
+      <ol>
+        <li><strong>数据利用率失衡：</strong>物理世界最丰富的经验载体是人类第一视角操作视频，它们蕴含极其广泛的对象可供性、工具接触动力学与多步任务因果，却<strong>没有机器人关节力矩或末端指令标签</strong>。纯动作损失无法直接消费无动作视频，而联合预测未来视觉观测让每一帧视频都成为训练物理动力学先验的稠密监督信号。</li>
+        <li><strong>跨本体技能与执行器紧耦合：</strong>当 VLA 被迫在单步映射中同时拟合“任务意图”与“特定本体运动学”时，人手演示或异构夹爪（如手持 UMI）的数据极易因外观与相机几何差异沦为分布外噪声。WAM 则将决策显式分解为<strong>跨本体共享的场景未来想象</strong>与<strong>本体专属的逆向动作生成</strong>——模型先在同一视觉隐空间想象“目标机器人的手臂或灵巧手应当如何改变物体状态”，再让动作 Token 追随自己想象出的未来画面输出控制量。</li>
+        <li><strong>高层推理接口单一：</strong>语言指令天然擅长表达高层语义，却难以无歧义地锚定三维空间中的抓取点、放置位或左右臂分工。由于 WAM 深度绑定像素空间的视觉动态演化，直接在条件输入帧上绘制颜色编码的 2D 抓放视觉靶点（Visual Steering），即可零任务微调地成为连接前沿多模态 Agent（System 2）与底层灵巧控制（System 1）的高带宽控制接口。</li>
+      </ol>
+
+      <h2 id="architecture">架构双璧与端侧实时加速：GR00T 2 与 Lightning</h2>
+
+      <h3>统一 2B 序列架构：Cosmos-Predict2.5-2B 与视频-动作联合 Flow Matching</h3>
+      <p>GR00T 2 以预训练世界仿真视频扩散模型 <strong><code>Cosmos-Predict2.5-2B</code></strong> 为骨干初始化，用一个<strong>单一 2B 参数 Transformer</strong> 统一覆盖平行夹爪双臂（YAM）、单臂（Franka）、多指灵巧手双臂（22-DoF Sharpa、20-DoF Wuji、16-DoF XHAND1 Pro-U）与双足人形机器人（Unitree G1）。在每个控制步，系统的输入输出与内部模块分工严格定义如下（原文 §2、§I.1）：</p>
+      <ul>
+        <li><strong>多视角视觉编码（冻结 Wan 2.1 Video VAE）：</strong>接收最多 <strong>4 路相机</strong>（典型配置为头戴/俯视主相机 + 左右腕部相机；YAM 额外含底部相机共 4 路，Dexter 与 G1 使用 3 路）过去 <strong>$0.8\text{ s}$ 历史</strong>（$5\text{ fps}$ 采样即每路 <strong>5 帧</strong>，分辨率统一为高 $\times$ 宽 $= 224 \times 320$）。冻结的 <code>Wan 2.1</code> 视频 VAE 对每路视频流执行 <strong>$4\times$ 时间压缩</strong>与每维 <strong>$8\times$ 空间压缩</strong>，经分块（Patchification）后在 $224 \times 320$ 分辨率下每路相机每个隐帧恰好产生 <strong>280 个视觉 Token</strong>，并叠加可学习的视角嵌入（View Embedding）区分相机来源。历史隐帧作为干净上下文（Context）输入，未来隐帧由模型去噪生成。</li>
+        <li><strong>语言指令编码（冻结 Cosmos-Reason1 VLM）：</strong>自然语言指令由冻结的具身推理视觉语言模型 <code>Cosmos-Reason1</code> 编码为文本特征序列，主干 Transformer 通过<strong>交叉注意力（Cross-Attention）</strong>读取指令语义；由于同一任务或子阶段内指令不变，推理服务可直接缓存复用文本特征。</li>
+        <li><strong>本体状态与动作块投影（轻量本体专属 MLP）：</strong>不同机器人的自由度与控制语义各异（例如 Dexter 使用 62 维相对腕部位姿 + 绝对手部关节角、48 步即 $30\text{ Hz}$ 下 $1.6\text{ s}$ 动作块；G1 使用 80 步即 $50\text{ Hz}$ 下 $1.6\text{ s}$ 全身隐动作 Token + 夹爪宽度）。模型仅在首尾设置极轻量的<strong>本体专属（Embodiment-specific）状态编码 MLP、带噪动作块输入 MLP 与动作解码 MLP</strong>，通过读取时的本体标签动态路由，中间全部共享同一个 2B DiT 权重。</li>
+        <li><strong>非对称时空注意力与联合流匹配（Flow Matching）：</strong>在 2B Transformer 内部，多视角视频 Token 跨时间与跨相机相互注意以推演一致的三维场景演化；<strong>动作 Token 则对所有视频 Token（同时包含历史观测帧与正在去噪生成的未来预测帧）执行注意力</strong>，使动作直接跟随模型想象出的未来交互轨迹。训练对未来视频隐变量 $\mathbf{z}_v$ 与未来动作块 $\mathbf{a}$ 同步施加流匹配速度场回归损失（仅在样本具备有效动作监督时激活 $\mathcal{L}_{\text{act}}$，纯人类无标视频仅计 $\mathcal{L}_{\text{vid}}$）：</li>
+      </ul>
+      <div class="eq">
+        $$\mathcal{L}_{\text{WAM}}(\theta) = \lambda_{\text{vid}}\,\mathbb{E}_{\tau_v, \bm{\epsilon}_v}\Big\lVert \mathbf{v}_\theta^{(v)}(\mathbf{z}_v^{(\tau_v)}, \mathcal{C}) - (\bm{\epsilon}_v - \mathbf{z}_v^{\text{data}}) \Big\rVert_2^2 + \mathbb{I}_{\text{act}}\,\lambda_{\text{act}}\,\mathbb{E}_{\tau_a, \bm{\epsilon}_a}\Big\lVert \mathbf{v}_\theta^{(a)}(\mathbf{a}^{(\tau_a)}, \mathbf{z}_v^{(\tau_v)}, \mathcal{C}) - (\bm{\epsilon}_a - \mathbf{a}^{\text{data}}) \Big\rVert_2^2$$
+      </div>
+      <p>其中 $\mathcal{C}$ 汇总历史多视角视频隐帧、本体状态与语言指令特征。尤为关键的是，得益于流匹配的直线传输路径，部署推理时仅需<strong>极少数去噪步</strong>：<strong>视频 1–2 步、动作 2–4 步</strong>（原文记作 <code>2v2a</code>、<code>2v4a</code> 或 <code>1v2a</code>）。当动作步数多于视频步数（如 <code>2v4a</code>）时，交替执行<strong>联合前向（Joint Pass）</strong>与<strong>缓存前向（Cached Pass）</strong>——纯动作更新步直接复用最近一次视频更新步在 DiT 各层算好的视频/状态 Key-Value 缓存，无需重复刷新庞大的多视角视频 Token。</p>
+
+      <h3>三阶段渐进预训练与千卡 GB300 NVL72 基础设施</h3>
+      <p>为了让纯视频生成底座平稳转化为精准可控的跨本体策略，GR00T 2 设计了由广度向执行聚焦的<strong>三阶段预训练课程</strong>（原文 §4.1），并在 28 机柜（共 2,016 卡）集群中的 <strong>1,024 张 NVIDIA GB300（Blackwell Ultra）GPU</strong> 上运行主预训练（原文 §4.7，每卡最高 288 GB HBM3e @ 8 TB/s、约 2.5 PFLOPS BF16 Tensor Core 算力，每机柜 72 卡通过 1.8 TB/s NVLink 与 NVLink SHARP 互联，跨机柜采用每卡 800 Gb/s ConnectX-8 RoCE）：</p>
+      <ol>
+        <li><strong>Stage 1 · 单视角具身视频预训练：</strong>仅使用单相机视角（大规模第一视角人类视频辅以机器人视频），训练模型从历史帧预测未来视频，在引入异构动作空间前先建立手-物接触与物理交互的视觉动力学先验。</li>
+        <li><strong>Stage 2 · 多视角视频-动作联合训练：</strong>挂载各本体专属的状态/动作 MLP 头，在多视角人类与机器人混合数据上联合优化视频与动作流匹配损失——其中机器人轨迹提供原生动作监督，人类演示则以 SLAM + 3D 关键点追踪的手部姿态轨迹充当动作监督；数据配比上调双臂 YAM 与多指灵巧手权重，同时保留高比例人类视频以对齐跨本体表征。</li>
+        <li><strong>Stage 3 · 机器人上采样精调训练：</strong>继续联合优化视频与动作，但大幅提高真实机器人遥操数据（尤其是 YAM 双臂与灵巧手）的采样权重，同时保留人手与 UMI 数据防止遗忘，将广泛物理知识精确锚定到真实控制器可执行的动作分布上。</li>
+      </ol>
+      <p>由于 2B 模型无需流水线并行即可整网常驻显存，训练采用 <strong>DeepSpeed ZeRO-2</strong> 同步数据并行（单卡批大小 16，单行 32,768 tokens 变长序列打包填充率达 <strong>94.5%</strong>）。底层数据存储基于列式版本化格式 <strong>LanceDS</strong>，横跨 25 个数据仓（1,560 万条片段记录、462 亿时间步），经节点本地 NVMe 预取、异步视频解码（占准备耗时约 90%）与锁页内存拷贝三级流水线，在 1,024 张 GB300 上持续吞吐约 <strong>12,000 样本窗口/秒</strong>，平均暴露数据等待延迟仅 <strong>0.37 ms</strong>（p99 为 0.61 ms，仅占单步训练时间的 <strong>0.049%</strong>，Table 34）；前端百节点（每节点 96 vCPU）多模态清洗流水线每小时可转化 <strong>722–780 演示小时</strong>原始录像，中断重启后已完成工作复用率达 <strong>92.4%</strong>（Table 35）。</p>
+
+      <h3>GR00T 2 Lightning 与端侧推理加速三板斧</h3>
+      <p>多视角视频 Token 虽然赋予了 WAM 物理想象力，却也带来了沉重的注意力计算开销：在 4 视角输入下，每隐帧仅空间 Token 就高达 $4 \times 280 = 1,120$ 个，难以满足双足人形机器人在机载受限功耗下闭环响应的严苛预算。为此，团队推出轻量级架构变体 <strong>GR00T 2 Lightning</strong>（原文 §2）：保持 2B 联合视频-动作 Transformer 主干与动作预测视野不变，<strong>将冻结视频编码器从 Wan 2.1 VAE 替换为更高压缩率的 <code>Wan 2.2 VAE</code></strong>，把每维空间压缩比从 $8\times$ 提升至 <strong>$16\times$</strong>，从而生成 <strong>$4\times$ 更小的空间隐网格（每路每隐帧仅 70 tokens）</strong>并适配输入输出线性投影层。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig8_latency_accel.png" alt="GR00T 2 Lightning 在 GeForce RTX 5090 与 Jetson Thor 120W 上的六级模型预测延迟优化瀑布图">
+        <figcaption>图 2（原文 Figure 19）：GR00T 2 Lightning 部署于 Unitree G1 配置（3 路 224×320 相机 × 5 帧历史，80 步动作视野）的模型预测中位延迟（20 次预热后 500 次请求 p50）。左：GeForce RTX 5090 从 224.73 ms 压降至 <strong>38.40 ms</strong>（5.85×）；右：机载 NVIDIA Jetson AGX Thor（120 W 模式）从 720.41 ms 压降至 <strong>123.97 ms</strong>（5.81×）。其中 TensorRT 编译贡献最大单步降幅，去噪步数调优将 <code>2v4a</code> 精简为 <code>1v2a</code>。</figcaption>
+      </figure>
+
+      <p>在此基础上，工程团队针对部署闭环的“推理耗时、跨块抖动、演示速度上限”三大痛点，构建了完整的实时执行栈（原文 §4.6、Appendix I）：</p>
+      <ul>
+        <li><strong>第一板斧 · 六级推理引擎加速与流式 VAE 预取（2.94×–7.15× 提速）：</strong>如图 2 与下表（原文 Table 26）所示，推理栈依次叠加：(1) <strong>运行时去重</strong>（指令不变时复用文本特征、预计算时间步条件、纯动作步复用最近视频步 KV 缓存与持久化缓冲区）；(2) <strong>TensorRT 引擎编译</strong>（编译 VAE 与联合 DiT，带来最大单步延迟削减）；(3) <strong>CUDA Graph 重放</strong>消除 CPU 发射开销；(4) <strong>校准后 FP8 混合精度</strong>（在真实机器人观测上校准联合 DiT 投影层与 FFN 及支持的 VAE，而归一化层与纯动作引擎保留 BF16/FP16 高精度以护航动作保真度）；(5) <strong>去噪步数调优</strong>（如 G1 从 <code>2v4a</code> 降至 <code>1v2a</code>）；以及在服务路径上启用<strong>增量流式 VAE 与窗口预取（Prefetch）</strong>，将视觉编码提前移出前台请求关键路径。</li>
+      </ul>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>部署本体</th>
+              <th>模型变体</th>
+              <th>视角 / 动作块 / 步数</th>
+              <th>运行硬件</th>
+              <th class="num g2-right">BF16 基线 (ms)</th>
+              <th class="num g2-right">优化后 p50 (ms)</th>
+              <th class="num g2-right">加速比</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Dexter</td>
+              <td>GR00T 2</td>
+              <td>3 视角 · 48 步 · <code>2v2a</code>*</td>
+              <td>GeForce RTX 5090</td>
+              <td class="num g2-right">449.20</td>
+              <td class="num g2-right"><strong>152.78</strong></td>
+              <td class="num g2-right">2.94×</td>
+            </tr>
+            <tr>
+              <td>Dexter</td>
+              <td>GR00T 2</td>
+              <td>3 视角 · 48 步 · <code>2v2a</code>*</td>
+              <td>DGX Station GB300</td>
+              <td class="num g2-right">219.02</td>
+              <td class="num g2-right"><strong>48.47</strong></td>
+              <td class="num g2-right">4.52×</td>
+            </tr>
+            <tr class="g2-hi">
+              <td>Unitree G1</td>
+              <td>GR00T 2 Lightning</td>
+              <td>3 视角 · 80 步 · <code>2v4a→1v2a</code></td>
+              <td>GeForce RTX 5090</td>
+              <td class="num g2-right">224.73</td>
+              <td class="num g2-right"><strong>38.40</strong></td>
+              <td class="num g2-right">5.85×</td>
+            </tr>
+            <tr class="g2-hi">
+              <td>Unitree G1</td>
+              <td>GR00T 2 Lightning</td>
+              <td>3 视角 · 80 步 · <code>2v4a→1v2a</code></td>
+              <td>Jetson AGX Thor (120 W)</td>
+              <td class="num g2-right">720.41</td>
+              <td class="num g2-right"><strong>123.97</strong></td>
+              <td class="num g2-right">5.81×</td>
+            </tr>
+            <tr>
+              <td>YAM</td>
+              <td>GR00T 2</td>
+              <td>4 视角 · 48 步 · <code>2v4a</code>*</td>
+              <td>GeForce RTX 5090</td>
+              <td class="num g2-right">550.96</td>
+              <td class="num g2-right"><strong>179.79</strong></td>
+              <td class="num g2-right">3.06×</td>
+            </tr>
+            <tr>
+              <td>YAM</td>
+              <td>GR00T 2</td>
+              <td>4 视角 · 48 步 · <code>2v4a</code>*</td>
+              <td>DGX Station GB300</td>
+              <td class="num g2-right">386.06</td>
+              <td class="num g2-right"><strong>54.00</strong></td>
+              <td class="num g2-right">7.15×</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:14px;color:var(--muted);margin-top:-10px;">表 1（原文 Table 26）：跨本体与硬件的模型预测中位延迟（p50）。*注：Dexter 与 YAM 优化配置启用了后台流式 VAE 预取（前台计时不含请求前已完成的视觉编码），而 G1 的基线与优化配置均在前台计时内完整包含 VAE 编码；在 YAM V2 盲测服务日志中，RTX 5090 单次服务调用耗时 GR00T 2 Lightning 为 <strong>52 ms</strong>，约为 GR00T 2（<strong>171 ms</strong>）的 $3\times$ 提速（Figure 23）。</p>
+
+      <ul>
+        <li><strong>第二板斧 · 带噪前缀实时分块（Noisy-Prefix Training-Time RTC）：</strong>即便延迟压至百毫秒级，机器人在等待下一块预测期间仍须连续运动。朴素异步切换会在新旧动作块交界处产生剧烈跃变（Jerk）；而标准训练期 RTC（直接以干净的已提交动作前缀为条件）会诱发策略过度依赖旧计划、削弱对新视觉观测的闭环纠偏——在 RoboDojo 8 项精密任务（每条件 1,200 回合，$25\text{ Hz}$ 每 8 步重规划，Table 27）的 $160\text{ ms}$（4 步）延迟测试中，干净前缀 RTC 虽降低了急动度，成功率却从朴素异步的 <code>32.83%</code> 跌至 <code>30.67%</code>。GR00T 2 提出<strong>仅需在后训练权重上追加 5,000 步微调的带噪前缀 RTC</strong>：微调时向条件动作前缀注入 $\sigma = 0.1$ 的高斯噪声，推理时喂入干净已提交前缀。实测在 $160\text{ ms}$ 延迟下将成功率逆势推高至 <strong><code>34.75%</code></strong> 并削减峰值指令急动度（Peak Jerk）<strong>69.2%</strong>；在严苛的 $320\text{ ms}$（8 步）延迟下将成功率从 <code>15.00%</code> 提升至 <strong><code>21.42%</code></strong>，同时将跨块 p95 急动度大幅削减 <strong>87.2%</strong>。</li>
+        <li><strong>第三板斧 · 相位条件化超演示吞吐重定时（Phase-Conditioned Throughput Acceleration）：</strong>低延迟并不自动缩短任务总耗时，因为模仿策略默认复刻人类或遥操员的保守节奏。系统训练了一个轻量级未来子任务预测器，在线识别当前动作块跨越的语义相位（如空载伸手、运输 vs 精细对准、拧螺丝），再由 Agent 在评测闭环中自动搜索各相位的差异化倍速表（例如运输段 $3\times$、旋拧段 $1.5\times$，Figure 20），配合跨块时间轴对齐与急动度平滑。在 Dexter 三项长程任务（Table 28）上，平均完工时间缩短 <strong>15%–26%</strong>，且成功率稳中有升：<code>Make Shipping Label</code> 从 $95\text{ s} \to 81\text{ s}$（成功率 $60\% \to 65\%$），<code>Flashlight Battery Replacement</code> 从 $80\text{ s} \to 66\text{ s}$（$55\% \to 60\%$），<code>Crude Salt Filtering</code> 从 $184\text{ s} \to 137\text{ s}$（$85\% \to 80\%$）。</li>
+      </ul>
+
+      <figure class="blog-figure viz" id="viz-wam-arch">
+        <div class="viz-h">
+          <b>交互推演 1 · WAM 架构双璧 Token 压缩与端侧推理延迟瀑布对比器</b>
+          <span id="wam-badge">GR00T 2 Lightning · Jetson Thor 120W · 123.97 ms (5.81×)</span>
+        </div>
+        <div class="g2-ctrl-stack">
+          <div class="g2-ctrl-row">
+            <span class="g2-ctrl-lbl">模型变体</span>
+            <div class="seg" id="wam-seg-model" role="group" aria-label="选择 WAM 模型变体">
+              <button type="button" data-v="gr00t2">GR00T 2（Wan 2.1 · 8× 空间 · 280 tok/帧）</button>
+              <button type="button" data-v="lightning" aria-pressed="true">GR00T 2 Lightning（Wan 2.2 · 16× 空间 · 70 tok/帧）</button>
+            </div>
+          </div>
+          <div class="g2-ctrl-row">
+            <span class="g2-ctrl-lbl">部署硬件</span>
+            <div class="seg" id="wam-seg-hw" role="group" aria-label="选择推理测试硬件">
+              <button type="button" data-v="rtx5090" aria-pressed="true">GeForce RTX 5090（工作站 GPU）</button>
+              <button type="button" data-v="thor">Jetson AGX Thor 120W（G1 人形机载）</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-wam-arch" viewBox="0 0 640 356" role="img" aria-label="GR00T 2 与 GR00T 2 Lightning 的 VAE 空间压缩比、Token 流、六级推理延迟瀑布及 YAM/Dexter 长程基准精度延迟权衡对比图"></svg>
+        </div>
+        <div class="viz-read" id="wam-read"></div>
+        <figcaption>所有延迟与成功率数值逐字核对自原文 §2、Table 1a/1b、Figure 19、Figure 23 与 Table 26。切换“GR00T 2”与“Lightning”观察 $4\times$ 空间隐网格缩减如何换取 ~3× 服务提速与机载部署能力，同时揭示多指灵巧手对高分辨率未来视觉细节的敏感性（68.6% vs 34.3%）。</figcaption>
+      </figure>
+
+      <h2 id="data-benchmarks">预训练数据基石、快速适应与 GearArena 盲测体系</h2>
+
+      <h3>三大异构数据支柱与 Flora 自动标注引擎</h3>
+      <p>GR00T 2 的物理常识来自三类高度互补的具身数据源，并由自研三模型数据引擎 <strong>Flora</strong> 在千万片段规模上提供细粒度时间戳指令与过程/结果奖励标注（原文 §4.2、Appendix C）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>预训练数据源</th>
+              <th class="num g2-right">有效时长 (h)</th>
+              <th class="num g2-right">片段规模</th>
+              <th>采集形态与在 WAM 中的核心分工</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Human-1M（全集清洗）</td>
+              <td class="num g2-right">402,730</td>
+              <td class="num g2-right">~13.75M</td>
+              <td>51,500+ 采集者、123,000+ 真实与棚拍场景；含 SLAM 头部位姿、每手 21 个 3D 关键点与双层语言标注（约 90k h 含腕部相机，80k h 标准化棚拍），提供最广的对象可供性与物理动力学覆盖。</td>
+            </tr>
+            <tr>
+              <td>└ 实验室对齐人手子集</td>
+              <td class="num g2-right">3,000</td>
+              <td class="num g2-right">700k</td>
+              <td>覆盖 &gt;2,000 项任务规范（每任务 8 环境 × 50 遍 = 400 遍）；腕部相机严格匹配 Sharpa 视角（标定块尺寸比 0.8–1.2×，手部 IoU &gt; 0.5）且腕速受控，直接弥合人机视觉与速度鸿沟。</td>
+            </tr>
+            <tr>
+              <td>UMI-10K（手持夹爪）</td>
+              <td class="num g2-right">10,184</td>
+              <td class="num g2-right">942k</td>
+              <td>横跨 2,897 项任务、356 类物体、49 项技能（2,798 种技能-物体组合，单一任务占比 ≤1.2%）；三级质检筛除约 1/4 瑕疵片段，含大量反事实指令对及遥操罕见的抛投/铰接/柔性物体操作。</td>
+            </tr>
+            <tr>
+              <td>YAM 双臂遥操（含 ABC）</td>
+              <td class="num g2-right">18,737</td>
+              <td class="num g2-right">741.4k</td>
+              <td>原生 YAM 15,146 h（610.7k）+ ABC-130k 3,591 h（130.7k），占机器人数据采样份额 <strong>61.6%</strong>（51.2% + 10.4%），锚定平行夹爪双臂精细控制。</td>
+            </tr>
+            <tr>
+              <td>多指灵巧手双臂遥操</td>
+              <td class="num g2-right">4,146</td>
+              <td class="num g2-right">283.5k</td>
+              <td>22-DoF Sharpa 2,890 h（202.6k，采样占比 20.6%）+ 7-DoF Tianji 搭 20-DoF Wuji 1,256 h（80.9k，采样占比 14.0%），合计以 18% 时长获得 <strong>34.6%</strong> 上采样权重。</td>
+            </tr>
+            <tr>
+              <td>G1 人形 + DROID 单臂</td>
+              <td class="num g2-right">625</td>
+              <td class="num g2-right">133.7k</td>
+              <td>Unitree G1 全身遥操 275 h（57.7k，采样 1.3%）+ DROID Franka 单臂 350 h（76k，564 场景，采样 2.5%）。6 源遥操合计 <strong>23.5k h / 1.16M 片段</strong>。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>在千万级片段尺度上，人工逐段标注过慢，商用前沿大模型 API 成本过高。团队构建的 <strong>Flora</strong> 引擎包含三个经人工标注微调后再用<strong>可验证奖励 GRPO</strong> 强化训练的专用模型：<code>Flora-TempSeg</code>（重叠窗口动作起止边界切分）、<code>Flora-Captioner</code>（结合前后相邻动作上下文生成自包含祈使句指令，区分左右手角色并将失败尝试按预期目标标注而不暗示成功）以及 <code>Flora-Rewarder</code>（生成结果、稠密与 Rubric 过程奖励）。在公开动作切分基准 WGO-Bench 上，Flora 取得 <strong>50.3</strong> 的时序切分 F1，超越次优前沿模型 GPT-6 Astra（<strong>46.0</strong>），仅需约<strong>两天</strong>即可完成全部约 40 万小时 Human-1M 数据的重标注（原文 §4.2.4、§C.4）。</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig7_human1m_scaling.png" alt="Human-1M 人类视频预训练规模从 0% 扩展至 100% 时 Dexter 72 项任务真机与视频生成成功率同步提升曲线">
+        <figcaption>图 3（原文 Figure 10）：预训练中人类视频的规模扩展效应。保持 GR00T 2 架构与目标 Dexter 遥操数据训练轮数（3 epochs）严格固定，将多视角 Human-1M 预训练份额从 0% 扩展至 1%（0.87k h）、10%（8.1k h）与 100%（84.4k h 严选时间步），在 72 项 Dexter 任务（22 项 OOD 指令 + 50 项 Dexter 零样本新任务）上评测。真机成功率从 <strong>18% → 27% → 28% → 41%</strong> 翻倍以上（+23.1 pp），视频自回归想象成功率同步从 <strong>30% → 33% → 38% → 51%</strong>（+21.3 pp），且在最大规模处毫无饱和迹象。</figcaption>
+      </figure>
+
+      <h3>长程精密与灵巧操作基准：完整还原 Table 1a 与 Table 1b</h3>
+      <p>当 GR00T 2 在串联十余个乃至 24 个精密子阶段的长程任务上做后训练时，跨本体 WAM 预训练积累的视觉动力学先验展现出压倒性统治力。下表完整还原原文 <strong>Table 1a（YAM 双臂平行夹爪 6 项长程基准）</strong>与 <strong>Table 1b（Dexter 双臂 22-DoF 灵巧手 7 项长程基准）</strong>的全部任务进度分（Prog.）与完整成功率（SR）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>YAM 长程任务 (Table 1a)</th>
+              <th class="num g2-right">GR00T 2<br><small>Prog. / SR</small></th>
+              <th class="num g2-right">Lightning<br><small>Prog. / SR</small></th>
+              <th class="num g2-right">$\pi_{0.5}$<br><small>Prog. / SR</small></th>
+              <th class="num g2-right">GR00T 1.7<br><small>Prog. / SR</small></th>
+              <th class="num g2-right">FastWAM<br><small>Prog. / SR</small></th>
+              <th class="num g2-right">MolmoAct2<br><small>Prog. / SR</small></th>
+              <th class="num g2-right">FLUX 3 Act.<br><small>Prog. / SR</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Hot Wheels (24 步)</td>
+              <td class="num g2-right"><strong>95.4</strong> / <strong>85.0</strong></td>
+              <td class="num g2-right">68.6 / 50.0</td>
+              <td class="num g2-right">13.1 / 0.0</td>
+              <td class="num g2-right">19.5 / 0.0</td>
+              <td class="num g2-right">0.8 / 0.0</td>
+              <td class="num g2-right">1.5 / 0.0</td>
+              <td class="num g2-right">0.5 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Toy Tractor Assembly</td>
+              <td class="num g2-right"><strong>63.8</strong> / <strong>45.0</strong></td>
+              <td class="num g2-right">54.5 / 40.0</td>
+              <td class="num g2-right">8.4 / 0.0</td>
+              <td class="num g2-right">3.6 / 0.0</td>
+              <td class="num g2-right">1.9 / 0.0</td>
+              <td class="num g2-right">1.1 / 0.0</td>
+              <td class="num g2-right">2.4 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Toy Plane Assembly</td>
+              <td class="num g2-right"><strong>71.0</strong> / <strong>70.0</strong></td>
+              <td class="num g2-right">63.5 / 55.0</td>
+              <td class="num g2-right">24.0 / 10.0</td>
+              <td class="num g2-right">11.0 / 0.0</td>
+              <td class="num g2-right">10.0 / 0.0</td>
+              <td class="num g2-right">13.5 / 0.0</td>
+              <td class="num g2-right">10.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>iPhone into Box</td>
+              <td class="num g2-right">89.0 / <strong>65.0</strong></td>
+              <td class="num g2-right"><strong>91.0</strong> / 55.0</td>
+              <td class="num g2-right">67.5 / 5.0</td>
+              <td class="num g2-right">49.5 / 15.0</td>
+              <td class="num g2-right">17.0 / 0.0</td>
+              <td class="num g2-right">38.0 / 0.0</td>
+              <td class="num g2-right">19.5 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Fixed-Pipe Fittings</td>
+              <td class="num g2-right">70.0 / 70.0</td>
+              <td class="num g2-right"><strong>90.0</strong> / <strong>90.0</strong></td>
+              <td class="num g2-right">30.0 / 30.0</td>
+              <td class="num g2-right">35.0 / 35.0</td>
+              <td class="num g2-right">45.0 / 45.0</td>
+              <td class="num g2-right">35.0 / 35.0</td>
+              <td class="num g2-right">0.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Wire into Breaker</td>
+              <td class="num g2-right">98.5 / 95.0</td>
+              <td class="num g2-right"><strong>100.0</strong> / <strong>100.0</strong></td>
+              <td class="num g2-right">30.0 / 30.0</td>
+              <td class="num g2-right">17.0 / 0.0</td>
+              <td class="num g2-right">18.5 / 5.0</td>
+              <td class="num g2-right">10.0 / 10.0</td>
+              <td class="num g2-right">8.0 / 0.0</td>
+            </tr>
+            <tr class="g2-hi">
+              <td>6 项任务平均 (Average)</td>
+              <td class="num g2-right"><strong>81.3</strong> / <strong>71.7</strong></td>
+              <td class="num g2-right">77.9 / 65.0</td>
+              <td class="num g2-right">28.8 / 12.5</td>
+              <td class="num g2-right">22.6 / 8.3</td>
+              <td class="num g2-right">15.5 / 8.3</td>
+              <td class="num g2-right">16.5 / 7.5</td>
+              <td class="num g2-right">6.7 / 0.0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Dexter 灵巧手长程任务 (Table 1b)</th>
+              <th class="num g2-right">GR00T 2 (Prog. / SR)</th>
+              <th class="num g2-right">GR00T 2 Lightning (Prog. / SR)</th>
+              <th class="num g2-right">GR00T 1.7 (Prog. / SR)</th>
+              <th class="num g2-right">$\pi_{0.5}$ (Prog. / SR)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Make Shipping Label</td>
+              <td class="num g2-right"><strong>78.0</strong> / <strong>60.0</strong></td>
+              <td class="num g2-right">73.0 / <strong>60.0</strong></td>
+              <td class="num g2-right">41.0 / 5.0</td>
+              <td class="num g2-right">16.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Flashlight Battery</td>
+              <td class="num g2-right"><strong>86.0</strong> / <strong>55.0</strong></td>
+              <td class="num g2-right">49.0 / 15.0</td>
+              <td class="num g2-right">34.0 / 0.0</td>
+              <td class="num g2-right">41.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>GB300 Memory</td>
+              <td class="num g2-right"><strong>96.0</strong> / <strong>85.0</strong></td>
+              <td class="num g2-right">81.0 / 50.0</td>
+              <td class="num g2-right">43.0 / 0.0</td>
+              <td class="num g2-right">55.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Truck Assembly*</td>
+              <td class="num g2-right"><strong>98.0</strong> / <strong>65.0</strong></td>
+              <td class="num g2-right">43.0 / 5.0</td>
+              <td class="num g2-right">0.0 / 0.0</td>
+              <td class="num g2-right">0.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Crude Salt Filtering</td>
+              <td class="num g2-right"><strong>98.0</strong> / <strong>85.0</strong></td>
+              <td class="num g2-right">88.0 / 65.0</td>
+              <td class="num g2-right">17.0 / 0.0</td>
+              <td class="num g2-right">14.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Vitamin C Test</td>
+              <td class="num g2-right"><strong>86.0</strong> / <strong>75.0</strong></td>
+              <td class="num g2-right">67.0 / 25.0</td>
+              <td class="num g2-right">9.0 / 0.0</td>
+              <td class="num g2-right">14.0 / 0.0</td>
+            </tr>
+            <tr>
+              <td>Microscope</td>
+              <td class="num g2-right"><strong>64.0</strong> / <strong>55.0</strong></td>
+              <td class="num g2-right">33.0 / 20.0</td>
+              <td class="num g2-right">10.0 / 0.0</td>
+              <td class="num g2-right">9.0 / 0.0</td>
+            </tr>
+            <tr class="g2-hi">
+              <td>7 项任务平均 (Average)</td>
+              <td class="num g2-right"><strong>86.6</strong> / <strong>68.6</strong></td>
+              <td class="num g2-right">62.0 / 34.3</td>
+              <td class="num g2-right">22.0 / 0.7</td>
+              <td class="num g2-right">21.3 / 0.0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:14px;color:var(--muted);margin-top:-10px;">表 2（原文 Table 1a &amp; 1b）：长程后训练基准（0–100 分制，每项 YAM 任务至多 20 次试验）。*注：原文如实披露，在 <code>Truck Assembly</code> 上 GR00T 2 与 Lightning 评测于一组修订后较易的起始摆位，若在原始高难摆位上测试，GR00T 2 在 20 次试验中成功 7 次（35.0% SR，进度分高达 94.0）。即便不做任何任务后训练，在零样本套件上 GR00T 2 同样全面领跑：YAM V2 中高难动作原语零样本 SR 达 <strong>29.9%</strong>（GR00T 1.7 仅 5.4%、$\pi_{0.5}$ 为 0.0%，Table 2），Dexter 71 项零样本任务盲测总成功率达 <strong>49.8%</strong>（Lightning 36.6%、$\pi_{0.5}$ 26.3%、GR00T 1.7 18.3%，Table 3）。</p>
+
+      <h3>Dexter-50 跨本体零/少样本迁移与 GearArena 盲测 Elo 体系</h3>
+
+      <figure class="blog-figure">
+        <img src="fig/fig2_dexter50.png" alt="Dexter-50 跨本体 0-shot、1-shot 与 5-shot 迁移成功率及任务分布柱状图">
+        <figcaption>图 4（原文 Figure 2）：Dexter-50 跨本体零样本与少样本迁移。全部 50 项任务在 Dexter（双 7-DoF Tianji 臂 + 双 22-DoF Sharpa 灵巧手）自身预训练数据中<strong>完全缺失</strong>，仅出现于 YAM 平行夹爪遥操、人类视频或两者兼有。仅靠语言指令开箱即用（0-shot）平均成功率达 <strong>40%</strong>（至少完成一次的任务达 40/50 项，其中 4 项 100% 全成）；仅凭 1 条遥操轨迹（1-shot）跃升至 <strong>71%</strong>；5 条轨迹（不足 3 分钟数据）达 <strong>95%</strong>（37/50 项达 100%）。</figcaption>
+      </figure>
+
+      <p>在解读图 4 惊人的 <code>40% → 71% → 95%</code> 曲线时，有两处极值得称道的工程细节与学术诚实性（原文 §3.1、§A.3）：</p>
+      <ul>
+        <li><strong>单卡 RTX 5090 30 分钟无损 LoRA 配方：</strong>少样本适应无需改动整套系统——冻结文本编码器、视频 VAE、状态/动作头与全部预训练基座，仅在 DiT 所有线性层挂载 <strong>rank-32 LoRA</strong>，复用与预训练完全一致的视频-动作联合流匹配损失。将每条演示均分为 100 个训练窗口，<strong>按冻结基座在该窗口上的损失大小按比例采样</strong>，使梯度自动聚焦于抓取或对准插入等困难相位。整套 50 项任务共用同一组超参，单张 RTX 5090 约 <strong>30 分钟</strong>训完，权重合并回基座后推理延迟零增量。</li>
+        <li><strong>严谨披露任务筛选口径：</strong>作者明确指出，Dexter-50 的 50 项任务是从“模型用 5 条演示能够学会（成功率 $\ge 80\%$）”的任务池中选出的，因此 5-shot 的 95% 均值部分源于筛选构造；真正证明跨本体知识涌现的核心证据是：<strong>在同一批任务上，从未见过任何一条 Dexter 轨迹的 0-shot 模型能直接跑出 40% 成功率</strong>（例如仅在平行夹爪或人手上见过的卸碗架、拆魔方堆叠直接 100% 成功），且失败案例大都已走对完整任务流程，仅卡在 22-DoF 新手型掀茶壶盖或拉开抽绳袋的某一步精细指法上（Figure 25）。</li>
+      </ul>
+
+      <p><strong>GearArena 真机双盲 A/B 排行榜与高保真数字孪生校准（原文 §4.3、§4.5.2、Appendix D）：</strong>真机评测最大的陷阱是“跨场次绝对成功率漂移”——机械臂标定磨损、光照、操作员摆位松紧与判分尺度随天变化，导致 7 月测出的 60% 与 10 月测出的 65% 根本不可直接比大小。为此，团队构建了类似 Chatbot Arena 的真机盲测擂台 <strong>GearArena</strong>：每次 A/B 评测在同一工位、同一操作员、同一初始场景下，以随机盲化顺序在数分钟内连跑 2–4 个候选权重（终端彻底隐藏模型名、端口与单步耗时告警）。截至 2026 年 11 月快照，YAM 两套联赛已累计完成 <strong>195 场 A/B 评测活动、16,044 条评分真机轨迹与 11,767 次成对较量</strong>（跨 10 台工位、&gt;20 名操作员，评估 71 个检查点，Table 11）。</p>
+      <p>在数学建模上，GearArena 用最大似然联合拟合全历史成对胜负的 <strong>Bradley-Terry 模型</strong>，并引入两项关键统计修正：(1) <strong>按“检查点对 $\times$ 任务”局部归一化权重</strong> $w_m = 1/|\{m': \text{pair}(m')=\text{pair}(m), \text{task}(m')=\text{task}(m)\}|$，杜绝高频评测任务垄断总分，并消除全局任务归一化曾引发的“唯一一场对决输掉的模型反而排在胜者前面、新增一个模型牵连旁人漂移 27 Elo”的秩悖论；(2) 以<strong>任务场景（而非单次试验）为独立聚类单元执行 500 次重采样 Bootstrap</strong>（每次重采样内部重新推导 $w_m$，修正了固定权重导致置信区间虚窄 30% 的偏差）：</p>
+      <div class="eq">
+        $$P(i \text{ beats } j) = \frac{p_i}{p_i + p_j}, \qquad \mathrm{Elo}_i = 1500 + 400 \log_{10}\frac{p_i}{\bar{p}}, \qquad P(A > B) = \frac{1}{B}\sum_{b=1}^{B}\mathbb{I}\big[\mathrm{Elo}_A^{(b)} > \mathrm{Elo}_B^{(b)}\big]$$
+      </div>
+      <p>成对统计（Table 12）给出板上钉钉的结论：在 YAM V2 基准上，<strong>GR00T 2 领先领域适配后的 $\pi_{0.5}$ 高达 $+236\text{ Elo}$</strong>（95% CI $[+171, +325]$，对应 <strong>80%</strong> 预期对战胜率），<strong>领先 GR00T 1.7 达 $+95\text{ Elo}$</strong>（CI $[+50, +148]$，<strong>63%</strong> 胜率），两者在全部 500 次 Bootstrap 中 100% 胜出；而 <strong>GR00T 2 Lightning 与 GR00T 2 无统计学显著差异</strong>（$\Delta\text{Elo} = -14$，CI $[-58, +28]$），推理速度却快约 3 倍。与此同时，在基于 Newton + MuJoCo Warp 构建的 Isaac Lab Arena 真实数字孪生环境中（Figure 17 &amp; 18），14 个 YAM 通用检查点在 25 项任务上的仿真评测与真机盲测达到 <strong>任务进度 Pearson $r = 0.93$、成功率 $r = 0.92$、Bradley-Terry Elo $r = 0.93$</strong>（逼近有限试验次数下理想仿真器理论相关上限的 95%–99%；DROID 重建环境更达 $0.98 / 0.95 / 0.97$），使数据配比、序列打包与推理量化得以在上线真机前先经仿真高置信度筛选。</p>
+
+      <h2 id="x-adapt">X-Adaptability：零遥操跨本体技能迁移</h2>
+
+      <figure class="blog-figure">
+        <img src="fig/fig3_xadapt.jpg" alt="GR00T 2 四条零遥操 X-Adapt 跨本体技能学习通道：动捕手套、DexUMI 外骨骼、手持 Gripper UMI 与单段人类视频转仿真再转真机">
+        <figcaption>图 5（原文 Figure 4）：零遥操学习全新机器人技能（X-Adapt）。四列分别代表四种完全不依赖目标机器人遥操的任务示教方式：动捕手套 → Sharpa 灵巧手、DexUMI 外骨骼 → XHAND 灵巧手、手持 Gripper UMI → YAM 双臂，以及单段人类视频 → 仿真 RL → Sharpa 灵巧手。全部 13 项任务在训练中均<strong>不含任何一条目标任务的机器人遥操轨迹</strong>；棕色柱为同数据配方下表现最好的基线（选自 GR00T 1.7、$\pi_{0.5}$、LingBot-VA）。*注：<code>Conveyor Sorting</code> 报告 50 件传送带物品的分拣占比。</figcaption>
+      </figure>
+
+      <h3>X-Adapt 的解耦配方：为什么 VLA 全部失效而 WAM 能跨本体想象？</h3>
+      <p>图 5 是整本白皮书最具颠覆性的实验板块：目标机器人从未被遥操执行过目标任务，甚至采集设备与部署机器人在手型结构、自由度、相机镜头与工作空间上完全不同，GR00T 2 却能直接部署成功。支撑这一涌现能力的是一个极其干净的<strong>三元桥接配方</strong>（原文 §3.2、§4.4、§B.1.5）：</p>
+      <ol>
+        <li><strong>无机器人任务演示（定义“做什么”）：</strong>由穿戴手套的人手、手持 UMI 或仿真轨迹提供目标任务的对象交互顺序与运动策略。</li>
+        <li><strong>目标机器人任务无关 Play 数据（定义“本体是谁”）：</strong>预先在目标机器人上采集的一池通用日常玩耍/其他任务轨迹（<strong>不含目标任务</strong>，且一池 Play 数据可无限复用于所有新任务），向模型提供目标本体的视觉外观、运动学范围与动作统计分布。</li>
+        <li><strong>跨本体 WAM 联合预训练（连接两者）：</strong>这是决定成败的上游枢纽。在给定同一帧 YAM 俯视初始图像、预测仅由手持 UMI 示教的 <code>Toy Dumptruck Assembly</code> 未来 8 帧时（原文 Figure 14），若仅在 UMI 数据上微调，GR00T 2 想象出的未来画面里会伸进<strong>人类手臂与蓝色手持 UMI 夹爪</strong>；而一旦与任务无关的 YAM Play 数据按比例联合微调，模型想象出的未来帧立刻切换为<strong>YAM 机器人自己的机械臂</strong>去拧螺丝装车斗！同样，在仅有人手演示的化学实验任务上，模型从第 1 帧真机画面出发自回归想象出的全是 Sharpa 机械手完成滴定与抛投的逼真未来（Figure 13 &amp; 28）。</li>
+      </ol>
+
+      <h3>四大零遥操通道工程实现与消融对照</h3>
+      <p>下表汇总了四条 X-Adapt 通道的硬件采集形态、几何/力学对齐机制以及与同配方基线的实测差距（原文 Appendix B &amp; E）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>X-Adapt 通道</th>
+              <th>源采集器 → 目标本体</th>
+              <th>关键几何 / 柔顺对齐机制与 Play 配比</th>
+              <th class="num g2-right">GR00T 2 SR</th>
+              <th class="num g2-right">VLA / 消融基线 SR</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. 传感器化人手</td>
+              <td>Manus 手套 + PICO + 三相机<br>→ Tianji + 22-DoF Sharpa</td>
+              <td>解析几何指尖 IK（单核 118,000 次双臂求解/秒，耗时 $8.48\,\mu\text{s}$，误差 $&lt;10^{-15}\text{ m}$）保留拇食指捏合几何；与 Sharpa Play 1:1 混训（每任务 100 条人手演示）。</td>
+              <td class="num g2-right"><strong>65 / 30 / 10 / 50%</strong><br><small>(滤纸/滴管/涂片/抛投)</small></td>
+              <td class="num g2-right">GR00T 1.7: 0/0/0/5%<br>无跨本体预训: 0/0/0/20%</td>
+            </tr>
+            <tr>
+              <td>2a. DexUMI 同构</td>
+              <td>GEAR DexUMI 外骨骼<br>→ Tianji + 16-DoF XHAND1</td>
+              <td>1:1 复刻关节、接触面与三轴指尖力，<strong>无需任何机器人 Play 数据</strong>；绿色外骨骼颜色分割一致随机化替代视频重绘；关节空间自适应柔顺控制（ACP）。</td>
+              <td class="num g2-right"><strong>60 / 80 / 75%</strong><br><small>(切香蕉/舀麦片/划火柴)</small></td>
+              <td class="num g2-right">GR00T 1.7: 0 / 0 / 0%<br>$\pi_{0.5}$: 0 / 0 / 0%</td>
+            </tr>
+            <tr>
+              <td>2b. DexUMI 跨手</td>
+              <td>16-DoF XHAND 外骨骼<br>→ Tianji + 22-DoF Sharpa</td>
+              <td>XHAND 正运动学算指尖 → 解析 IK 映射至 22-DoF Sharpa；手眼标定消除约 $31^\circ$ 腕部相机夹角偏差（捏合深度平面单应重投影）；1:1 混训 Sharpa Play。</td>
+              <td class="num g2-right"><strong>55 / 35 / 60 / 70%</strong><br><small>(同通道 1 四项任务)</small></td>
+              <td class="num g2-right">1.7 &amp; $\pi_{0.5}$: 全 0%<br>无跨本体预训: 5/0/0/15%</td>
+            </tr>
+            <tr>
+              <td>3. 手持夹爪 UMI</td>
+              <td>GEAR Gripper UMI<br>→ 双臂平行夹爪 YAM</td>
+              <td>相机/夹爪/场景三者全异；鱼眼腕部图像重渲染为模仿 YAM 视场的虚拟针孔相机（缺此步长程跌至 0%）；共享 YAM 动作头，与 YAM Play 按 0.6:0.4 混训（41–75 条）。</td>
+              <td class="num g2-right"><strong>60 / 50 / 86%*</strong><br><small>(卡车/NIST拆解/分拣)</small></td>
+              <td class="num g2-right">$\pi_{0.5}$ &amp; LingBot-VA: 全 0%<br>1.7: 0/0/28% · 无UMI预训: 20/0/34%</td>
+            </tr>
+            <tr>
+              <td>4. 单视频转仿真</td>
+              <td>1 段人类立体视频 → 4D Sim<br>→ Tianji + 22-DoF Sharpa</td>
+              <td>V2D 重建 4D 手物接触（SHOW3D 手部误差 17.5 mm / 物体 3.0 mm）→ CHORD 特权状态 RL 专家 + 随机动作脉冲/瞬移扰动采 1.5k 视觉随机化轨迹 → SFT + RTC 零真机上机。</td>
+              <td class="num g2-right"><strong>90 / 20 / 80%</strong><br><small>(锤钉子/递烧瓶/扫垃圾)</small></td>
+              <td class="num g2-right">GR00T 1.7 真机: 0/0/0%<br>$\pi_{0.5}$ 真机: 0/0/0%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>这四条通道还揭示了三个超越“省去遥操成本”的深层物理结论：</p>
+      <ul>
+        <li><strong>打破遥操的速度天花板：</strong>在遥操回路中，操作员隔着延迟画面、缺乏真实接触力反馈且受限于阻抗失配，动作天然迟缓保守，根本无法演示像 <code>Conveyor Package Tossing</code>（从移动传送带抓起包裹并在高速挥臂特定相位松手精准抛入对应分拣筐）这样的高动态动作。直接向自然速度的人手或手持 UMI 学习，第一次把高敏捷动态抛投纳入了通用基础策略的能力版图。</li>
+        <li><strong>关节空间自适应柔顺策略（Joint-Space ACP，原文 §B.3 Eq. 1–3）：</strong>划火柴点火、切香蕉、拧紧罐盖等富接触工具操作仅靠位置轨迹极易折断火柴或卡死。GEAR DexUMI 记录的三轴指尖触觉力 $\mathbf{f}_{i,t}$（经 $0.1\text{ N}$ 死区与 EMA 滤波）通过灵巧手雅可比投影为驱动关节力矩标签 $\bm{\tau}_t$，与位置目标一同由 GR00T 2 预测；执行时按预测力矩幅值在线软化关节刚度 $K_{\text{eff}}$ 并偏移虚拟位置设定点 $\mathbf{a}_t$：</li>
+      </ul>
+      <div class="eq">
+        $$\bm{\tau}_t = B^\top \sum_i J_i(\mathbf{q}_t)^\top \mathbf{f}_{i,t}, \qquad K_{\text{eff}} = s_{\text{acp}}(\bm{\tau}_t)\,k_p, \qquad \mathbf{a}_t = \mathbf{q}_t + \mathrm{clip}\big(K_{\text{eff}}^{-1}\bm{\tau}_t,\; \pm 1.0\text{ rad}\big)$$
+      </div>
+      <p>其中自适应柔顺系数 $s_{\text{acp}}$ 在关节力矩从 $0.1\text{ N}\cdot\text{m}$ 升至 $0.4\text{ N}\cdot\text{m}$ 时从 $1.0$ 线性衰减至 $s_{\min} = 0.3$，使灵巧手在刚性接触负载下自动变柔顺，稳健维持期望接触力。此外，在通道 1 中，<strong>零遥操的 GR00T 2（滤纸任务 65%）甚至击败了额外喂入 10 条真机遥操轨迹但缺乏跨本体预训练的同构模型（45%）</strong>；若给完整 GR00T 2 也补上 10 条遥操轨迹，三项化学实验成功率更跃升至 <strong>95%、70%、50%</strong>（无跨本体预训练仅 45%、40%、30%，GR00T 1.7 仍为 0%，Figure 27）——证明遥操数据与人类数据并非替代关系，而是强强互补。</p>
+
+      <h2 id="rl-agentic-humanoid">RL 后训练、Agentic 编排与人形全身移动操作</h2>
+
+      <h3>真机与神经世界模型强化学习：CPS 探索 + 上下文记忆 GRPO + 自模仿</h3>
+      <p>监督微调（SFT）赋予了模型广泛的动作骨架，但在螺纹对准啮合、双 $3\text{ mm}$ 销孔插入、RJ45 水晶头盲插与双插脚插座等亚毫米级容差任务上，微小对齐偏差即会导致卡阻失败。对联合生成多视角视频与动作的扩散 WAM 做强化学习面临两大难题：<strong>迭代去噪没有闭式动作似然密度</strong>，且<strong>真机每个场景能采样的尝试组（Group）很小，极易出现全组全败或全成导致相对优势归零</strong>。团队结合由自主科研智能体 <strong>AutoRL</strong> 在 RoboCasa365 上历时约 <strong>35 天、29 轮闭环实验</strong>自主演进出的算法配方（累计带来 $+10.0\text{ pp}$ 提升，Figure 48），构建了三层后训练机制（原文 §4.1、Appendix F）：</p>
+      <ul>
+        <li><strong>仅作用于动作去噪的保系数采样探索（CPS，Eq. 10–11）：</strong>在 4 步动作去噪事件（$k \in \{0, 2\}$ 为视频-动作联合前向，$k \in \{1, 3\}$ 为复用 KV 的纯动作前向，Figure 47）中，<strong>视频去噪全程保持确定性</strong>以提供稳定的未来视觉条件，仅对实际执行的前 $H_e$ 步动作坐标采用 Coefficients-Preserving Sampling 注入有界高斯探索噪声 $\bm{\xi}_{t,k} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$：</li>
+      </ul>
+      <div class="eq">
+        $$\bm{\mu}_{\theta,t,k} = (1 - \sigma_{k+1})\hat{\mathbf{a}}_{\text{data},t}^{(k)} + \sigma_{k+1}\cos(\eta\pi/2)\hat{\bm{\epsilon}}_t^{(k)}, \qquad \mathbf{a}_{t,\text{exec}}^{(k+1)} = \bm{\mu}_{\theta,t,k,\text{exec}} + \mathrm{clip}\big(\sigma_{k+1}\sin(\eta\pi/2), s_{\min}, s_{\max}\big)\bm{\xi}_{t,k}$$
+      </div>
+      <p>这为单步去噪转移赋予了精确的高斯对数似然密度 $\ell_\theta$。策略更新仅在联合前向步 $\mathcal{K} = \{0, 2\}$ 上交替计算局部裁剪代理目标（切断跨去噪步隐变量反传，无需沿整条去噪链做高显存 BPTT）。</p>
+      <ul>
+        <li><strong>带持久化上下文记忆的留一法 GRPO 基线（Eq. 12–15）：</strong>为防止全组统一成败（$R_{g,i} \in \{0, 1\}$ 全 0 或全 1）抹杀梯度，每个重置上下文 $g$ 在全局持久化表中维护跨轮次指数滑动平均历史回报 $m_g$（$\alpha_{\text{EMA}} = 0.25$），以 $h_g = 2$ 个伪观测折入当前组 $N_g - 1$ 个其余样本的留一法基线（首次访问 $h_g = 0$ 退化为标准 RLOO），并按回合决策步数 $T_{g,i}$ 均摊缩放：</li>
+      </ul>
+      <div class="eq">
+        $$b_{g,i} = \frac{h_g m_g + \sum_{j\neq i} R_{g,j}}{h_g + N_g - 1}, \qquad A_{g,i} = R_{g,i} - b_{g,i}, \qquad \hat{A}_{g,i,t} = c\,\frac{A_{g,i}}{T_{g,i}}$$
+      </div>
+      <ul>
+        <li><strong>GRPO 诱导自模仿（GRPO-Induced Self-Imitation，Eq. 16）与残差 RL 对照：</strong>在线 GRPO 负责通过真实交互探索出高成功率轨迹；随后将这些成功轨迹收集为 $\mathcal{D}_{\text{succ}}$，回到同一个 SFT 初始检查点，直接用 GR00T 2 原生的<strong>视频-动作联合流匹配监督损失</strong> $\mathcal{L}_{\text{SI}}(\theta) = \lambda_v\mathcal{L}_{\text{video}}(\mathcal{D}_{\text{succ}}) + \lambda_a\mathcal{L}_{\text{action}}(\mathcal{D}_{\text{succ}})$ 微调一轮——无需额外真机采样，即将 RL 探索成果稳健固化进联合表征。配合基于 Lance 的异步经验上传转换与增量微调权重下发流水线，单机真机 GRPO 每轮总耗时从 140–160 分钟腰斩至 <strong>62–72 分钟</strong>（吞吐提升 $2.2\times$，Table 17）。</li>
+      </ul>
+
+      <figure class="blog-figure">
+        <img src="fig/fig4_rl_posttrain.png" alt="四项真机富接触精密操作任务上 SFT、Residual RL、GRPO 与 GRPO 诱导自模仿的成功率对比图">
+        <figcaption>图 6（原文 Figure 5）：四项真机富接触精密操作任务后训练对比（每柱 50 次独立试验，误差棒为 95% Wilson 置信区间；* 号任务带 CPS 采样噪声评测）。冻结底座外挂轻量 SAC 纠偏器的 Residual RL 已有明显提升，而直接更新 2B WAM 权重的 GRPO 与 <strong>GRPO 诱导自模仿</strong>全面胜出，将成功率从 SFT 的 66%、58%、76%、40% 推升至 <strong>88%、98%、94%、96%</strong>。</figcaption>
+      </figure>
+
+      <p>当不便在物理真机上反复试错时，团队还将视频世界模型 <strong>DreamDojo</strong> 改造为闭环神经仿真器（原文 §4.5.3、§F.5）：先在多视角平铺画布的机器人历史数据（YAM 8,310 条 / 226.8 h 含失败与恢复轨迹 + DROID 57,773 条 / 273 h）上中期训练，再用初始策略在目标任务上的数百条成败轨迹做任务适配，并以离线人工审核训练的轻量视频成功分类器提供稀疏奖励。在<strong>完全零新增物理交互</strong>的前提下，DreamDojo 内闭环 RL 将 4 项真机插入与放置任务（双脚销插入、试管架指定孔插入、黄/白杯放面包，每项 60 次真机评测，Figure 53）的平均成功率从 <strong>42.5% 提升至 71.7%（+29.2 pp）</strong>，9 指令五金分拣联合策略从 <strong>51.2% 提升至 70.4%（+19.2 pp）</strong>，并在 10 项 RoboLab 任务（每项 500 回合）上从 <strong>51.32% 提升至 70.88%</strong>。</p>
+
+      <figure class="blog-figure viz" id="viz-xadapt-rl">
+        <div class="viz-h">
+          <b>交互推演 2 · X-Adapt 零遥操跨本体与真机/世界模型 RL 后训练实测对比器</b>
+          <span id="xr-badge">视图 A · X-Adapt 四通道 13 项任务 + Human-1M 扩展定律</span>
+        </div>
+        <div class="g2-ctrl-stack">
+          <div class="g2-ctrl-row">
+            <span class="g2-ctrl-lbl">评测维度</span>
+            <div class="seg" id="xr-seg-view" role="group" aria-label="切换 X-Adapt 与 RL 后训练实测视图">
+              <button type="button" data-v="xadapt" aria-pressed="true">视图 A · X-Adapt 零遥操 13 任务 + Human-1M 缩放</button>
+              <button type="button" data-v="rl">视图 B · 真机 4 项精细接触 RL (95% CI) + DreamDojo</button>
+            </div>
+          </div>
+          <div class="g2-ctrl-row" id="xr-row-sub">
+            <span class="g2-ctrl-lbl">聚焦通道</span>
+            <div class="seg" id="xr-seg-ch" role="group" aria-label="高亮选择 X-Adapt 零遥操通道">
+              <button type="button" data-v="all" aria-pressed="true">全部 4 通道</button>
+              <button type="button" data-v="glove">手套→Sharpa</button>
+              <button type="button" data-v="dexumi">DexUMI→XHAND</button>
+              <button type="button" data-v="umi">UMI→YAM</button>
+              <button type="button" data-v="sim2real">单视频→Sim→Real</button>
+            </div>
+          </div>
+        </div>
+        <div class="viz-stage">
+          <svg id="svg-xadapt-rl" viewBox="0 0 640 376" role="img" aria-label="X-Adapt 零遥操 13 项真机任务对比、Human-1M 规模扩展曲线、真机精细操作 RL 后训练 95% Wilson 置信区间与 DreamDojo 世界模型 RL 增益图"></svg>
+        </div>
+        <div class="viz-read" id="xr-read"></div>
+        <figcaption>视图 A 数据源自原文 Figure 4、Figure 10、Table 4/5/6 与 §C.1.5；视图 B 数据源自 Figure 5（按 $n=50$ 精确计算双侧 95% Wilson 置信区间）与 Figure 51/53（DreamDojo 神经世界模型 RL）。</figcaption>
+      </figure>
+
+      <h3>Agentic GR00T 2：MCP 工具编排、百次杂乱装配修复与 WAM 视觉靶点引导</h3>
+      <p>面对横跨 5–14 分钟、需要显式工作记忆或中途意外掉件恢复的超长程任务，GR00T 2（System 1，负责难以手写脚本的富接触操作）与前沿多模态编码智能体（System 2，如 GPT-6 Astra，负责高层拆解、进度核验与代码恢复）通过 <strong>Model Context Protocol（MCP）</strong>组合成完整智能体运行时（原文 §3.4、Appendix G）：</p>
+
+      <figure class="blog-figure">
+        <img src="fig/fig5_agentic.png" alt="Agentic GR00T 2 运行时架构：System 2 通过 MCP Server 统一调度 WAM 执行与 CaP (SAM3 + cuRobo) 恢复工具">
+        <figcaption>图 7（原文 Figure 6）：Agentic GR00T 2 运行时架构。System 2 遵循 <code>Observe → Reason → Act → Verify</code> 循环，通过 MCP Server 并发调度三组原语：<code>WAM</code>（<code>wam_act</code> 启动策略、<code>stop_wam</code> 中断接管）、<code>OBSERVE</code>（读取多路图像、本体状态与 <code>SAM3</code> 目标定位）以及 <code>CaP</code>（结合 <code>cuRobo</code> 无碰撞运动规划与 <code>ASPIRE</code> 习得的代码恢复技能），由单一底层控制工作线程互斥仲裁硬件指令。</figcaption>
+      </figure>
+
+      <p>除前文提及由 AutoRL 自主改进训练算法（<strong>Improve</strong> 模式）外，System 2 在推理部署中以三种互补形态放大 GR00T 2：</p>
+      <ul>
+        <li><strong>Augment（记忆与程序化编排，登顶两大公开仿真榜首）：</strong>利用 ASPIRE 在 15 个开发种子上自动合成融合感知推理、CaP 原语与 GR00T 2 调用的任务级程序，在测试时配合在线 CaP 异常恢复。结合 RL 后训练，<code>GR00T 2 - SFT + RL + Agent</code> 在截至 2026 年 11 月 6 日的 <strong>RoboCasa365</strong>（<strong>88.0%</strong>，超越原榜首智能体 HexaShell 1.5 的 85.6%；纯策略 <code>GR00T 2 - SFT</code> 亦以 <strong>67.2%</strong> 居所有非智能体 VLA/WAM 首位）与 <strong>RoboDojo</strong>（layout bank 0 上达 <strong>75.8%</strong>，超越原榜首 Q0-Preview 的 68.9%，其中依赖跨步记忆的 Memory 维度从纯 SFT 的 <code>36.0%</code> 暴涨至 <strong><code>95.0%</code></strong>）双双夺冠（Table 18）。对 SFT + Agent 全部回合的干预审计（Table 19）表明，System 2 极少漏检故障（未干预回合在 RoboCasa365 上成功率高达 1,492 / 1,512 = 98.7%），并在触发干预的异常回合中成功救回 <strong>56%</strong>（553 / 988）。</li>
+        <li><strong>Assist（真机百次随机倾倒零件装配达 97%–98% 可靠度）：</strong>在 YAM 真机三项长程玩具装配（飞机、拖拉机、Hot Wheels 小车）上，实验放弃了 Table 1a 的整齐初始摆位，改为<strong>每次试验前由人工将全部零件随机倾倒在桌面上</strong>（零件互相堆叠遮挡、姿态任意，单次装配耗时 5–14 分钟，每方法硬测 <strong>100 次</strong>，任何人工介入计失败，Figure 7a）。随机倾倒使 Hot Wheels 的纯 SFT 成功率从固定摆位的 85% 骤降至 <strong>23%</strong>（飞机 69%、拖拉机 51%）；加入 DAgger 纠偏数据后回升至 84%、71%、78%；再接入 System 2 实时监测掉件或卡滞、调用 CaP 技能复位零件后交还控制权，三项任务在 100 次测试中分别达成 <strong>98%、97%、97%</strong>（合计 292 / 300 成功！余下 8 次失败中，3 次为螺丝半拧入但视觉差异极微被策略与 Agent 误判完成，3 次为装错轮毂后停止过晚，2 次为螺丝掉下桌或机械卡死）。在连续插入 5 根网线与手势指定 5 个插座的复合任务上（Figure 7b，各 20 回合），将智能体内的 SFT 策略替换为 RL 后训练版 GR00T 2，整任务成功率分别从 <strong>60% 跃升至 95%</strong>（12/20 → 19/20）、从 <strong>10% 跃升至 100%</strong>（2/20 → 20/20）。</li>
+        <li><strong>Guide（零人工标注的 WAM API 图像空间视觉靶点引导）：</strong>为解决纯语言在复杂空间关系、序数或排除约束上的接地歧义，团队利用现有遥操数据自动检测夹爪开合与指尖接触力事件，将动作臂的下次抓取点（实心圆盘）与释放点（十字准星）按手臂颜色（左臂品红、右臂青色）直接投射绘制到主相机当前帧像素上，对预训练模型做 20k 步中期训练（无需任何新增人工标注或演示，§G.2）。测试时由 GPT-6 Astra 零样本输出单步指令与 2D 抓放坐标点：在 YAM（48 条反事实指令对 × 3 次 = 144 次）与 Dexter（64 次）短程基准上，平均成功率从原策略的 <code>35.7%</code>、纯语言引导的 <code>44.2%</code> 跃升至 <strong><code>76.8%</code></strong>（其中 YAM 双指令反事实对完全解出率从 <code>16.7% → 41.7% → 79.2%</code>，错误手臂闭合率从 9.4% 降至 <strong>1.7%</strong>，名词/空间/排除三类指代达 <strong>100.0%</strong>，Table 22）；在三项长程垃圾分类与 NIST 拆解压力测试上，平均整任务成功率从 <code>0.0%</code> 与 <code>1.7%</code> 跃升至 <strong><code>53.3%</code></strong>（YAM 垃圾分类 <strong>17/20 = 85%</strong> vs 语言引导 0/20，Table 21）。作者同时坦诚指出当前瓶颈：System 2 单轮推理中位耗时 5.5–7.5 s，导致机器人在整个回合中有 <strong>32%–38%</strong> 的时间静止等待高层指令（单回合 API 成本 0.14–0.26 美元，Table 23）。</li>
+      </ul>
+
+      <h3>人形全身移动操作：机载 S2 → GR00T 2 Lightning → SONIC 三层栈</h3>
+
+      <figure class="blog-figure">
+        <img src="fig/fig6_humanoid_stack.png" alt="Unitree G1 人形全身移动操作三层机载控制栈：S2 推理模型、S1 GR00T 2 Lightning (Jetson AGX Thor, 1Hz) 与 S0 SONIC (Jetson Orin NX, 50Hz)">
+        <figcaption>图 8（原文 Figure 9）：双足人形全身移动操作三层频率解耦机载栈。可选的推理模型（S2）下发任务指令与目标标记；运行于机载 <strong>NVIDIA Jetson AGX Thor</strong> 上的 <strong>GR00T 2 Lightning（S1）</strong>以约 <strong>1 Hz</strong> 频率读取三路相机与本体感觉，输出未来 <strong>1.6 s（80 步 @ 50 Hz）</strong>的 SONIC 全身动作隐变量块与夹爪宽度；运行于机载 <strong>Jetson Orin NX</strong> 上的学习全身控制器 <strong>SONIC（S0）</strong>以 <strong>50 Hz</strong> 将隐 Token 解码为兼顾动态平衡的全身关节位置目标，最终由 Unitree G1 底层 PD 控制器以 <strong>1000 Hz</strong> 跟踪执行。</figcaption>
+      </figure>
+
+      <p>双足人形机器人的难点在于：每一次伸手、弯腰、下蹲甚至抬脚擦地都会剧烈改变全身质心与支撑多边形，要求 50 Hz 级高反应全身平衡控制。如图 8 所示，团队将机载 124 ms 级延迟的 <strong>GR00T 2 Lightning（S1）</strong>与通用全身动作跟踪控制器 <strong>SONIC（S0）</strong>无缝桥接——数据采集、仿真合成与真机部署统一使用<strong>同一个 SONIC 50 Hz 全身隐动作空间</strong>（夹爪开合宽度绕过 SONIC 直接下发）。在 Unitree G1 真机四项长程全身移动操作严格无部分分（Binary Full-Task）评测中，同数据微调的 Lightning 全面大幅领先 VLA 与扩散策略基线（原文 §3.5、Appendix H）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>G1 全身任务 (Table 24)</th>
+              <th>全身协同要求</th>
+              <th class="num g2-right">试验数</th>
+              <th class="num g2-right">DP</th>
+              <th class="num g2-right">$\pi_{0.5}$</th>
+              <th class="num g2-right">GR00T 1.7</th>
+              <th class="num g2-right">Lightning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Popcorn Serving</td>
+              <td>站立双臂持杯连盛两满杯</td>
+              <td class="num g2-right">48</td>
+              <td class="num g2-right">27.1%</td>
+              <td class="num g2-right">0.0%</td>
+              <td class="num g2-right">83.3% (~48s)</td>
+              <td class="num g2-right"><strong>100.0%</strong> (48/48, ~41s)</td>
+            </tr>
+            <tr>
+              <td>Table Clean-Up</td>
+              <td>行走往返清理 6 件杂物入桶</td>
+              <td class="num g2-right">30</td>
+              <td class="num g2-right">0.0%</td>
+              <td class="num g2-right">0.0%</td>
+              <td class="num g2-right">73.3%</td>
+              <td class="num g2-right"><strong>93.3%</strong> (28/30)</td>
+            </tr>
+            <tr>
+              <td>Ground Pick-Up</td>
+              <td>深弯腰拾取 30 种地面物体</td>
+              <td class="num g2-right">30</td>
+              <td class="num g2-right">36.7%</td>
+              <td class="num g2-right">30.0%</td>
+              <td class="num g2-right">50.0%</td>
+              <td class="num g2-right"><strong>83.3%</strong> (25/30)</td>
+            </tr>
+            <tr>
+              <td>Spill Clean-Up</td>
+              <td>取巾+拾杯+<strong>脚踩擦地</strong>+跪地捡巾</td>
+              <td class="num g2-right">30</td>
+              <td class="num g2-right">10.0%</td>
+              <td class="num g2-right">0.0%</td>
+              <td class="num g2-right">43.3% (13/30)</td>
+              <td class="num g2-right"><strong>46.7%</strong> (14/30)</td>
+            </tr>
+            <tr class="g2-hi">
+              <td>4 项平均 (Average)</td>
+              <td>零部分分严格完整成功率</td>
+              <td class="num g2-right">138</td>
+              <td class="num g2-right">18.5%</td>
+              <td class="num g2-right">7.5%</td>
+              <td class="num g2-right">62.5%</td>
+              <td class="num g2-right"><strong>80.8%</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>为什么 WAM 消化 Real-to-Sim 合成仿真数据的效率远高于 VLA？</strong>由于全身遥操采集极其昂贵，团队设计了一套<strong>以动作为中心（Motion-centric）的逆向造景流水线</strong>（Figure 60）：固定真实 G1 遥操录下的 SONIC 全身动作不变，在 MuJoCo / Isaac Lab 中通过 SONIC 重放该动作，同时用 <strong>CMA-ES</strong>（每代并行评估 48 个候选场景）分两阶段逆向拟合桌子位姿与物体类型/摆放位姿——只有当回放能够稳稳夹起物体、承受持续 30 帧等于物体自重的拉扯扰动并继续保持 100 帧不掉落时才予以录用，随后在大量程序化生成房间与随机光照相机下渲染出 <strong>250,000 条（1,000 小时）</strong>与真机动作空间完全一致的合成轨迹。在 30 种日常物体（25 刚体 + 5 软体）桌面抓放测试中（原文 Table 25，每格 30 次试验）：</p>
+
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>全身策略模型 (Table 25)</th>
+              <th class="num g2-right">分布内 (仅真机)</th>
+              <th class="num g2-right">分布内 (真机 + 1000h 仿真)</th>
+              <th class="num g2-right">分布外 OOD (仅真机)</th>
+              <th class="num g2-right">分布外 OOD (真机 + 1000h 仿真)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>$\pi_{0.5}$ (VLA)</td>
+              <td class="num g2-right">40.0%</td>
+              <td class="num g2-right">16.7% (退化)</td>
+              <td class="num g2-right">0.0%</td>
+              <td class="num g2-right">13.3%</td>
+            </tr>
+            <tr>
+              <td>GR00T 1.7 (VLA)</td>
+              <td class="num g2-right">46.7%</td>
+              <td class="num g2-right">66.7% (+20.0 pp)</td>
+              <td class="num g2-right">6.7%</td>
+              <td class="num g2-right">40.0% (+33.3 pp · 消除 36% 失败)</td>
+            </tr>
+            <tr class="g2-hi">
+              <td>GR00T 2 Lightning (WAM)</td>
+              <td class="num g2-right"><strong>73.3%</strong></td>
+              <td class="num g2-right"><strong>83.3%</strong> (+10.0 pp)</td>
+              <td class="num g2-right">6.7%</td>
+              <td class="num g2-right"><strong>63.3%</strong> (+56.6 pp · 消除 61% 失败)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>在全新的分布外（OOD）场景与站位下，仅靠真机数据时 GR00T 1.7 与 GR00T 2 Lightning 同为 <strong>6.7%</strong>；混入同一批合成数据后，Lightning 飙升近十倍至 <strong>63.3%</strong>，比 GR00T 1.7（40.0%）高出 23.3 个百分点（在 G1 Factory 公开人形仿真基准上，GR00T 2 亦以 <strong>84.7%</strong> 大幅击败 GR00T 1.7 的 69.4%，§4.5.4）。作者给出了极具启发性的机理解释：VLA 直接将针对真实相机纹理微调的静态外观特征映射到动作，容易将渲染图视为分布外干扰（如 $\pi_{0.5}$ 在分布内甚至因混入仿真数据而从 40.0% 跌至 16.7%）；而 <strong>WAM 的视频预测目标迫使编码器将渲染帧与真实帧投射进同一个“动作如何引发场景几何演化”的共享隐空间</strong>——这一物理因果对应关系在仿真与现实中严格同构。</p>
+
+      <h2 id="open-problems">开放问题与 GR00T 体系演进脉络</h2>
+      <p>白皮书第 5 章没有止步于战果展示，而是围绕“如何将稀缺资源（机器人台时、人类时间、机载功耗）转化为可统计确证的物理可靠度”这一统一命题，系统梳理了下一代具身基础模型亟待攻克的六大开放问题（原文 §5）：</p>
+      <ol>
+        <li><strong>预测什么、结构化记忆与触觉输入（Model）：</strong>联合预测的大部分算力消耗在未来像素细节上，而许多背景像素与下一步动作无关。Lightning 将空间隐格缩小 $4\times$ 后在 YAM 长程上仅损失 $6.7\text{ pp}$（71.7% → 65.0%），在 22-DoF 灵巧手上却腰斩（68.6% → 34.3%），证明所需视觉预测粒度高度依赖本体与接触精度，但“究竟该在何种抽象层级预测未来”仍无定论。此外，当前模型仅观察 $0.8\text{ s}$ 历史（直接拉长原始上下文会诱发模仿学习走“复制过去动作”的因果捷径，故需要结构化记忆）；力信号目前仅作为 DexUMI 训练出的<strong>输出柔顺目标</strong>，尚不接收触觉/力传感器作为输入；且 <code>S2 → S1 → S0</code> 各层接口（2D 抓放点不含倾倒姿态、SONIC 动作隐变量不含显式接触力）仍有待统一。</li>
+        <li><strong>异构数据源之间的边际“汇率”与失败样本价值（Data）：</strong>系统融合了约 40 万小时人类视频、1 万小时 UMI 与 2.35 万小时遥操，但学术界至今不知道“1 小时人类视频或 1 小时仿真究竟等价于多少分钟目标机器人遥操”，也不清楚锚定一个全新本体所需的最低 Play 数据下限。同时，模仿学习偏爱成功演示，但世界模型（如 DreamDojo）与价值验证器恰恰高度依赖<strong>失败与恢复轨迹</strong>来认识物理边界。</li>
+        <li><strong>部署级可靠度的统计检验壁垒与细微物理核验（Evaluation）：</strong>真机成功率服从二项分布，不确定度仅按 $\sqrt{N}$ 衰减——在双侧显著性 $0.05$、检验效能 $80\%$ 下，<strong>区分 95% 与 99% 成功率每个策略至少需要约 285 次真机试验，区分 99% 与 99.9% 则需超过 1,000 次</strong>。此外，百次装配中“螺丝半拧入却被视觉模型误判完工”暴露了细微物理状态自动验证的迫切性。</li>
+        <li><strong>采集器-本体协同硬件设计与自重置工位（Hardware）：</strong>DexUMI 因 1:1 复刻 XHAND 关节与触觉格式而彻底免除了机器人 Play 数据，这强烈呼吁未来将<strong>机器人末端与人类穿戴采集器同步协同设计</strong>；而真机在线 RL 每轮 50–60 分钟的采样瓶颈则呼唤能够自动复位场景、自检成功并承受数千次碰撞的自重置工位。</li>
+        <li><strong>实时约束下的 WAM 缩放定律与舰队级持续学习（Infrastructure）：</strong>在严格受限的端侧推理延迟预算下，模型参数量、视频 Token 与动作 Token 的最优算力分配比例（Inference-constrained Scaling Laws）尚属空白；下一步基础设施的核心是从单工位离线批次训练迈向“真机舰队 + 物理仿真 + 神经世界模型”持续回流且版本严格可复现的在线闭环。</li>
+        <li><strong>跨层级延迟鸿沟与执行器级物理安全（Deployment）：</strong>在视觉引导垃圾分类中，System 2 单轮思考中位耗时 $7.5\text{ s}$，导致机器人近四成时间原地等待；必须通过更快的推理 Agent、蒸馏验证器或将高频纠偏内化回基座策略来弥合 <code>S2–S1</code> 速率差。更关键的是，大语言模型的文本安全对齐并不能自动传递为物理动作安全，可被高层智能体任意引导的基础策略必须在底层执行器速率上具备独立的物理后果安全护栏。</li>
+      </ol>
+
+      <p><strong>结语 · 纵览 GR00T 生态的三层拼图：</strong>回望 NVIDIA GEAR 从早期双系统 VLA（GR00T N1 / 1.7）、百卡集群级人形全身控制器（SONIC），一路演进至如今的 136 页 <strong>GR00T 2</strong> 白皮书，一条极其清晰的具身智能分层架构已经合拢：底层 <strong>System 0（SONIC 50 Hz + 1000 Hz PD）</strong>负责驯服高频多刚体平衡与接触力学；中枢 <strong>System 1（GR00T 2 / Lightning 2B WAM）</strong>以“预测世界如何因动作而改变”为通用公约数，第一次把数十万小时人类无标体验、低成本穿戴/手持采集器与真机/世界模型强化学习熔铸为跨本体通用的灵巧直觉；顶层 <strong>System 2（MCP + CaP + WAM 视觉靶点 + AutoRL）</strong>则补齐开放世界记忆、异常修复与算法自我演进。不再执着于让单一端到端黑盒包揽一切，而是让物理想象、高频控制与符号代码推理在各自最擅长的时空尺度上严丝合缝地咬合——这正是 GR00T 2 留给整个机器人基础模型领域最核心的工程范式启示。</p>
+
+      <details class="fold">
+        <summary>核心术语与缩写速查表</summary>
+        <div>
+          <dl class="g2-dl">
+            <dt>WAM（World-Action Model，世界-动作模型）</dt>
+            <dd>在同一扩散 Transformer 序列内联合预测多视角未来视频隐变量与机器人动作块的基础模型架构；动作 Token 直接对正在去噪生成的未来视觉帧执行注意力，实现先想象交互演化再输出动作。</dd>
+            <dt>GR00T 2 Lightning</dt>
+            <dd>面向边缘端与人形全身控制设计的 Token 高效版 WAM：保留 2B 联合 DiT 主干，将视频编码器由 Wan 2.1 VAE（$8\times$ 空间压缩，280 tok/帧）替换为 Wan 2.2 VAE（$16\times$ 空间压缩，70 tok/帧），在 120 W Jetson AGX Thor 上达成 123.97 ms 机载闭环。</dd>
+            <dt>X-Adapt（Cross-Embodiment Adaptation，零遥操跨本体技能迁移）</dt>
+            <dd>利用无目标机器人的任务演示（动捕手套、DexUMI、手持 UMI 或单段人类视频转仿真）结合目标机器人任务无关 Play 数据与跨本体 WAM 预训练，在零目标任务遥操下直接习得新技能。</dd>
+            <dt>Joint-Space ACP（关节空间自适应柔顺策略）</dt>
+            <dd>将指尖三轴触觉力经手部雅可比投影为关节力矩并由策略联合预测，执行时随负载力矩线性调低关节位置刚度（$1.0 \to 0.3$）并偏移虚拟目标角，赋予多指手富接触鲁棒性。</dd>
+            <dt>CPS + Context-Memory GRPO + Self-Imitation</dt>
+            <dd>GR00T 2 的强化学习后训练三件套：保系数采样（CPS）仅向执行动作去噪步注入探索噪声而保持视频去噪确定；持久化 EMA 历史记忆折入留一法基线消除全败/全成组零梯度；最后用原生联合视频-动作监督损失在 RL 成功轨迹上自模仿提纯。</dd>
+            <dt>Noisy-Prefix Training-Time RTC（带噪前缀实时分块）</dt>
+            <dd>在已训练策略上追加 5k 步微调，对条件输入中的已提交动作前缀施加 $\sigma=0.1$ 高斯扰动（推理时输入干净前缀），在大幅降低跨块交界急动度的同时避免策略盲从旧计划。</dd>
+            <dt>GearArena</dt>
+            <dd>同工位、同操作员、同初始场景随机顺序双盲真机 A/B 评测体系，采用局部任务对归一化 Bradley-Terry 模型与 500 次场景聚类 Bootstrap 拟合全局一致的 Elo 等级分。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</article>
+
+<script>
+V4U.ready(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS(NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    }
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  function drawArrow(svg, x1, y1, x2, y2, color) {
+    svg.appendChild(el('line', { x1, y1, x2: x2 - 4, y2, stroke: color, 'stroke-width': 1.3 }));
+    svg.appendChild(el('path', {
+      d: `M ${x2 - 5} ${y2 - 3.2} L ${x2} ${y2} L ${x2 - 5} ${y2 + 3.2} Z`,
+      fill: color
+    }));
+  }
+
+  /* =========================================================================
+     Interactive Viz 1: WAM Dual Architecture & Edge Latency Waterfall (#viz-wam-arch)
+     Exact verified numbers from Sec. 2, Table 1a/1b, Fig. 19, Fig. 23, Table 26
+     ========================================================================= */
+  const WATERFALL_G1 = {
+    rtx5090: {
+      hwName: 'GeForce RTX 5090',
+      shortHw: 'RTX 5090',
+      maxScale: 235,
+      speedup: '5.85×',
+      steps: [
+        { lbl: '1. BF16 基线 (2v4a)', ms: 224.73, hi: false },
+        { lbl: '2. + 运行时特征/KV复用', ms: 183.66, hi: false },
+        { lbl: '3. + TensorRT 引擎编译', ms: 95.05,  hi: false },
+        { lbl: '4. + CUDA Graph 重放', ms: 90.01,  hi: false },
+        { lbl: '5. + FP8 混合精度校准', ms: 54.79,  hi: false },
+        { lbl: '6. + 步数调优 (1v2a)', ms: 38.40,  hi: true  }
+      ],
+      footNote: '加速 5.85× · 同卡 GR00T 2: Dexter 152.8 / YAM 179.8 ms'
+    },
+    thor: {
+      hwName: 'Jetson AGX Thor (120W)',
+      shortHw: 'Jetson Thor 120W',
+      maxScale: 740,
+      speedup: '5.81×',
+      steps: [
+        { lbl: '1. BF16 基线 (2v4a)', ms: 720.41, hi: false },
+        { lbl: '2. + 运行时特征/KV复用', ms: 614.53, hi: false },
+        { lbl: '3. + TensorRT 引擎编译', ms: 256.12, hi: false },
+        { lbl: '4. + CUDA Graph 重放', ms: 254.00, hi: false },
+        { lbl: '5. + FP8 混合精度校准', ms: 182.22, hi: false },
+        { lbl: '6. + 步数调优 (1v2a)', ms: 123.97, hi: true  }
+      ],
+      footNote: '加速 5.81× (机载 1Hz) · GR00T 2: GB300 48.5 / 54.0 ms'
+    }
+  };
+
+  let wamModel = 'lightning';
+  let wamHw = 'rtx5090';
+
+  const svgWam = document.getElementById('svg-wam-arch');
+  const wamBadge = document.getElementById('wam-badge');
+  const wamRead = document.getElementById('wam-read');
+
+  function renderWamArch() {
+    if (!svgWam) return;
+    svgWam.innerHTML = '';
+
+    const isLight = (wamModel === 'lightning');
+    const wf = WATERFALL_G1[wamHw];
+    const finalMs = wf.steps[wf.steps.length - 1].ms;
+
+    if (wamBadge) {
+      if (isLight) {
+        wamBadge.textContent = `GR00T 2 Lightning · ${wf.hwName} · ${finalMs.toFixed(2)} ms (${wf.speedup})`;
+      } else {
+        const refStr = wamHw === 'rtx5090'
+          ? 'RTX 5090: Dexter 152.78 ms / YAM 179.79 ms'
+          : 'DGX GB300: Dexter 48.47 ms / YAM 54.00 ms';
+        wamBadge.textContent = `GR00T 2 (280 tok/帧) · ${refStr}`;
+      }
+    }
+
+    /* ---- Top Section (y: 12..136): Multi-View WAM Token Topology ---- */
+    svgWam.appendChild(el('text', {
+      x: 20, y: 22, 'font-size': 11.5, 'font-weight': 600, fill: 'var(--ink)'
+    }, '联合视频-动作 WAM 序列拓扑与空间压缩对比'));
+    svgWam.appendChild(el('text', {
+      x: 620, y: 22, 'text-anchor': 'end', 'font-size': 11, 'font-family': 'var(--f-mono)', fill: 'var(--accent)'
+    }, isLight ? 'Wan 2.2 (16× 空间) · 70 tok/帧·视角' : 'Wan 2.1 (8× 空间) · 280 tok/帧·视角'));
+
+    /* Box 1: Inputs [20..148] */
+    svgWam.appendChild(el('rect', {
+      x: 20, y: 36, width: 128, height: 68, rx: 5,
+      fill: 'var(--surface-2)', stroke: 'var(--line-2)', 'stroke-width': 1.2
+    }));
+    svgWam.appendChild(el('text', { x: 84, y: 55, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '多视角 + 状态 + 语言'));
+    svgWam.appendChild(el('text', { x: 84, y: 72, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)' }, '224×320 · 0.8s (5帧)'));
+    svgWam.appendChild(el('text', { x: 84, y: 89, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, 'Cosmos-Reason1 语境'));
+
+    drawArrow(svgWam, 148, 70, 166, 70, 'var(--ink-2)');
+
+    /* Box 2: Frozen Video VAE [166..318] */
+    const vaeFill = isLight ? 'var(--c1s)' : 'var(--c2s)';
+    const vaeStroke = isLight ? 'var(--c1)' : 'var(--c2)';
+    svgWam.appendChild(el('rect', {
+      x: 166, y: 36, width: 152, height: 68, rx: 5,
+      fill: vaeFill, stroke: vaeStroke, 'stroke-width': 1.4
+    }));
+    svgWam.appendChild(el('text', {
+      x: 242, y: 55, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)'
+    }, isLight ? '冻结 Wan 2.2 VAE' : '冻结 Wan 2.1 VAE'));
+    svgWam.appendChild(el('text', {
+      x: 242, y: 72, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)'
+    }, isLight ? '4× 时间 · 16×16 空间' : '4× 时间 · 8×8 空间'));
+    svgWam.appendChild(el('text', {
+      x: 242, y: 89, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: vaeStroke
+    }, isLight ? '70 tok / 帧·视角 (4×↓)' : '280 tok / 帧·视角'));
+
+    drawArrow(svgWam, 318, 70, 336, 70, 'var(--ink-2)');
+
+    /* Box 3: Joint DiT [336..476] */
+    svgWam.appendChild(el('rect', {
+      x: 336, y: 36, width: 140, height: 68, rx: 5,
+      fill: 'var(--bg)', stroke: 'var(--accent)', 'stroke-width': 1.3
+    }));
+    svgWam.appendChild(el('text', { x: 406, y: 55, 'text-anchor': 'middle', 'font-size': 10.8, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--ink)' }, 'Cosmos-Predict2.5-2B'));
+    svgWam.appendChild(el('text', { x: 406, y: 72, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)' }, '视频+动作 Flow Matching'));
+    svgWam.appendChild(el('text', { x: 406, y: 89, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--accent)' }, '动作注意历史与未来帧'));
+
+    drawArrow(svgWam, 476, 70, 494, 70, 'var(--ink-2)');
+
+    /* Box 4: Dual Outputs [494..620] */
+    svgWam.appendChild(el('rect', {
+      x: 494, y: 36, width: 126, height: 68, rx: 5,
+      fill: 'var(--ok-soft)', stroke: 'var(--ok)', 'stroke-width': 1.2
+    }));
+    svgWam.appendChild(el('text', { x: 557, y: 55, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: 'var(--ink)' }, '未来视频 + 动作块'));
+    svgWam.appendChild(el('text', {
+      x: 557, y: 72, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)'
+    }, isLight ? '1v2a · 80步 (G1 1.6s)' : '2v2a/2v4a · 48步'));
+    svgWam.appendChild(el('text', { x: 557, y: 89, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ok)' }, 'KV 复用 + 带噪 RTC'));
+
+    const topNote = isLight
+      ? '空间隐格缩减 4× 显著降低多视角注意力开销：YAM 长程保留 65.0% 成功率，并解锁机载 124ms 全身实时规划'
+      : '高分辨率 8× 隐格完整保留指尖与透明器皿接触几何：Dexter 22-DoF 灵巧手长程达 68.6%（YAM 达 71.7%）';
+    svgWam.appendChild(el('text', {
+      x: 320, y: 124, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 500, fill: vaeStroke
+    }, topNote));
+
+    /* Horizontal Divider */
+    svgWam.appendChild(el('line', { x1: 20, y1: 138, x2: 620, y2: 138, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Bottom Left (x: 20..374): Fig. 19 6-Stage Inference Latency Waterfall ---- */
+    svgWam.appendChild(el('text', {
+      x: 20, y: 160, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)'
+    }, `A. Lightning (G1) 6 级延迟瀑布 · ${wf.shortHw}`));
+
+    const bX = 148, bMaxW = 154;
+    wf.steps.forEach((st, idx) => {
+      const yc = 183 + idx * 24;
+      const bw = Math.max(6, Math.round((st.ms / wf.maxScale) * bMaxW));
+      const barColor = st.hi ? 'var(--c1)' : (idx === 0 ? 'var(--line-2)' : 'var(--c3)');
+
+      svgWam.appendChild(el('text', {
+        x: 140, y: yc + 3.5, 'text-anchor': 'end',
+        'font-size': 10, 'font-weight': st.hi ? 600 : 400,
+        fill: st.hi ? 'var(--ink)' : 'var(--ink-2)'
+      }, st.lbl));
+
+      svgWam.appendChild(el('rect', {
+        x: bX, y: yc - 6.5, width: bw, height: 13, rx: 2.5,
+        fill: barColor, opacity: st.hi ? 1 : 0.78
+      }));
+
+      svgWam.appendChild(el('text', {
+        x: 372, y: yc + 3.5, 'text-anchor': 'end',
+        'font-size': 10.2, 'font-weight': st.hi ? 600 : 400,
+        'font-family': 'var(--f-mono)',
+        fill: st.hi ? 'var(--c1)' : 'var(--ink-2)'
+      }, `${st.ms.toFixed(2)} ms`));
+    });
+
+    svgWam.appendChild(el('text', {
+      x: 20, y: 336, 'font-size': 10, fill: 'var(--muted)'
+    }, wf.footNote));
+
+    /* Vertical Divider */
+    svgWam.appendChild(el('line', { x1: 384, y1: 148, x2: 384, y2: 344, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+    /* ---- Bottom Right (x: 396..620): Accuracy vs Latency Tradeoff ---- */
+    svgWam.appendChild(el('text', {
+      x: 396, y: 160, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)'
+    }, 'B. 长程基准成功率权衡 (Tab. 1)'));
+
+    const rBarX = 462, rScale = 1.04;
+
+    /* Group 1: YAM 6 Tasks */
+    svgWam.appendChild(el('text', {
+      x: 396, y: 181, 'font-size': 10, fill: 'var(--muted)'
+    }, 'YAM 双臂 6 项长程 (最佳基线 π0.5: 12.5%)'));
+
+    const yamRows = [
+      { key: 'gr00t2',    lbl: 'GR00T 2',   sr: 71.7, col: 'var(--c2)' },
+      { key: 'lightning', lbl: 'Lightning', sr: 65.0, col: 'var(--c1)' }
+    ];
+    yamRows.forEach((r, i) => {
+      const yc = 200 + i * 20;
+      const active = (r.key === wamModel);
+      svgWam.appendChild(el('text', {
+        x: 454, y: yc + 3.5, 'text-anchor': 'end',
+        'font-size': 10.2, 'font-weight': active ? 600 : 400,
+        fill: active ? 'var(--ink)' : 'var(--muted)'
+      }, r.lbl));
+      svgWam.appendChild(el('rect', {
+        x: rBarX, y: yc - 6, width: Math.round(r.sr * rScale), height: 12, rx: 2.5,
+        fill: r.col, opacity: active ? 1 : 0.42
+      }));
+      svgWam.appendChild(el('text', {
+        x: 620, y: yc + 3.5, 'text-anchor': 'end',
+        'font-size': 10.5, 'font-weight': active ? 600 : 400,
+        'font-family': 'var(--f-mono)',
+        fill: active ? r.col : 'var(--muted)'
+      }, `${r.sr.toFixed(1)}%`));
+    });
+
+    /* Group 2: Dexter 7 Tasks */
+    svgWam.appendChild(el('text', {
+      x: 396, y: 245, 'font-size': 10, fill: 'var(--muted)'
+    }, 'Dexter 22-DoF 7 项长程 (最佳基线: 0.7%)'));
+
+    const dexRows = [
+      { key: 'gr00t2',    lbl: 'GR00T 2',   sr: 68.6, col: 'var(--c2)' },
+      { key: 'lightning', lbl: 'Lightning', sr: 34.3, col: 'var(--c1)' }
+    ];
+    dexRows.forEach((r, i) => {
+      const yc = 264 + i * 20;
+      const active = (r.key === wamModel);
+      svgWam.appendChild(el('text', {
+        x: 454, y: yc + 3.5, 'text-anchor': 'end',
+        'font-size': 10.2, 'font-weight': active ? 600 : 400,
+        fill: active ? 'var(--ink)' : 'var(--muted)'
+      }, r.lbl));
+      svgWam.appendChild(el('rect', {
+        x: rBarX, y: yc - 6, width: Math.round(r.sr * rScale), height: 12, rx: 2.5,
+        fill: r.col, opacity: active ? 1 : 0.42
+      }));
+      svgWam.appendChild(el('text', {
+        x: 620, y: yc + 3.5, 'text-anchor': 'end',
+        'font-size': 10.5, 'font-weight': active ? 600 : 400,
+        'font-family': 'var(--f-mono)',
+        fill: active ? r.col : 'var(--muted)'
+      }, `${r.sr.toFixed(1)}%`));
+    });
+
+    /* Summary Card [396..620, y: 302..342] */
+    svgWam.appendChild(el('rect', {
+      x: 396, y: 302, width: 224, height: 40, rx: 4,
+      fill: isLight ? 'var(--c1s)' : 'var(--c2s)',
+      stroke: isLight ? 'var(--c1)' : 'var(--c2)'
+    }));
+    svgWam.appendChild(el('text', {
+      x: 508, y: 318, 'text-anchor': 'middle', 'font-size': 10.2, 'font-weight': 600, fill: 'var(--ink)'
+    }, isLight ? 'RTX 5090 服务 52ms (~3×↑) · 机载首选' : 'RTX 5090 服务 171ms · 灵巧手高精首选'));
+    svgWam.appendChild(el('text', {
+      x: 508, y: 334, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)'
+    }, isLight ? 'YAM V2 盲测 Elo 与 GR00T 2 无显著差异' : 'GearArena 领先 π0.5 +236 Elo (80% 胜率)'));
+
+    if (wamRead) {
+      wamRead.innerHTML =
+        `<span>当前模型: <b>${isLight ? 'GR00T 2 Lightning' : 'GR00T 2'}</b></span>` +
+        `<span>视觉 Token: <b>${isLight ? '70 / 帧·视角 (16× VAE)' : '280 / 帧·视角 (8× VAE)'}</b></span>` +
+        `<span>${wf.hwName} G1 瀑布终值: <b>${finalMs.toFixed(2)} ms (${wf.speedup})</b></span>` +
+        `<span>YAM / Dexter 长程 SR: <b>${isLight ? '65.0% / 34.3%' : '71.7% / 68.6%'}</b></span>`;
+    }
+  }
+
+  const segWamM = document.getElementById('wam-seg-model');
+  const segWamH = document.getElementById('wam-seg-hw');
+  if (segWamM) V4U.seg(segWamM, (v) => { wamModel = v || 'lightning'; renderWamArch(); });
+  if (segWamH) V4U.seg(segWamH, (v) => { wamHw = v || 'rtx5090'; renderWamArch(); });
+
+  /* =========================================================================
+     Interactive Viz 2: X-Adapt Zero-Teleop & Real-Robot RL Post-Training (#viz-xadapt-rl)
+     Exact verified numbers from Fig. 4, Fig. 5, Fig. 10, Fig. 51/53, Tab. 4/5/6
+     ========================================================================= */
+  const XADAPT_TASKS = [
+    { ch: 'glove',   lbl: 'Filter Paper',     g2: 65, base: 0,  col: 'var(--c1)' },
+    { ch: 'glove',   lbl: 'Dropper Dispense', g2: 30, base: 0,  col: 'var(--c1)' },
+    { ch: 'glove',   lbl: 'Slide Dabbing',    g2: 10, base: 0,  col: 'var(--c1)' },
+    { ch: 'glove',   lbl: 'Package Toss',     g2: 50, base: 5,  col: 'var(--c1)' },
+    { ch: 'dexumi',  lbl: 'Banana Yogurt',    g2: 60, base: 0,  col: 'var(--c4)' },
+    { ch: 'dexumi',  lbl: 'Scoop Granola',    g2: 80, base: 0,  col: 'var(--c4)' },
+    { ch: 'dexumi',  lbl: 'Fire Chemistry',   g2: 75, base: 0,  col: 'var(--c4)' },
+    { ch: 'umi',     lbl: 'Truck Assembly',   g2: 60, base: 0,  col: 'var(--c3)' },
+    { ch: 'umi',     lbl: 'NIST Board',       g2: 50, base: 0,  col: 'var(--c3)' },
+    { ch: 'umi',     lbl: 'Conveyor Sort*',   g2: 86, base: 28, col: 'var(--c3)' },
+    { ch: 'sim2real',lbl: 'Hammer Nail',      g2: 90, base: 0,  col: 'var(--c5)' },
+    { ch: 'sim2real',lbl: 'Handover Flask',   g2: 20, base: 0,  col: 'var(--c5)' },
+    { ch: 'sim2real',lbl: 'Brushing Trash',   g2: 80, base: 0,  col: 'var(--c5)' }
+  ];
+
+  const CH_INFO = {
+    all:      { name: '全部 4 条零遥操通道 (13 项任务)', recipe: '任务演示(无目标机器人) + 任务无关 Play 数据 + 跨本体 WAM 预训练', avgG2: '59.7%', avgBase: '2.5%' },
+    glove:    { name: '动捕手套 → Tianji + 22-DoF Sharpa', recipe: 'Manus+PICO · 118k/s 指尖解析 IK · 1:1 Sharpa Play 混训', avgG2: '38.8%', avgBase: '1.3% (无跨本体预训 5.0%)' },
+    dexumi:   { name: 'GEAR DexUMI 外骨骼 → 16-DoF XHAND1', recipe: '1:1 关节与三轴指尖力 · 零 Play 数据 · 绿掩码随机化 + 关节 ACP', avgG2: '71.7%', avgBase: '0.0% (1.7 & π0.5 全 0%)' },
+    umi:      { name: '手持 Gripper UMI → 双臂 YAM', recipe: '鱼眼重渲染虚拟针孔对齐视场 + 共享 YAM 动作头 + 0.6:0.4 Play', avgG2: '65.3%', avgBase: '9.3% (无 UMI 预训 18.0%)' },
+    sim2real: { name: '单段人类立体视频 → 4D Sim RL → Sharpa', recipe: 'V2D 4D 重建 + CHORD 扰动专家采 1.5k 视觉随机轨迹 + RTC 零真机', avgG2: '63.3%', avgBase: '0.0% (仿真可抓，真机全 0%)' }
+  };
+
+  const HUMAN_SCALE = [
+    { share: '0%',   realSr: 18, realProg: 50, vidSr: 30, vidProg: 64 },
+    { share: '1%',   realSr: 27, realProg: 58, vidSr: 33, vidProg: 66 },
+    { share: '10%',  realSr: 28, realProg: 61, vidSr: 38, vidProg: 72 },
+    { share: '100%', realSr: 41, realProg: 70, vidSr: 51, vidProg: 77 }
+  ];
+
+  const RL_TASKS = [
+    { title: '1. Fixed-Pipe Fittings* (三通管对准旋紧)', srs: [66, 76, 86, 88] },
+    { title: '2. Finger Placement* (双 3mm 销孔装配)',   srs: [58, 84, 72, 98] },
+    { title: '3. Cable Insertion (RJ45 网口盲插连通)',   srs: [76, 82, 92, 94] },
+    { title: '4. Charger Insertion (2×6 插座双脚盲插)',  srs: [40, 70, 94, 96] }
+  ];
+
+  const RL_METHODS = [
+    { key: 'sft',  lbl: 'SFT',      fill: 'var(--line-2)', stroke: 'var(--muted)' },
+    { key: 'res',  lbl: 'Residual', fill: 'var(--c3)',     stroke: 'var(--c3)' },
+    { key: 'grpo', lbl: 'GRPO',     fill: 'var(--c5)',     stroke: 'var(--c5)' },
+    { key: 'si',   lbl: '自模仿',   fill: 'var(--c1)',     stroke: 'var(--c1)' }
+  ];
+
+  const DOJO_BENCH = [
+    { lbl: '4 项真机插入/放置 (n=60)', sft: 42.5, rl: 71.7, gain: '+29.2pp' },
+    { lbl: '9 指令五金分拣联合策略',   sft: 51.2, rl: 70.4, gain: '+19.2pp' },
+    { lbl: '10 项 RoboLab 基准 (n=500)', sft: 51.3, rl: 70.9, gain: '+19.6pp' }
+  ];
+
+  /* Exact 95% two-sided Wilson confidence interval for k/n (n = 50 in Fig. 5) */
+  function wilson95(srPct, n = 50) {
+    const p = srPct / 100;
+    const z = 1.959964;
+    const z2 = z * z;
+    const denom = 1 + z2 / n;
+    const center = (p + z2 / (2 * n)) / denom;
+    const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+    return [Math.max(0, (center - half) * 100), Math.min(100, (center + half) * 100)];
+  }
+
+  let xrView = 'xadapt';
+  let xrCh = 'all';
+
+  const svgXr = document.getElementById('svg-xadapt-rl');
+  const xrBadge = document.getElementById('xr-badge');
+  const xrRead = document.getElementById('xr-read');
+  const xrRowSub = document.getElementById('xr-row-sub');
+
+  function renderXadaptRl() {
+    if (!svgXr) return;
+    svgXr.innerHTML = '';
+
+    if (xrRowSub) {
+      xrRowSub.hidden = (xrView !== 'xadapt');
+    }
+
+    if (xrView === 'xadapt') {
+      const info = CH_INFO[xrCh];
+      if (xrBadge) {
+        xrBadge.textContent = `视图 A · ${info.name} · 均值 ${info.avgG2} vs 基线 ${info.avgBase}`;
+      }
+
+      /* ---- View A Left (x: 20..404): 13 Zero-Teleop Tasks ---- */
+      svgXr.appendChild(el('text', {
+        x: 20, y: 22, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)'
+      }, '零遥操 X-Adapt 13 项真机任务成功率 (Fig. 4)'));
+      svgXr.appendChild(el('text', {
+        x: 20, y: 38, 'font-size': 10, fill: 'var(--muted)'
+      }, '每项上条为 GR00T 2，下条为同配方最强基线 (0 条目标遥操)'));
+
+      const barX = 142, maxW = 166;
+      XADAPT_TASKS.forEach((t, idx) => {
+        const yc = 59 + idx * 23.5;
+        const active = (xrCh === 'all' || xrCh === t.ch);
+        const rowOp = active ? 1 : 0.28;
+
+        /* Channel color dot */
+        svgXr.appendChild(el('circle', {
+          cx: 24, cy: yc, r: 3.2, fill: t.col, opacity: rowOp
+        }));
+
+        /* Task short name */
+        svgXr.appendChild(el('text', {
+          x: 134, y: yc + 3.5, 'text-anchor': 'end',
+          'font-size': 10.2, 'font-weight': (active && xrCh !== 'all') ? 600 : 400,
+          fill: active ? 'var(--ink)' : 'var(--muted)', opacity: rowOp
+        }, t.lbl));
+
+        /* GR00T 2 bar */
+        const wG2 = Math.max(3, Math.round((t.g2 / 100) * maxW));
+        svgXr.appendChild(el('rect', {
+          x: barX, y: yc - 7, width: wG2, height: 6.8, rx: 2,
+          fill: t.col, opacity: rowOp
+        }));
+
+        /* Best Baseline bar */
+        const wBase = t.base > 0 ? Math.max(3, Math.round((t.base / 100) * maxW)) : 2;
+        svgXr.appendChild(el('rect', {
+          x: barX, y: yc + 1.4, width: wBase, height: 5.2, rx: 1.5,
+          fill: t.base > 0 ? 'var(--c2)' : 'var(--line-2)', opacity: rowOp
+        }));
+
+        /* Readout */
+        svgXr.appendChild(el('text', {
+          x: 402, y: yc + 3.5, 'text-anchor': 'end',
+          'font-size': 10, 'font-family': 'var(--f-mono)',
+          'font-weight': active ? 500 : 400,
+          fill: active ? 'var(--ink-2)' : 'var(--muted)', opacity: rowOp
+        }, `${t.g2}% vs ${t.base}%`));
+      });
+
+      svgXr.appendChild(el('text', {
+        x: 20, y: 362, 'font-size': 10, fill: 'var(--muted)'
+      }, '*Conveyor Sort 计 50 件物品分拣率；其余均为零遥操完整任务成功率'));
+
+      /* Vertical Divider */
+      svgXr.appendChild(el('line', { x1: 414, y1: 16, x2: 414, y2: 364, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+      /* ---- View A Right (x: 426..620): Human-1M Scaling Law (Fig. 10) ---- */
+      svgXr.appendChild(el('text', {
+        x: 426, y: 22, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)'
+      }, 'Human-1M 预训练缩放'));
+      svgXr.appendChild(el('text', {
+        x: 426, y: 38, 'font-size': 10, fill: 'var(--muted)'
+      }, '72 项 Dexter 任务 (固定遥操数据)'));
+
+      const pX0 = 456, pX1 = 610, pY0 = 54, pY1 = 212;
+      const pH = pY1 - pY0;
+      const xs = [466, 511, 556, 601];
+      const yOfPct = (v) => pY1 - (Math.max(0, Math.min(90, v)) / 90) * pH;
+
+      [0, 30, 60, 90].forEach((gv) => {
+        const yv = yOfPct(gv);
+        svgXr.appendChild(el('line', { x1: pX0, y1: yv, x2: pX1, y2: yv, stroke: 'var(--line)', 'stroke-width': 1 }));
+        svgXr.appendChild(el('text', {
+          x: pX0 - 5, y: yv + 3.5, 'text-anchor': 'end',
+          'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)'
+        }, String(gv)));
+      });
+
+      HUMAN_SCALE.forEach((pt, i) => {
+        svgXr.appendChild(el('text', {
+          x: xs[i], y: pY1 + 15, 'text-anchor': 'middle',
+          'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--ink-2)'
+        }, pt.share));
+      });
+      svgXr.appendChild(el('text', {
+        x: 533, y: pY1 + 31, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)'
+      }, '人类视频预训练份额 (对数)'));
+
+      const series = [
+        { key: 'vidProg',  col: 'var(--c3)', dash: '3,2', w: 1.6 },
+        { key: 'realProg', col: 'var(--c2)', dash: '4,2', w: 1.7 },
+        { key: 'vidSr',    col: 'var(--c4)', dash: 'none', w: 1.9 },
+        { key: 'realSr',   col: 'var(--c1)', dash: 'none', w: 2.4 }
+      ];
+      series.forEach((s) => {
+        const pts = HUMAN_SCALE.map((pt, i) => `${xs[i]},${yOfPct(pt[s.key]).toFixed(1)}`).join(' ');
+        const attrs = { points: pts, fill: 'none', stroke: s.col, 'stroke-width': s.w };
+        if (s.dash !== 'none') attrs['stroke-dasharray'] = s.dash;
+        svgXr.appendChild(el('polyline', attrs));
+        HUMAN_SCALE.forEach((pt, i) => {
+          svgXr.appendChild(el('circle', {
+            cx: xs[i], cy: yOfPct(pt[s.key]), r: s.key === 'realSr' ? 3.8 : 2.8, fill: s.col
+          }));
+        });
+      });
+
+      /* Legend card below scaling plot [426..620, y: 256..360] */
+      svgXr.appendChild(el('rect', {
+        x: 426, y: 256, width: 194, height: 104, rx: 4,
+        fill: 'var(--surface-2)', stroke: 'var(--line-2)'
+      }));
+      const legItems = [
+        { txt: '真机 SR: 18% → 41% (+23.1)', col: 'var(--c1)', bold: true,  dash: 'none' },
+        { txt: '视频 SR: 30% → 51% (+21.3)', col: 'var(--c4)', bold: false, dash: 'none' },
+        { txt: '真机进度: 50% → 70% (+20.1)', col: 'var(--c2)', bold: false, dash: '4,2' },
+        { txt: '视频进度: 64% → 77% (+12.4)', col: 'var(--c3)', bold: false, dash: '3,2' }
+      ];
+      legItems.forEach((lg, i) => {
+        const ly = 275 + i * 22;
+        const lAttrs = { x1: 434, y1: ly - 3.5, x2: 448, y2: ly - 3.5, stroke: lg.col, 'stroke-width': lg.bold ? 2.4 : 1.7 };
+        if (lg.dash !== 'none') lAttrs['stroke-dasharray'] = lg.dash;
+        svgXr.appendChild(el('line', lAttrs));
+        svgXr.appendChild(el('text', {
+          x: 454, y: ly, 'font-size': 10, 'font-weight': lg.bold ? 600 : 400,
+          'font-family': 'var(--f-mono)', fill: lg.bold ? 'var(--c1)' : 'var(--ink-2)'
+        }, lg.txt));
+      });
+
+      if (xrRead) {
+        xrRead.innerHTML =
+          `<span>当前聚焦: <b>${info.name}</b></span>` +
+          `<span>GR00T 2 均值: <b>${info.avgG2} (基线 ${info.avgBase})</b></span>` +
+          `<span>桥接配方: <b>${info.recipe}</b></span>`;
+      }
+    } else {
+      /* ==================== VIEW B: RL Post-Training ==================== */
+      if (xrBadge) {
+        xrBadge.textContent = '视图 B · 真机 4 项精细接触 RL (88%–98%) + DreamDojo 世界模型 RL (+29.2pp)';
+      }
+
+      /* ---- View B Left (x: 20..410): 4 Tasks x 4 Methods with 95% Wilson CI ---- */
+      svgXr.appendChild(el('text', {
+        x: 20, y: 22, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)'
+      }, '真机富接触精密操作 RL 后训练 (Fig. 5, n=50/柱)'));
+
+      /* Method legend strip at y=39 */
+      const legX = [20, 92, 188, 266];
+      const legNames = ['SFT 基线', 'Residual RL', 'GRPO', 'GRPO 自模仿'];
+      RL_METHODS.forEach((m, i) => {
+        svgXr.appendChild(el('rect', {
+          x: legX[i], y: 30, width: 10, height: 8, rx: 1.5, fill: m.fill, stroke: m.stroke
+        }));
+        svgXr.appendChild(el('text', {
+          x: legX[i] + 14, y: 38, 'font-size': 10, 'font-weight': i === 3 ? 600 : 400,
+          fill: i === 3 ? 'var(--c1)' : 'var(--ink-2)'
+        }, legNames[i]));
+      });
+
+      const rlBarX = 90, rlSpan = 216;
+      RL_TASKS.forEach((tk, tIdx) => {
+        const yBlock = 54 + tIdx * 75;
+        svgXr.appendChild(el('text', {
+          x: 20, y: yBlock + 10, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)'
+        }, tk.title));
+
+        tk.srs.forEach((sr, mIdx) => {
+          const yc = yBlock + 23 + mIdx * 13;
+          const m = RL_METHODS[mIdx];
+          const isBest = (mIdx === 3);
+          const [ciLo, ciHi] = wilson95(sr, 50);
+
+          svgXr.appendChild(el('text', {
+            x: 82, y: yc + 3.5, 'text-anchor': 'end',
+            'font-size': 10, 'font-weight': isBest ? 600 : 400,
+            fill: isBest ? 'var(--c1)' : 'var(--muted)'
+          }, m.lbl));
+
+          const bw = Math.round((sr / 100) * rlSpan);
+          svgXr.appendChild(el('rect', {
+            x: rlBarX, y: yc - 4.5, width: bw, height: 9, rx: 2,
+            fill: m.fill, opacity: isBest ? 1 : 0.76
+          }));
+
+          /* 95% Wilson CI whisker */
+          const xLo = rlBarX + (ciLo / 100) * rlSpan;
+          const xHi = rlBarX + (ciHi / 100) * rlSpan;
+          svgXr.appendChild(el('line', {
+            x1: xLo.toFixed(1), y1: yc, x2: xHi.toFixed(1), y2: yc,
+            stroke: 'var(--ink)', 'stroke-width': 1.1
+          }));
+          svgXr.appendChild(el('line', { x1: xLo.toFixed(1), y1: yc - 2.5, x2: xLo.toFixed(1), y2: yc + 2.5, stroke: 'var(--ink)', 'stroke-width': 1.1 }));
+          svgXr.appendChild(el('line', { x1: xHi.toFixed(1), y1: yc - 2.5, x2: xHi.toFixed(1), y2: yc + 2.5, stroke: 'var(--ink)', 'stroke-width': 1.1 }));
+
+          svgXr.appendChild(el('text', {
+            x: 408, y: yc + 3.5, 'text-anchor': 'end',
+            'font-size': 10, 'font-weight': isBest ? 600 : 400,
+            'font-family': 'var(--f-mono)',
+            fill: isBest ? 'var(--c1)' : 'var(--ink-2)'
+          }, `${sr}% [${Math.round(ciLo)},${Math.round(ciHi)}]`));
+        });
+      });
+
+      svgXr.appendChild(el('text', {
+        x: 20, y: 363, 'font-size': 10, fill: 'var(--muted)'
+      }, '*带 CPS 探索噪声评测；方括号内为 n=50 双侧 95% Wilson 置信区间 (%)'));
+
+      /* Vertical Divider */
+      svgXr.appendChild(el('line', { x1: 420, y1: 16, x2: 420, y2: 364, stroke: 'var(--line)', 'stroke-width': 1 }));
+
+      /* ---- View B Right (x: 432..620): DreamDojo Neural Sim RL + AutoRL Summary ---- */
+      svgXr.appendChild(el('text', {
+        x: 432, y: 22, 'font-size': 11.2, 'font-weight': 600, fill: 'var(--ink)'
+      }, 'DreamDojo 神经仿真 RL'));
+      svgXr.appendChild(el('text', {
+        x: 432, y: 38, 'font-size': 10, fill: 'var(--muted)'
+      }, '零新增真机交互离线提升 (Fig. 51/53)'));
+
+      const djBarX = 472, djMaxW = 92;
+      DOJO_BENCH.forEach((b, i) => {
+        const yb = 58 + i * 56;
+        svgXr.appendChild(el('text', {
+          x: 432, y: yb, 'font-size': 10, 'font-weight': 600, fill: 'var(--ink-2)'
+        }, b.lbl));
+
+        /* SFT row */
+        svgXr.appendChild(el('text', { x: 466, y: yb + 16, 'text-anchor': 'end', 'font-size': 10, fill: 'var(--muted)' }, 'SFT'));
+        svgXr.appendChild(el('rect', {
+          x: djBarX, y: yb + 7, width: Math.round((b.sft / 100) * djMaxW), height: 10, rx: 2, fill: 'var(--line-2)'
+        }));
+        svgXr.appendChild(el('text', {
+          x: 620, y: yb + 16, 'text-anchor': 'end', 'font-size': 10, 'font-family': 'var(--f-mono)', fill: 'var(--muted)'
+        }, `${b.sft.toFixed(1)}%`));
+
+        /* Dojo RL row */
+        svgXr.appendChild(el('text', { x: 466, y: yb + 31, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 600, fill: 'var(--c1)' }, 'Dojo'));
+        svgXr.appendChild(el('rect', {
+          x: djBarX, y: yb + 22, width: Math.round((b.rl / 100) * djMaxW), height: 10, rx: 2, fill: 'var(--c1)'
+        }));
+        svgXr.appendChild(el('text', {
+          x: 620, y: yb + 31, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 600, 'font-family': 'var(--f-mono)', fill: 'var(--c1)'
+        }, `${b.rl.toFixed(1)}%`));
+      });
+
+      /* AutoRL & Pipeline Card [432..620, y: 226..360] */
+      svgXr.appendChild(el('rect', {
+        x: 432, y: 226, width: 188, height: 134, rx: 4,
+        fill: 'var(--c1s)', stroke: 'var(--c1)'
+      }));
+      svgXr.appendChild(el('text', {
+        x: 442, y: 244, 'font-size': 10.5, 'font-weight': 600, fill: 'var(--ink)'
+      }, 'AutoRL 35 天核心机制发现'));
+      const pts = [
+        '• CPS 仅向动作去噪注入噪声',
+        '• 视频去噪确定性稳定条件',
+        '• EMA 记忆基线破除全败零梯度',
+        '• 自模仿联合损失零采样提纯',
+        '• 异步流水线单轮 150→67 min'
+      ];
+      pts.forEach((p, i) => {
+        svgXr.appendChild(el('text', {
+          x: 442, y: 264 + i * 20, 'font-size': 10, fill: 'var(--ink-2)'
+        }, p));
+      });
+
+      if (xrRead) {
+        xrRead.innerHTML =
+          '<span>真机 4 任务 SFT 均值: <b>60.0%</b></span>' +
+          '<span>Residual RL 均值: <b>78.0%</b></span>' +
+          '<span>GRPO 均值: <b>86.0%</b></span>' +
+          '<span>GRPO 自模仿均值: <b>94.0% (最高 98%)</b></span>' +
+          '<span>DreamDojo 真机 4 任务: <b>42.5% → 71.7% (+29.2pp)</b></span>';
+      }
+    }
+  }
+
+  const segXrV = document.getElementById('xr-seg-view');
+  const segXrC = document.getElementById('xr-seg-ch');
+  if (segXrV) V4U.seg(segXrV, (v) => { xrView = v || 'xadapt'; renderXadaptRl(); });
+  if (segXrC) V4U.seg(segXrC, (v) => { xrCh = v || 'all'; renderXadaptRl(); });
+
+  renderWamArch();
+  renderXadaptRl();
+
+  V4U.onTheme(() => {
+    renderWamArch();
+    renderXadaptRl();
+  });
+});
+</script>
+
+<!-- v4u:foot -->
+<footer class="v4u-foot"><div class="v4u-foot-in"><a class="pv" href="../neso/"><span>较新</span>Neso</a><a class="nx" href="../fast-rua/"><span>较早</span>Fast-RUA</a></div></footer>
+<!-- /v4u:foot -->
+</body>
+</html>

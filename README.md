@@ -18,11 +18,12 @@
 ### Generation（0 篇）
 
 
-### Robotics（39 篇）
+### Robotics（42 篇）
 
 - [PyRUA-Coder 1.0](https://gongshukai.github.io/Vis4Und/papers/pyrua-coder/)（Robot Harness & RUA · arXiv:2612.17172）— 以可执行 Python 代码与行级残差注释（RCR）替代冗长 CoT，纯仿真训练 27B 模型在单卡 4090 实现 0.91s/轮零样本操控。
 - [OmniRUA](https://gongshukai.github.io/Vis4Und/papers/omnirua/)（Robot Harness & RUA / Full-Duplex · GitHub · OmniRUA）— 单张 RTX 5090 上的混合 DeltaNet+注意力基座，以三大状态不变量统一 36 Hz 监控、8.7 ms 原生双语语音唤醒与零幻觉全双工操作。
 - [Neso](https://gongshukai.github.io/Vis4Und/papers/neso/)（Robot Harness & RUA / Simulation · arXiv:2612.02557）— 零示教 Codex+MCP 接口下，借可验证物理进度差分 PGPO（Neso-RL）、树状课程与退火早停千卡时训出 27B 再蒸馏 4B 反超。
+- [GR00T 2](https://gongshukai.github.io/Vis4Und/papers/gr00t-2/)（WAM / Robot Harness & RUA / Simulation · Whitepaper · NVIDIA GEAR）— 基于 Cosmos-Predict2.5 的 2B 世界动作模型与 Lightning 轻量化变体，靠视频-动作联合流匹配实现零遥操跨本体 X-Adapt、真机 GRPO 自模仿、MCP 智能体编排与 SONIC 人形全身操控。
 - [Fast-RUA](https://gongshukai.github.io/Vis4Und/papers/fast-rua/)（Robot Harness & RUA · arXiv:2612.06021）— 用 3D Python Harness 卸载几何计算，结合关思考短文本 SFT、开思考 VQA 混训与 650h 轻量 RL 实现亚秒级本地控臂。
 - [Yuheng](https://gongshukai.github.io/Vis4Und/papers/yuheng/)（Robot Harness & RUA / VLA · arXiv:2611.38542）— 以单条示教关键帧为上下文视觉标尺，结合双线性尺度头与语义对齐数据，单次前向输出校准任务进度分。
 - [RoMA](https://gongshukai.github.io/Vis4Und/papers/roma/)（Robot Harness & RUA / Simulation · arXiv:2611.41797）— 编程智能体零示教合成 5,000 个带自动验证的 SAPIEN 环境，靠提示词标定射线算术实现跨仿真器与真机零样本迁移。
@@ -52,12 +53,14 @@
 - [TT-VLA](https://gongshukai.github.io/Vis4Und/papers/tt-vla/)（VLA / Robot Harness & RUA · arXiv:2601.06748）— 以 VLAC 进度差分为奖励、每 8 步无价值函数 PPO 更新 LoRA 并每回合重置，15 个未见任务平均提升 0.8–3.8 点。
 - [ActiveVLA](https://gongshukai.github.io/Vis4Und/papers/activevla/)（VLA / Robot Harness & RUA · arXiv:2601.08325）— 相机不动而在重建点云上挑 3 个虚拟视点并 4 倍缩焦放大，BridgeVLA 在 RLBench 上从 88.2% 升至 91.8%。
 - [ACoT-VLA](https://gongshukai.github.io/Vis4Und/papers/acot-vla/)（VLA / Robot Harness & RUA · arXiv:2601.11404）— π0.5 先去噪出 15 点粗参考轨迹再抽隐式先验引导动作头，LIBERO 98.5%、LIBERO-Plus 75.7% → 88.0%。
+- [SONIC](https://gongshukai.github.io/Vis4Und/papers/sonic/)（Simulation / VLA · arXiv:2511.07820）— 将人形全身动作跟踪沿模型（42M）、数据（700h/1亿帧）与算力（2.1万卡时）三轴规模化，并构建统一潜在词元空间打通运动规划、VR 遥操与 VLA 全身移动操作。
 - [DoorMan](https://gongshukai.github.io/Vis4Und/papers/doorman/)（Simulation · arXiv:2512.01061）— 首个纯 RGB 零样本迁移的人形全身开门策略，经光真实随机化 PPO → DAgger → GRPO，G1 真机穿门 83% 且快于遥操。
 - [MemoryVLA](https://gongshukai.github.io/Vis4Und/papers/memoryvla/)（VLA / Robot Harness & RUA · arXiv:2508.19236）— 在 VLM 与 DiT 动作头间插入感知-认知记忆库并按相似度合并条目，真机 6 个时序任务平均成功率 57 → 83。
 - [Tactile-VLA](https://gongshukai.github.io/Vis4Und/papers/tactile-vla/)（VLA / Tactile / Force · arXiv:2507.09160）— 触觉 token 进 VLM 前缀并输出目标力交位置-力混合控制器，实现「轻一点」「用力」等力度指令零样本泛化。
 - [ForceVLA](https://gongshukai.github.io/Vis4Und/papers/forcevla/)（VLA / Force · arXiv:2505.22159）— 为 π0 加入力感知 MoE 在 VLM 后融合 6 维力/力矩，5 个真机接触任务平均成功率从 37.3% 升至 60.5%。
 - [Real-is-Sim](https://gongshukai.github.io/Vis4Und/papers/real-is-sim/)（Simulation · arXiv:2504.03597）— 以 60 Hz 同步的 Embodied Gaussians 数字孪生作策略唯一接口，离线评估与真机排序一致且 PushT 达 81.7%。
 - [DoorBot](https://gongshukai.github.io/Vis4Und/papers/doorbot/)（Tactile / Force · arXiv:2504.09358）— 状态机 + 6 原语 + 肘关节电机电流触觉闭环（免外置 F/T），20 扇校园未见门 400 次真机试验平均成功率 90%。
+- [GR00T N1](https://gongshukai.github.io/Vis4Und/papers/gr00t-n1/)（VLA / Simulation · arXiv:2503.14734）— NVIDIA 开源双系统人形通用 VLA：Eagle-2 VLM（System 2）与流匹配 DiT（System 1）端到端联合训练，靠数据金字塔、隐动作与神经轨迹打通人手视频、仿真与真机。
 - [Adaptive Door Control](https://gongshukai.github.io/Vis4Und/papers/adaptive-door-control/)（Force）— 无先验运动学模型下仅凭腕部 6 轴力传感器与曲率参数化柔顺打开未知旋转门、推拉门与抽屉并在线辨识转轴。
 
 ### 视觉基础模型与 3D 视觉（0 篇）
